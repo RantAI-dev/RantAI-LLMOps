@@ -222,23 +222,19 @@ function svgToPng(svg: SVGSVGElement, fig: HTMLElement): Promise<Blob> {
   const scale = Math.min(3, 8192 / Math.max(W, H));
   return new Promise((resolve, reject) => {
     const img = new Image();
-    const url = URL.createObjectURL(new Blob([xml], { type: "image/svg+xml" }));
     img.onload = () => {
       const c = document.createElement("canvas");
       c.width = Math.round(W * scale);
       c.height = Math.round(H * scale);
       const g = c.getContext("2d");
-      URL.revokeObjectURL(url);
       if (!g) return reject(new Error("canvas"));
       g.scale(scale, scale);
       g.drawImage(img, 0, 0, W, H);
       c.toBlob((b) => (b ? resolve(b) : reject(new Error("png"))), "image/png");
     };
-    img.onerror = () => {
-      URL.revokeObjectURL(url);
-      reject(new Error("svg"));
-    };
-    img.src = url;
+    img.onerror = () => reject(new Error("svg"));
+    // A data: URL, not a blob: one: the app's Content-Security-Policy allows images from data: but not from blob:.
+    img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(xml)}`;
   });
 }
 
