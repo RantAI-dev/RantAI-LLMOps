@@ -39,6 +39,15 @@ for (const p of PAGES) {
   });
 }
 
+test("every section link is visible on a laptop-sized screen", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(`${BASE}/duo`);
+  const nav = page.getByRole("navigation", { name: "Semantic Duo sections" });
+  for (const name of ["Chat", "Rooms", "Knowledge", "Files & memory", "Code", "Quality", "Learning", "Experiments", "Cache", "Speed", "Status", "Models"]) {
+    await expect(nav.getByRole("link", { name, exact: true })).toBeInViewport();
+  }
+});
+
 test("Chat: a question gets a streamed answer with its assurance", async ({ page }) => {
   const problems = watch(page);
   await page.goto(`${BASE}/duo`);
@@ -68,6 +77,8 @@ test("Rooms: create a room, ask in it, delete it", async ({ page }) => {
   await box.fill("What is 5 plus 6?");
   await page.getByRole("button", { name: "Send to the room" }).click();
   await expect(page.getByText(/\b11\b/).first()).toBeVisible({ timeout: 180_000 });
+  // The room list catches up as soon as the answer is done, not at its next 15 s refresh.
+  await expect(page.getByRole("button", { name: new RegExp(name) }).getByText(/1 question/)).toBeVisible({ timeout: 8_000 });
   await page.screenshot({ path: `${SHOTS}/room-answer.png`, fullPage: true });
   expect(problems, problems.join("\n")).toEqual([]);
   const rooms = (await (await page.request.get(`${BASE}/api/duo/gw/v1/rooms`)).json()) as { room_id: string; name: string }[];

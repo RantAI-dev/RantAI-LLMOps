@@ -42,7 +42,7 @@ export function roomItems(messages: Rec[]): Item[] {
   return out;
 }
 
-function LiveRoom({ room, me, onDeleted, onRenamed }: { room: Room; me: string; onDeleted: () => void; onRenamed: () => void }) {
+function LiveRoom({ room, me, onDeleted, onRenamed, onActivity }: { room: Room; me: string; onDeleted: () => void; onRenamed: () => void; onActivity?: () => void }) {
   const [items, setItems] = useState<Item[]>([]);
   const [conn, setConn] = useState<Conn>("idle");
   const [you, setYou] = useState<string>(me);
@@ -129,6 +129,8 @@ function LiveRoom({ room, me, onDeleted, onRenamed }: { room: Room; me: string; 
           return;
         case "queue":
           setQueue({ busy: p.busy === true, working_for: str(p.working_for, "") || null, queued: Number(p.queued ?? 0) });
+          // The assistant went idle: an answer just finished, so the list's question count and time are stale.
+          if (p.busy !== true && !hydrating.current) onActivity?.();
           return;
         case "typing":
           if (f.user && f.user !== you) setTypers((t) => ({ ...t, [str(f.user)]: Date.now() + 4500 }));
@@ -152,7 +154,7 @@ function LiveRoom({ room, me, onDeleted, onRenamed }: { room: Room; me: string; 
           return; // heartbeat, pong
       }
     },
-    [me, room.conversation_id, onContent, onDeleted, onRenamed, you]
+    [me, room.conversation_id, onContent, onDeleted, onRenamed, onActivity, you]
   );
   const frameRef = useRef(onFrame);
   useEffect(() => {
@@ -456,7 +458,7 @@ export function DuoRooms() {
                   </span>
                   <span className="block text-xs text-ink-faint">
                     {r.members ? `${r.members} here · ` : ""}
-                    {plural(r.questions ?? 0, "question")} · {fmtAgo(r.last_activity)}
+                    {r.questions ? plural(r.questions, "question") : "no questions yet"} · {fmtAgo(r.last_activity)}
                   </span>
                 </button>
               </li>
@@ -535,6 +537,7 @@ export function DuoRooms() {
                   void rooms.reload();
                 }}
                 onRenamed={() => void rooms.reload()}
+                onActivity={() => void rooms.reload()}
               />
             </div>
           </>

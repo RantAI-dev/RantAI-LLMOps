@@ -50,10 +50,11 @@ export function DuoShell({ children }: { children: ReactNode }) {
           <HealthPill />
         </div>
       </div>
-      <nav aria-label="Semantic Duo sections" className="flex gap-3 overflow-x-auto rounded-lg border border-hairline bg-surface p-1">
-        {groups.map((g, gi) => (
-          <div key={g.id} className={cn("flex items-center gap-1", gi > 0 && "border-l border-hairline pl-3")}>
-            <span className="hidden px-1 text-xs font-medium text-ink-faint lg:inline">{g.label}</span>
+      {/* Twelve sections do not fit one row on a laptop screen: the row wraps, so none is hidden behind a scroll. */}
+      <nav aria-label="Semantic Duo sections" className="flex flex-wrap gap-x-5 gap-y-1 rounded-lg border border-hairline bg-surface p-1">
+        {groups.map((g) => (
+          <div key={g.id} className="flex flex-wrap items-center gap-1">
+            <span className="px-1.5 text-xs font-medium text-ink-faint">{g.label}</span>
             {DUO_SECTIONS.filter((s) => s.group === g.id).map((s) => {
               const active = s.id === current.id;
               return (

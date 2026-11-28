@@ -179,8 +179,71 @@ const csvOf = (rows: string[][]) => rows.map((r) => r.map((c) => (/[",\n]/.test(
 const mdOf = (rows: string[][]) =>
   rows.length ? [rows[0], rows[0].map(() => "---"), ...rows.slice(1)].map((r) => `| ${r.map((c) => c.replace(/\|/g, "\\|")).join(" | ")} |`).join("\n") : "";
 
-function download(text: string, name: string, type: string) {
-  const url = URL.createObjectURL(new Blob([text], { type }));
+// Saving a figure: its colours live in the page's style sheet, so the copy for a file carries them inline, with a
+// background, a size and the SVG namespace (as the original app does). PNG is that SVG drawn at up to 3x on a canvas.
+const SVG_PROPS = ["fill", "stroke", "stroke-width", "stroke-dasharray", "font-family", "font-size", "font-weight", "opacity", "text-anchor"];
+function figureName(fig: HTMLElement) {
+  let kind = "diagram";
+  try {
+    kind = fig.dataset.kind === "chart" ? `${JSON.parse(fig.dataset.chart || "{}").type || "chart"}-chart` : (fig.querySelector(".fig-source code")?.textContent ?? "").trim().split(/\s+/)[0] || "diagram";
+  } catch {
+    /* keep "diagram" */
+  }
+  return `semantic-duo-${kind.replace(/[^\w-]+/g, "") || "diagram"}-${new Date().toISOString().slice(0, 10)}`;
+}
+function standaloneSvg(svg: SVGSVGElement, fig: HTMLElement) {
+  const clone = svg.cloneNode(true) as SVGSVGElement;
+  const src = [svg, ...svg.querySelectorAll("*")];
+  const dst = [clone, ...clone.querySelectorAll("*")];
+  src.forEach((el, i) => {
+    const cs = getComputedStyle(el);
+    dst[i].setAttribute("style", [dst[i].getAttribute("style") || "", ...SVG_PROPS.map((p) => `${p}:${cs.getPropertyValue(p)}`)].filter(Boolean).join(";"));
+  });
+  const vb = svg.viewBox?.baseVal;
+  const box = svg.getBoundingClientRect();
+  const W = Math.max(1, Math.ceil(vb && vb.width ? vb.width : box.width));
+  const H = Math.max(1, Math.ceil(vb && vb.height ? vb.height : box.height));
+  clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+  if (!vb || !vb.width) clone.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  clone.setAttribute("width", String(W));
+  clone.setAttribute("height", String(H));
+  clone.setAttribute("style", "overflow:hidden");
+  const body = fig.querySelector(".fig-body") ?? fig;
+  const bg = getComputedStyle(body).backgroundColor;
+  const rect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+  rect.setAttribute("width", String(W));
+  rect.setAttribute("height", String(H));
+  rect.setAttribute("fill", /rgba\(.*, 0\)|transparent/.test(bg) ? getComputedStyle(fig).backgroundColor : bg);
+  clone.insertBefore(rect, clone.firstChild);
+  return { xml: `<?xml version="1.0" encoding="UTF-8"?>\n${new XMLSerializer().serializeToString(clone)}`, W, H };
+}
+function svgToPng(svg: SVGSVGElement, fig: HTMLElement): Promise<Blob> {
+  const { xml, W, H } = standaloneSvg(svg, fig);
+  const scale = Math.min(3, 8192 / Math.max(W, H));
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    const url = URL.createObjectURL(new Blob([xml], { type: "image/svg+xml" }));
+    img.onload = () => {
+      const c = document.createElement("canvas");
+      c.width = Math.round(W * scale);
+      c.height = Math.round(H * scale);
+      const g = c.getContext("2d");
+      URL.revokeObjectURL(url);
+      if (!g) return reject(new Error("canvas"));
+      g.scale(scale, scale);
+      g.drawImage(img, 0, 0, W, H);
+      c.toBlob((b) => (b ? resolve(b) : reject(new Error("png"))), "image/png");
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error("svg"));
+    };
+    img.src = url;
+  });
+}
+
+function download(text: string | Blob, name: string, type: string) {
+  const url = URL.createObjectURL(typeof text === "string" ? new Blob([text], { type }) : text);
   const a = document.createElement("a");
   a.href = url;
   a.download = name;
@@ -249,10 +312,16 @@ function onAction(e: React.MouseEvent<HTMLDivElement>) {
       }
       break;
     case "svg":
+    case "png":
       if (fig) {
-        const svg = fig.querySelector("svg");
-        if (svg) download(new XMLSerializer().serializeToString(svg), "figure.svg", "image/svg+xml");
-        else toast.info("This figure has no drawing to save; save its data instead");
+        const svg = fig.querySelector<SVGSVGElement>(".fig-body svg") ?? fig.querySelector<SVGSVGElement>("svg");
+        if (!svg) toast.info("This figure has no drawing to save; save its data instead");
+        else if (act === "svg") download(standaloneSvg(svg, fig).xml, `${figureName(fig)}.svg`, "image/svg+xml");
+        else
+          svgToPng(svg, fig).then(
+            (blob) => download(blob, `${figureName(fig)}.png`, "image/png"),
+            () => toast.error("The picture could not be made; save it as SVG instead")
+          );
       }
       break;
     case "full":
@@ -265,9 +334,6 @@ function onAction(e: React.MouseEvent<HTMLDivElement>) {
       if (tex) void copy(tex, "LaTeX");
       break;
     }
-    case "png":
-      toast.info("Save as SVG, or take a screenshot: PNG export is not available here");
-      break;
     default:
       return;
   }
