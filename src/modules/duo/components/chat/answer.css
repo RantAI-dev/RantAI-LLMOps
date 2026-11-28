@@ -4,7 +4,7 @@
  * the LLMOps design tokens. Scoped to .duo-answer.
  */
 .duo-answer{
-  --border:var(--hairline);--surface:var(--background);--surface-2:var(--surface-2);--muted:var(--ink-soft);--faint:var(--ink-faint);
+  --border:var(--hairline);--surface:var(--background);--muted:var(--ink-soft);--faint:var(--ink-faint);
   --text:var(--foreground);--accent:var(--primary);--accent-ink:var(--primary-foreground);--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
   --font:inherit;--warn:var(--warning-strong);--warn-bg:var(--warning-soft);--ok:var(--success);--slow:var(--purple);--focus:var(--ring);--amber:var(--warning);
   font-size:14px;line-height:1.65;word-wrap:break-word;overflow-wrap:anywhere;
