@@ -8,10 +8,34 @@ import type { DuoRole, DuoRoleStatus } from "@/lib/duo-deploy";
 import type { TrainedAdapter } from "@/lib/trained-adapters";
 import { cn } from "@/lib/utils";
 import { ConfirmButton } from "@/modules/duo/components/duo-ui";
+import { HfSearch, type Preset } from "@/modules/hub/components/hf-search";
 
 type PairStatus = { docker: boolean; roles: Record<DuoRole, DuoRoleStatus>; adapters: TrainedAdapter[] };
 
 const busy = (s: DuoRoleStatus) => s.job?.phase === "replacing" || s.job?.phase === "loading";
+// Shown when the search box is empty: what each role is built for, then the bases of trained adapters.
+const ROLE_PRESETS: Record<DuoRole, Preset[]> = {
+  s1: [
+    { id: "Qwen/Qwen3-1.7B", label: "Qwen/Qwen3-1.7B (default System 1)", params: 2.03e9 },
+    { id: "Qwen/Qwen3-0.6B", label: "Qwen/Qwen3-0.6B (smaller, faster)", params: 0.75e9 },
+    { id: "Qwen/Qwen3-4B-Instruct-2507", label: "Qwen/Qwen3-4B-Instruct-2507 (larger)", params: 4.02e9 },
+  ],
+  s2: [
+    { id: "Qwen/Qwen3-4B-Thinking-2507", label: "Qwen/Qwen3-4B-Thinking-2507 (default System 2)", params: 4.02e9 },
+    { id: "Qwen/Qwen3-8B", label: "Qwen/Qwen3-8B (larger reasoning model)", params: 8.19e9 },
+  ],
+};
+function presetsFor(role: DuoRole, current: string | null, adapters: TrainedAdapter[]): Preset[] {
+  const out: Preset[] = [];
+  const add = (p: Preset) => {
+    if (p.id && !out.some((x) => x.id === p.id)) out.push(p);
+  };
+  if (current) add({ id: current, label: `${current} (running now)` });
+  ROLE_PRESETS[role].forEach(add);
+  adapters.forEach((a) => add({ id: a.base, label: `${a.base} (has a trained adapter)` }));
+  return out;
+}
+
 const jobId = (path: string | null) => (path ? (/jobs\/([^/]+)\//.exec(path)?.[1]?.slice(0, 8) ?? path) : null);
 
 function RoleCard({ role, status, adapters, docker, onChanged }: { role: DuoRole; status: DuoRoleStatus; adapters: TrainedAdapter[]; docker: boolean; onChanged: () => void }) {
@@ -61,10 +85,21 @@ function RoleCard({ role, status, adapters, docker, onChanged }: { role: DuoRole
       )}
       {docker && (
         <div className="mt-3 space-y-2 border-t border-hairline pt-3">
-          <label className="block">
-            <span className="mb-1 block text-[12px] font-medium">Base model (Hugging Face id)</span>
-            <input value={base} onChange={(e) => setBase(e.target.value.trim())} className="h-8 w-full rounded-md border border-input bg-background px-2 text-[12px]" />
-          </label>
+          <div>
+            <span className="mb-1 block text-[12px] font-medium">Base model from Hugging Face</span>
+            <HfSearch
+              kind="model"
+              label={`${status.label} base model`}
+              selected={base}
+              onPick={(id) => {
+                setBase(id);
+                // An adapter belongs to one base model: keep it only if it still fits.
+                if (adapter && !adapters.some((a) => a.path === adapter && (a.base === id || a.base.endsWith(`/${id.split("/").pop()}`)))) setAdapter("");
+              }}
+              presets={presetsFor(role, status.baseModel, adapters)}
+              hint="Search Hugging Face and pick a model; Deploy downloads it on the box and serves it in place of the current one (a first download can take several minutes)."
+            />
+          </div>
           <label className="block">
             <span className="mb-1 block text-[12px] font-medium">LoRA adapter</span>
             <select value={adapter} onChange={(e) => setAdapter(e.target.value)} className="h-8 w-full rounded-md border border-input bg-background px-2 text-[12px]">

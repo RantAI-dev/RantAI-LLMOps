@@ -67,6 +67,36 @@ describe("DuoPair", () => {
     expect(screen.getByRole("button", { name: /roll back/i })).toBeInTheDocument(); // System 2 has a previous container
   });
 
+  it("searches Hugging Face for a base model and deploys the one picked, dropping an adapter that no longer fits", async () => {
+    fetchMock.mockImplementation((url: string, init?: RequestInit) => {
+      if (String(url).startsWith("/api/hub/base-models")) return json({ models: [{ id: "Qwen/Qwen3-0.6B", downloads: 12345, params: 7.5e8 }] });
+      return init?.method === "POST" ? json({ phase: "replacing" }, 202) : json(status(true));
+    });
+    render(<DuoPair />);
+    const user = userEvent.setup();
+    const [s1Adapter] = await screen.findAllByRole("combobox");
+    await user.selectOptions(s1Adapter, ADAPTER);
+    await user.type(screen.getByRole("textbox", { name: "System 1 base model" }), "qwen3 0.6");
+    await user.click(await screen.findByRole("button", { name: /Qwen\/Qwen3-0\.6B.*≈1\.5 GB/ }));
+    expect(fetchMock.mock.calls.some(([u]) => String(u) === "/api/hub/base-models?q=qwen3%200.6")).toBe(true);
+    expect(screen.getByText("✓ Qwen/Qwen3-0.6B")).toBeInTheDocument();
+    expect(s1Adapter).toHaveValue("");
+    await user.click(screen.getAllByRole("button", { name: /deploy/i })[0]);
+    await user.click(screen.getByRole("button", { name: "Click again: replaces System 1" }));
+    await waitFor(() => expect(fetchMock.mock.calls.some(([, i]) => i?.method === "POST")).toBe(true));
+    const [, init] = fetchMock.mock.calls.find(([, i]) => i?.method === "POST")!;
+    expect(JSON.parse(init.body)).toEqual({ role: "s1", baseModel: "Qwen/Qwen3-0.6B", adapterPath: null });
+  });
+
+  it("offers the running model and the defaults before anything is typed", async () => {
+    fetchMock.mockImplementation(() => json(status(true)));
+    render(<DuoPair />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("textbox", { name: "System 2 base model" }));
+    expect(screen.getByRole("button", { name: /Qwen\/Qwen3-4B-Thinking-2507 \(running now\)/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Qwen\/Qwen3-8B \(larger reasoning model\)/ })).toBeInTheDocument();
+  });
+
   it("rolls back only after a second click", async () => {
     fetchMock.mockImplementation((_url: string, init?: RequestInit) => (init?.method === "POST" ? json({ phase: "replacing" }, 202) : json(status(true))));
     render(<DuoPair />);

@@ -41,12 +41,18 @@ export function HfSearch({
   onPick,
   presets = [],
   initialQuery = "",
+  hint,
+  label,
 }: {
   kind: Kind;
   selected: string;
   onPick: (id: string) => void;
   presets?: Preset[];
   initialQuery?: string;
+  /** Replaces the default hint under the box (shown until something is picked). */
+  hint?: string;
+  /** Accessible name of the search box. */
+  label?: string;
 }) {
   const cfg = CONFIG[kind];
   const [q, setQ] = useState(initialQuery);
@@ -102,6 +108,7 @@ export function HfSearch({
           // Delay close so a click on an option registers first.
           onBlur={() => setTimeout(() => setFocused(false), 150)}
           placeholder={cfg.placeholder}
+          aria-label={label}
           className="pl-8"
         />
       </div>
@@ -111,7 +118,7 @@ export function HfSearch({
         // merely clipped display looked identical, which cost a wasted training run.
         <span className="mt-1 block text-[11px] font-medium break-all text-primary">✓ {selected}</span>
       ) : (
-        <span className="mt-1 block text-[11px] text-ink-soft">{cfg.hint}</span>
+        <span className="mt-1 block text-[11px] text-ink-soft">{hint ?? cfg.hint}</span>
       )}
       {open ? (
         <div className="absolute z-20 mt-1 max-h-64 w-full overflow-y-auto rounded-md border border-input bg-background shadow-lg">
