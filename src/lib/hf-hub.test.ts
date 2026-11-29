@@ -107,4 +107,10 @@ describe("Hugging Face search queries", () => {
     expect(url.searchParams.get("search")).toBe("qwen");
     expect(url.searchParams.get("sort")).toBe("lastModified");
   });
+
+  it("leaves out repos no transformers trainer or vLLM can load (GGUF, AWQ, GPTQ, MLX, LiteRT, ONNX)", async () => {
+    const ids = ["Qwen/Qwen3-0.6B", "mlx-community/Qwen3-0.6B-4bit", "litert-community/Qwen3-0.6B", "onnx-community/Qwen3-0.6B-ONNX", "x/Qwen3-0.6B-GGUF", "y/Qwen3-0.6B-AWQ"];
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify(ids.map((id) => ({ id }))), { status: 200, headers: { "Content-Type": "application/json" } })));
+    expect((await searchHfTrainableModels({ search: "qwen3 0.6" })).map((m) => m.id)).toEqual(["Qwen/Qwen3-0.6B"]);
+  });
 });

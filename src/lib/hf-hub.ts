@@ -79,7 +79,7 @@ export async function searchHfModels(opts: HubSearch): Promise<HubModel[]> {
 /**
  * Search HF models that can be FINE-TUNED — full `transformers` text-generation
  * models (safetensors), NOT the GGUF/quantized repos `searchHfModels` returns.
- * GGUF/AWQ/GPTQ repos are inference-only and can't be trained, so they're excluded.
+ * GGUF/AWQ/GPTQ repos are inference-only and MLX/LiteRT/ONNX conversions are for other runtimes; neither can be trained or served by vLLM, so they are excluded.
  */
 export async function searchHfTrainableModels(opts: HubSearch): Promise<HubModel[]> {
   const params = new URLSearchParams({
@@ -113,7 +113,7 @@ export async function searchHfTrainableModels(opts: HubSearch): Promise<HubModel
       format: "safetensors" as const,
       params: Number((m.safetensors as { total?: number } | undefined)?.total) || null,
     }))
-    .filter((m) => m.id && !/gguf|awq|gptq/i.test(m.id));
+    .filter((m) => m.id && !/gguf|awq|gptq|mlx|litert|onnx/i.test(m.id));
 }
 
 export type HubDataset = {
