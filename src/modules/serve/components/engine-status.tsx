@@ -4,21 +4,11 @@ import { CheckCircle2, CircleDashed, CircleAlert, Cpu } from "lucide-react";
 
 import { InfoTip } from "@/components/ui/tooltip";
 import { useEngines, type EngineInfo } from "@/modules/serve/hooks/use-engines";
+import { ENGINES, isEngineId } from "@/lib/engine-catalog";
 import { cn } from "@/lib/utils";
 
-/** What each engine is for, in the user's terms — not how it's wired. */
-const ENGINE_BLURB: Record<string, string> = {
-  ollama: "Fast & simple. Serves every downloaded GGUF model at once.",
-  vllm: "Full precision (safetensors) & high concurrency. Serves a base model, plus LoRA adapters routed to per request.",
-  sglang:
-    "Like vLLM (safetensors, a base model plus LoRA adapters per request), and faster with many users at once. Adapters can be loaded without a restart.",
-};
-
-/** The env vars that point the app at each engine and attach its adapters. */
-const ENGINE_ENV: Record<string, { url: string; example: string; adapters: string }> = {
-  vllm: { url: "VLLM_BASE_URL", example: "http://host:8001/v1", adapters: "VLLM_LORA_MODULES" },
-  sglang: { url: "SGLANG_BASE_URL", example: "http://host:30000/v1", adapters: "--lora-paths" },
-};
+/** What each engine is for and how it is configured: engine-catalog.ts (pure data, safe here). */
+const descriptorOf = (id: string) => (isEngineId(id) ? ENGINES[id] : null);
 
 type Status = { label: string; tone: "ok" | "off" | "warn"; icon: typeof CheckCircle2 };
 
@@ -31,15 +21,14 @@ function statusOf(e: EngineInfo): Status {
 function EngineCard({ engine }: { engine: EngineInfo }) {
   const s = statusOf(engine);
   const Icon = s.icon;
+  const d = descriptorOf(engine.id);
   return (
     <div className="rounded-xl border border-border bg-surface p-4">
       <div className="flex items-start justify-between gap-3">
         <div className="flex items-center gap-1.5">
           <Cpu className="size-4 text-ink-soft" aria-hidden />
           <h3 className="text-sm font-semibold text-ink">{engine.label}</h3>
-          {ENGINE_BLURB[engine.id] ? (
-            <InfoTip label={`About ${engine.label}`}>{ENGINE_BLURB[engine.id]}</InfoTip>
-          ) : null}
+          {d?.blurb ? <InfoTip label={`About ${engine.label}`}>{d.blurb}</InfoTip> : null}
         </div>
         <span
           className={cn(
@@ -72,7 +61,7 @@ function EngineCard({ engine }: { engine: EngineInfo }) {
 
       {/* vLLM / SGLang either serve a single fixed model, or a base + LoRA
           adapters the client routes to by `model` name. Show whichever is live. */}
-      {engine.configured && ENGINE_ENV[engine.id] ? (
+      {engine.configured && d?.capabilities.lora ? (
         engine.models.length > 1 ? (
           <div className="mt-2">
             <p className="text-[11px] leading-4 text-ink-faint">
@@ -98,16 +87,16 @@ function EngineCard({ engine }: { engine: EngineInfo }) {
         ) : (
           <p className="mt-2 text-[11px] leading-4 text-ink-faint">
             Serving one model. Attach LoRA adapters with{" "}
-            <span className="font-mono">{ENGINE_ENV[engine.id].adapters}</span> (base + adapters, routed
+            <span className="font-mono">{d.launchAdapters}</span> (base + adapters, routed
             per request), then redeploy.
           </p>
         )
       ) : null}
 
-      {!engine.configured && ENGINE_ENV[engine.id] ? (
+      {!engine.configured && d?.optIn ? (
         <p className="mt-3 rounded-md bg-surface-2 px-2.5 py-1.5 text-[11px] text-ink-soft">
-          Set <span className="font-mono">{ENGINE_ENV[engine.id].url}</span> to the {engine.label} endpoint
-          (e.g.<span className="font-mono"> {ENGINE_ENV[engine.id].example}</span>) to enable it, then
+          Set <span className="font-mono">{d.urlVar}</span> to the {engine.label} endpoint
+          (e.g.<span className="font-mono"> {d.exampleUrl}</span>) to enable it, then
           redeploy.
         </p>
       ) : null}

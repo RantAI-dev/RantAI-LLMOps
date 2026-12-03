@@ -16,7 +16,7 @@ export async function register() {
   // Demo mode has no real engine to reconcile.
   if (process.env.NEXT_PUBLIC_DEMO_MODE === "true") return;
 
-  const engines = ["vllm", "sglang"] as const;
+  const { LORA_ENGINES: engines } = await import("@/lib/engine-catalog");
   const busy = new Set<string>();
 
   /** One reconcile of one engine; true when it settled (nothing failed). Never throws. */

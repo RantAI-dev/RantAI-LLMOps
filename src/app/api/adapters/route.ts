@@ -4,7 +4,9 @@ import {
   detachAdapter,
   ENGINE_LABEL,
   isLoraEngine,
-  listSglangDiskAdapters,
+  listEngineDiskAdapters,
+  LORA_ENGINE_ERROR,
+  refusesServedName,
   type LoraEngineId,
 } from "@/lib/engine-lora";
 import { listTrainedAdapters as listAvailable, type TrainedAdapter as Available } from "@/lib/trained-adapters";
@@ -46,7 +48,7 @@ function pickEngine(raw: unknown): LoraEngineId | null {
 
 export async function GET(req: Request) {
   const id = pickEngine(new URL(req.url).searchParams.get("engine"));
-  if (!id) return Response.json({ error: 'engine must be "vllm" or "sglang".' }, { status: 400 });
+  if (!id) return Response.json({ error: LORA_ENGINE_ERROR }, { status: 400 });
   const info = (await listEngines()).find((e) => e.id === id);
   if (!info?.configured) {
     return Response.json({
@@ -69,8 +71,8 @@ export async function GET(req: Request) {
   const drift = manifest.filter((a) => !live.has(a.name)).map((a) => a.name);
   let available: Available[] = [];
   if (info.available) {
-    // SGLang's container lists the adapters it can see; otherwise ask the backend runner.
-    available = id === "sglang" ? await listSglangDiskAdapters(info.v1BaseUrl) : [];
+    // An engine that can see its own adapters (SGLang's container) lists them; otherwise ask the backend runner.
+    available = await listEngineDiskAdapters(id, info.v1BaseUrl);
     if (available.length === 0) available = await listAvailable();
   }
   return Response.json({
@@ -96,7 +98,7 @@ export async function POST(req: Request) {
     return Response.json({ error: "Invalid request body." }, { status: 400 });
   }
   const id = pickEngine(body.engine);
-  if (!id) return Response.json({ error: 'engine must be "vllm" or "sglang".' }, { status: 400 });
+  if (!id) return Response.json({ error: LORA_ENGINE_ERROR }, { status: 400 });
   const engine = resolveEngine(id);
   if (!engine.configured) {
     return Response.json(
@@ -121,7 +123,7 @@ export async function POST(req: Request) {
         { status: 400 }
       );
     }
-    if (id === "sglang") {
+    if (refusesServedName(id)) {
       // SGLang answers a duplicate load with an error, but a name that is already
       // served (or is the base) is easier to explain here.
       const served = await listOpenAIModels(engine.v1BaseUrl, engine.headers);

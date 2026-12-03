@@ -21,12 +21,17 @@
  * name, a typo, an unloaded adapter — with the base model and HTTP 200. So
  * requests to it go through `sglangRequestModel`, which maps the names clients
  * already use (base / ask / …) and refuses the rest.
+ *
+ * What differs per engine (env vars, model listing, naming, capabilities) is
+ * data in engine-catalog.ts; this module only wires it to env and live calls.
  */
+import { DEFAULT_ENGINE, ENGINE_IDS, ENGINES, isEngineId, type EngineId } from "@/lib/engine-catalog";
 import { INFERENCE_MODEL } from "@/lib/inference";
 import { visionFromModelName, visionFromOllama } from "@/lib/model-capabilities";
 import { OLLAMA_V1, listOllamaModels, loadedOllamaModel, ollamaUp } from "@/lib/ollama";
 
-export type EngineId = "ollama" | "vllm" | "sglang";
+export type { EngineId };
+export { DEFAULT_ENGINE };
 
 /** A model an engine is currently serving. `root` is what vLLM's /v1/models
  *  exposes behind a served-name alias: for the base it's the real model
@@ -74,19 +79,28 @@ export type EngineInfo = {
   models: ServedModel[];
 };
 
-/** vLLM is opt-in: no base URL → engine listed but marked not configured. */
-const VLLM_BASE_URL = (process.env.VLLM_BASE_URL ?? "").replace(/\/$/, "");
-/** vLLM runs without auth by default; set only if launched with `--api-key`. */
-const VLLM_API_KEY = process.env.VLLM_API_KEY ?? "";
-/** SGLang is opt-in the same way; its key only if launched with `--api-key`. */
-const SGLANG_BASE_URL = (process.env.SGLANG_BASE_URL ?? "").replace(/\/$/, "");
-const SGLANG_API_KEY = process.env.SGLANG_API_KEY ?? "";
+/**
+ * Each opt-in engine's base URL and key, read once at startup from the env vars
+ * its descriptor names. An unset URL leaves the engine listed but not configured;
+ * the key is only set when the engine was launched with `--api-key`. Ollama (the
+ * one engine that is not opt-in) always has a URL, with its own default.
+ */
+const ENV_URL = Object.fromEntries(
+  ENGINE_IDS.map((id) => [id, (process.env[ENGINES[id].urlVar] ?? "").replace(/\/$/, "")])
+) as Record<EngineId, string>;
+const ENV_KEY = Object.fromEntries(
+  ENGINE_IDS.map((id) => [id, ENGINES[id].keyVar ? (process.env[ENGINES[id].keyVar!] ?? "") : ""])
+) as Record<EngineId, string>;
+
+/** The engine's `/v1` base ("" for an opt-in engine whose URL is not set). */
+function engineV1Url(id: EngineId): string {
+  return ENGINES[id].optIn ? ENV_URL[id] : OLLAMA_V1;
+}
 
 /** Auth headers for an engine's `/v1` (empty for a keyless engine). */
 export function engineHeaders(id: EngineId): Record<string, string> {
   const headers: Record<string, string> = { "Content-Type": "application/json" };
-  const key = id === "vllm" ? VLLM_API_KEY : id === "sglang" ? SGLANG_API_KEY : "";
-  if (key) headers.Authorization = `Bearer ${key}`;
+  if (ENV_KEY[id]) headers.Authorization = `Bearer ${ENV_KEY[id]}`;
   return headers;
 }
 
@@ -125,7 +139,7 @@ async function ollamaInfo(): Promise<EngineInfo> {
   ]);
   return {
     id: "ollama",
-    label: "Ollama",
+    label: ENGINES.ollama.label,
     v1BaseUrl: OLLAMA_V1,
     configured: true, // Ollama is the always-present default engine.
     available,
@@ -141,55 +155,40 @@ async function ollamaInfo(): Promise<EngineInfo> {
   };
 }
 
-async function vllmInfo(): Promise<EngineInfo> {
-  if (!VLLM_BASE_URL) {
-    return {
-      id: "vllm",
-      label: "vLLM",
-      v1BaseUrl: "",
-      configured: false,
-      available: false,
-      loaded: null,
-      baseModel: null,
-      models: [],
-    };
-  }
-  const models = withNameVision(await listOpenAIModels(VLLM_BASE_URL, engineHeaders("vllm")));
-  return {
-    id: "vllm",
-    label: "vLLM",
-    v1BaseUrl: VLLM_BASE_URL,
-    configured: true,
-    // `/v1/models` lists the base first, then any LoRA adapters. Reachability ==
-    // at least the base being listed; `loaded` reports the base (models[0]).
-    available: models.length > 0,
-    loaded: models[0]?.id ?? null,
-    // The base's `root` is the REAL model behind the served-name alias.
-    baseModel: models[0]?.root ?? null,
-    models,
-  };
-}
-
-async function sglangInfo(): Promise<EngineInfo> {
-  const off = { id: "sglang" as const, label: "SGLang", v1BaseUrl: SGLANG_BASE_URL, loaded: null, baseModel: null, models: [] };
-  if (!SGLANG_BASE_URL) return { ...off, configured: false, available: false };
-  const listed = await listOpenAIModels(SGLANG_BASE_URL, engineHeaders("sglang"));
-  const base = listed.find((m) => !m.parent) ?? listed[0];
-  // SGLang's /v1/models reports the served name as the base's root, so the real
-  // model comes from its native /model_info.
-  let baseModel: string | null = null;
-  if (base) {
+/**
+ * The REAL model behind an engine's served-name alias, when `/v1/models` does not
+ * give it. vLLM reports it as the base's `root`. SGLang reports the served name
+ * there, so it is read from SGLang's native `/model_info`.
+ */
+const REAL_BASE_MODEL: Partial<Record<EngineId, (v1BaseUrl: string, headers: Record<string, string>) => Promise<string | null>>> = {
+  sglang: async (v1BaseUrl, headers) => {
     try {
-      const res = await fetch(`${SGLANG_BASE_URL.replace(/\/v1$/, "")}/model_info`, {
-        headers: engineHeaders("sglang"),
+      const res = await fetch(`${v1BaseUrl.replace(/\/v1$/, "")}/model_info`, {
+        headers,
         signal: AbortSignal.timeout(4000),
       });
-      if (res.ok) baseModel = ((await res.json()) as { model_path?: string }).model_path ?? null;
+      if (res.ok) return ((await res.json()) as { model_path?: string }).model_path ?? null;
     } catch {
       /* the alias is still shown */
     }
-  }
-  const models = withNameVision(listed, baseModel);
+    return null;
+  },
+};
+
+/**
+ * An engine read through `/v1/models`: one base, plus any LoRA adapters it
+ * serves. Reachability == at least the base being listed.
+ */
+async function openAIEngineInfo(id: EngineId): Promise<EngineInfo> {
+  const v1BaseUrl = engineV1Url(id);
+  const off = { id, label: ENGINES[id].label, v1BaseUrl, loaded: null, baseModel: null, models: [] };
+  if (!v1BaseUrl) return { ...off, configured: false, available: false };
+  const headers = engineHeaders(id);
+  const listed = await listOpenAIModels(v1BaseUrl, headers);
+  const base = listed.find((m) => !m.parent) ?? listed[0];
+  const realBase = REAL_BASE_MODEL[id];
+  const baseModel = base ? (realBase ? await realBase(v1BaseUrl, headers) : (base.root ?? null)) : null;
+  const models = withNameVision(listed, realBase ? baseModel : undefined);
   const first = models.find((m) => !m.parent) ?? models[0];
   return {
     ...off,
@@ -197,9 +196,14 @@ async function sglangInfo(): Promise<EngineInfo> {
     available: models.length > 0,
     loaded: base?.id ?? null,
     baseModel,
-    // Base first, like vLLM, so the Serve and Playground lists read the same.
+    // Base first, so the Serve and Playground lists read the same for every engine.
     models: first ? [first, ...models.filter((m) => m !== first)] : [],
   };
+}
+
+/** Live info for one engine, by how its descriptor says its models are read. */
+function engineInfo(id: EngineId): Promise<EngineInfo> {
+  return ENGINES[id].models === "ollama-native" ? ollamaInfo() : openAIEngineInfo(id);
 }
 
 /**
@@ -208,7 +212,7 @@ async function sglangInfo(): Promise<EngineInfo> {
  * old Ollama without capabilities) is false, so those requests are let through.
  */
 export async function modelKnownTextOnly(engine: ResolvedEngine, model: string): Promise<boolean> {
-  if (engine.id !== "ollama") return false;
+  if (!ENGINES[engine.id].capabilities.reportsVision) return false;
   const bare = (s: string) => s.replace(/:latest$/, "");
   const m = (await listOllamaModels()).find((x) => bare(x.id) === bare(model));
   return !!m && m.capabilities.length > 0 && !visionFromOllama(m.capabilities);
@@ -232,11 +236,8 @@ export function sglangRequestModel(model: string, served: ServedModel[]): string
 /** Every engine, with live availability. Order = display order (default first). */
 export async function listEngines(): Promise<EngineInfo[]> {
   if (process.env.NEXT_PUBLIC_DEMO_MODE === "true") return (await import("@/lib/demo/stores")).demoEngines();
-  return Promise.all([ollamaInfo(), vllmInfo(), sglangInfo()]);
+  return Promise.all(ENGINE_IDS.map(engineInfo));
 }
-
-/** The engine used when the client names none. */
-export const DEFAULT_ENGINE: EngineId = "ollama";
 
 export type ResolvedEngine = {
   id: EngineId;
@@ -253,20 +254,20 @@ export type ResolvedEngine = {
  * confusing connection error.
  */
 export function resolveEngine(id?: string): ResolvedEngine {
-  const engineId: EngineId = id === "vllm" || id === "sglang" ? id : DEFAULT_ENGINE;
-  const v1BaseUrl = engineId === "vllm" ? VLLM_BASE_URL : engineId === "sglang" ? SGLANG_BASE_URL : OLLAMA_V1;
+  const engineId: EngineId = isEngineId(id) ? id : DEFAULT_ENGINE;
+  const v1BaseUrl = engineV1Url(engineId);
   return {
     id: engineId,
-    label: engineId === "vllm" ? "vLLM" : engineId === "sglang" ? "SGLang" : "Ollama",
+    label: ENGINES[engineId].label,
     v1BaseUrl,
-    configured: engineId === "ollama" ? true : Boolean(v1BaseUrl),
+    configured: ENGINES[engineId].optIn ? Boolean(v1BaseUrl) : true,
     headers: engineHeaders(engineId),
   };
 }
 
 /** The env var that points the app at an engine, for "not configured" messages. */
 export function engineUrlVar(id: EngineId): string {
-  return id === "vllm" ? "VLLM_BASE_URL" : id === "sglang" ? "SGLANG_BASE_URL" : "OLLAMA_BASE_URL";
+  return ENGINES[id].urlVar;
 }
 
 /**
@@ -279,7 +280,7 @@ export function engineUrlVar(id: EngineId): string {
  */
 export async function resolveChatModel(engine: ResolvedEngine, bodyModel?: string): Promise<string> {
   if (bodyModel) return bodyModel;
-  if (engine.id === "ollama") {
+  if (ENGINES[engine.id].models === "ollama-native") {
     const loaded = await loadedOllamaModel();
     if (loaded) return loaded;
     // INFERENCE_MODEL is a deployment-time guess and can name a model that was
@@ -302,18 +303,24 @@ export async function resolveChatModel(engine: ResolvedEngine, bodyModel?: strin
 }
 
 /**
- * The model name to put on the wire for a resolved chat model. Only SGLang
- * rewrites (see `sglangRequestModel`); `error` is set when it does not serve the
- * name, so the caller can refuse instead of getting a silent base-model reply.
+ * The model name to put on the wire for a resolved chat model, by the engine's
+ * `naming` (see engine-catalog.ts). `error` is set when the engine does not serve
+ * the name and would otherwise answer it silently with another model, so the
+ * caller can refuse instead.
  */
 export async function engineRequestModel(
   engine: ResolvedEngine,
   model: string
 ): Promise<{ model: string; error?: string }> {
-  if (engine.id !== "sglang") return { model };
+  if (ENGINES[engine.id].naming === "passthrough") return { model };
   const served = await listOpenAIModels(engine.v1BaseUrl, engine.headers);
   const mapped = sglangRequestModel(model, served);
   if (mapped) return { model: mapped };
   const names = served.map((m) => m.id).join(", ") || "none";
-  return { model, error: `SGLang does not serve "${model}" (serving: ${names}).` };
+  return { model, error: `${engine.label} does not serve "${model}" (serving: ${names}).` };
+}
+
+/** Extra fields the engine wants in every chat request body (see `chatExtras` in engine-catalog.ts). */
+export function engineChatExtras(id: EngineId): Record<string, unknown> {
+  return ENGINES[id].chatExtras ?? {};
 }

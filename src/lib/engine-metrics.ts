@@ -1,5 +1,5 @@
 /**
- * Live load of the vLLM and SGLang engines, read from their Prometheus
+ * Live load of the engines with `capabilities.metrics` (vLLM and SGLang), read from their Prometheus
  * `/metrics` endpoint (both expose one at the server root; SGLang needs
  * `--enable-metrics`, which the managed container sets). Ollama has none.
  *
@@ -7,7 +7,8 @@
  * rates (output tokens per second). Metric names were checked against the box's
  * vLLM 0.11+ and SGLang builds (2026-11-01).
  */
-import { resolveEngine, type EngineId } from "@/lib/inference-engines";
+import { ENGINES, METRICS_ENGINES, type MetricsEngineId } from "@/lib/engine-catalog";
+import { resolveEngine } from "@/lib/inference-engines";
 
 /** Sum of every sample per metric name (labels ignored): one engine, so one series per gauge. */
 export function parsePrometheus(text: string): Map<string, number> {
@@ -49,46 +50,78 @@ export type EngineMetrics = {
 const ratio = (num: number | undefined, den: number | undefined): number | null =>
   num !== undefined && den ? num / den : null;
 
+/**
+ * Where each field of EngineMetrics comes from, per engine. Sums and counts are
+ * Prometheus histogram `_sum` / `_count` pairs; `ratio` pairs are numerator /
+ * denominator. Adding an engine with `/metrics` = one entry here.
+ */
+type MetricNames = {
+  running: string;
+  waiting: string;
+  /** First name present wins (engines rename metrics between versions). */
+  kvCacheUsage: string[];
+  requests: string;
+  promptTokens: string;
+  generationTokens: string;
+  ttft: [sum: string, count: string];
+  latency: [sum: string, count: string];
+  prefixCacheHit: [num: string, den: string];
+  loraSlots?: [used: string, total: string];
+};
+
+const METRIC_NAMES: Record<MetricsEngineId, MetricNames> = {
+  vllm: {
+    running: "vllm:num_requests_running",
+    waiting: "vllm:num_requests_waiting",
+    // Renamed from gpu_cache_usage_perc in newer vLLM; both are a 0–1 share despite the name.
+    kvCacheUsage: ["vllm:kv_cache_usage_perc", "vllm:gpu_cache_usage_perc"],
+    requests: "vllm:e2e_request_latency_seconds_count",
+    promptTokens: "vllm:prompt_tokens_total",
+    generationTokens: "vllm:generation_tokens_total",
+    ttft: ["vllm:time_to_first_token_seconds_sum", "vllm:time_to_first_token_seconds_count"],
+    latency: ["vllm:e2e_request_latency_seconds_sum", "vllm:e2e_request_latency_seconds_count"],
+    prefixCacheHit: ["vllm:prefix_cache_hits_total", "vllm:prefix_cache_queries_total"],
+  },
+  sglang: {
+    running: "sglang:num_running_reqs",
+    waiting: "sglang:num_queue_reqs",
+    kvCacheUsage: ["sglang:token_usage"],
+    requests: "sglang:e2e_request_latency_seconds_count",
+    promptTokens: "sglang:prompt_tokens_total",
+    generationTokens: "sglang:generation_tokens_total",
+    ttft: ["sglang:time_to_first_token_seconds_sum", "sglang:time_to_first_token_seconds_count"],
+    latency: ["sglang:e2e_request_latency_seconds_sum", "sglang:e2e_request_latency_seconds_count"],
+    prefixCacheHit: ["sglang:cached_tokens_total", "sglang:prompt_tokens_total"],
+    loraSlots: ["sglang:lora_pool_slots_used", "sglang:lora_pool_slots_total"],
+  },
+};
+
 /** The fields the UI shows, from one `/metrics` scrape. */
-export function summarizeMetrics(engine: "vllm" | "sglang", m: Map<string, number>): EngineMetrics {
+export function summarizeMetrics(engine: MetricsEngineId, m: Map<string, number>): EngineMetrics {
+  const names = METRIC_NAMES[engine];
   const g = (k: string) => m.get(k);
   const n = (k: string) => m.get(k) ?? 0;
-  const ms = (sum: string, count: string) => {
+  const ms = ([sum, count]: [string, string]) => {
     const r = ratio(g(sum), g(count));
     return r === null ? null : Math.round(r * 1000);
   };
-  if (engine === "vllm") {
-    return {
-      running: n("vllm:num_requests_running"),
-      waiting: n("vllm:num_requests_waiting"),
-      // Renamed from gpu_cache_usage_perc in newer vLLM; both are a 0–1 share despite the name.
-      kvCacheUsage: g("vllm:kv_cache_usage_perc") ?? g("vllm:gpu_cache_usage_perc") ?? null,
-      requests: n("vllm:e2e_request_latency_seconds_count"),
-      promptTokens: n("vllm:prompt_tokens_total"),
-      generationTokens: n("vllm:generation_tokens_total"),
-      avgTtftMs: ms("vllm:time_to_first_token_seconds_sum", "vllm:time_to_first_token_seconds_count"),
-      avgLatencyMs: ms("vllm:e2e_request_latency_seconds_sum", "vllm:e2e_request_latency_seconds_count"),
-      prefixCacheHitRate: ratio(g("vllm:prefix_cache_hits_total"), g("vllm:prefix_cache_queries_total")),
-      loraSlots: null,
-    };
-  }
-  const loraTotal = g("sglang:lora_pool_slots_total");
+  const loraTotal = names.loraSlots ? g(names.loraSlots[1]) : undefined;
   return {
-    running: n("sglang:num_running_reqs"),
-    waiting: n("sglang:num_queue_reqs"),
-    kvCacheUsage: g("sglang:token_usage") ?? null,
-    requests: n("sglang:e2e_request_latency_seconds_count"),
-    promptTokens: n("sglang:prompt_tokens_total"),
-    generationTokens: n("sglang:generation_tokens_total"),
-    avgTtftMs: ms("sglang:time_to_first_token_seconds_sum", "sglang:time_to_first_token_seconds_count"),
-    avgLatencyMs: ms("sglang:e2e_request_latency_seconds_sum", "sglang:e2e_request_latency_seconds_count"),
-    prefixCacheHitRate: ratio(g("sglang:cached_tokens_total"), g("sglang:prompt_tokens_total")),
-    loraSlots: loraTotal ? { used: n("sglang:lora_pool_slots_used"), total: loraTotal } : null,
+    running: n(names.running),
+    waiting: n(names.waiting),
+    kvCacheUsage: names.kvCacheUsage.map(g).find((v) => v !== undefined) ?? null,
+    requests: n(names.requests),
+    promptTokens: n(names.promptTokens),
+    generationTokens: n(names.generationTokens),
+    avgTtftMs: ms(names.ttft),
+    avgLatencyMs: ms(names.latency),
+    prefixCacheHitRate: ratio(g(names.prefixCacheHit[0]), g(names.prefixCacheHit[1])),
+    loraSlots: names.loraSlots && loraTotal ? { used: n(names.loraSlots[0]), total: loraTotal } : null,
   };
 }
 
 export type EngineMetricsReport = {
-  id: Extract<EngineId, "vllm" | "sglang">;
+  id: MetricsEngineId;
   label: string;
   configured: boolean;
   reachable: boolean;
@@ -97,7 +130,7 @@ export type EngineMetricsReport = {
 };
 
 /** Scrape one engine. Never throws: an unreachable engine reports reachable=false. */
-export async function scrapeEngineMetrics(id: "vllm" | "sglang"): Promise<EngineMetricsReport> {
+export async function scrapeEngineMetrics(id: MetricsEngineId): Promise<EngineMetricsReport> {
   const engine = resolveEngine(id);
   const base = { id, label: engine.label, configured: engine.configured };
   if (!engine.configured) return { ...base, reachable: false, metrics: null };
@@ -105,11 +138,17 @@ export async function scrapeEngineMetrics(id: "vllm" | "sglang"): Promise<Engine
   try {
     const res = await fetch(`${root}/metrics`, { headers: engine.headers, signal: AbortSignal.timeout(4000) });
     if (!res.ok) {
-      const hint = res.status === 404 && id === "sglang" ? " (start SGLang with --enable-metrics)" : "";
+      const tip = ENGINES[id].metricsNotFoundHint;
+      const hint = res.status === 404 && tip ? ` (${tip})` : "";
       return { ...base, reachable: true, metrics: null, error: `/metrics returned ${res.status}${hint}` };
     }
     return { ...base, reachable: true, metrics: summarizeMetrics(id, parsePrometheus(await res.text())) };
   } catch (err) {
     return { ...base, reachable: false, metrics: null, error: err instanceof Error ? err.message : "unreachable" };
   }
+}
+
+/** Scrape every engine that has a metrics mapping, in display order. */
+export function scrapeAllEngineMetrics(): Promise<EngineMetricsReport[]> {
+  return Promise.all(METRICS_ENGINES.map(scrapeEngineMetrics));
 }

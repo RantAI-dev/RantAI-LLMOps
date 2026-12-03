@@ -6,9 +6,9 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { InfoTip } from "@/components/ui/tooltip";
+import { ENGINES, type LoraEngineId } from "@/lib/engine-catalog";
 import { useAdapters, type AvailableAdapter } from "@/modules/serve/hooks/use-adapters";
 
-const LABEL = { vllm: "vLLM", sglang: "SGLang" } as const;
 
 /**
  * Attach / detach LoRA adapters on the vLLM or SGLang base, on the Deployments page.
@@ -17,10 +17,10 @@ const LABEL = { vllm: "vLLM", sglang: "SGLang" } as const;
  * `model` field. Backed by /api/adapters -> the engine's runtime LoRA API, so
  * changes are live (no redeploy). Hidden entirely unless that engine is configured.
  */
-export function AdapterManager({ engine = "vllm" }: { engine?: "vllm" | "sglang" }) {
+export function AdapterManager({ engine = "vllm" }: { engine?: LoraEngineId }) {
   const { configured, reachable, base, baseModel, served, available, drift, loading, busy, error, clearError, reload, attach, detach, reconcile } =
     useAdapters(engine);
-  const label = LABEL[engine];
+  const label = ENGINES[engine].label;
   const [name, setName] = useState("");
   const [path, setPath] = useState("");
   const [refreshing, setRefreshing] = useState(false);

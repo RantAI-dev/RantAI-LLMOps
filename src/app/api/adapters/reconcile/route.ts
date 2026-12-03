@@ -1,5 +1,5 @@
 import { reconcileAdapters } from "@/lib/adapter-reconcile";
-import { ENGINE_LABEL, isLoraEngine } from "@/lib/engine-lora";
+import { ENGINE_LABEL, isLoraEngine, LORA_ENGINE_ERROR } from "@/lib/engine-lora";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
  */
 export async function POST(req: Request) {
   const raw = new URL(req.url).searchParams.get("engine") ?? "vllm";
-  if (!isLoraEngine(raw)) return Response.json({ error: 'engine must be "vllm" or "sglang".' }, { status: 400 });
+  if (!isLoraEngine(raw)) return Response.json({ error: LORA_ENGINE_ERROR }, { status: 400 });
   try {
     const result = await reconcileAdapters(raw);
     if (!result.configured) {

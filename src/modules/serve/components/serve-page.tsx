@@ -1,6 +1,7 @@
 "use client";
 
 import { InfoTip } from "@/components/ui/tooltip";
+import { LORA_ENGINES } from "@/lib/engine-catalog";
 import { AdapterManager } from "@/modules/serve/components/adapter-manager";
 import { DecisionDeploy } from "@/modules/serve/components/decision-deploy";
 import { EngineStatus } from "@/modules/serve/components/engine-status";
@@ -36,8 +37,9 @@ export function ServePage() {
       <EngineStatus />
       {showDeployVllm && <VllmDeploy />}
       {showDeploySglang && <VllmDeploy engine="sglang" />}
-      <AdapterManager />
-      <AdapterManager engine="sglang" />
+      {LORA_ENGINES.map((id) => (
+        <AdapterManager key={id} engine={id} />
+      ))}
       <DecisionDeploy />
       <GatewayAccess />
     </div>

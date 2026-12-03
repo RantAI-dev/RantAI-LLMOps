@@ -1,6 +1,6 @@
 /**
- * Runtime LoRA attach/detach for the engines that serve one base + adapters:
- * vLLM and SGLang. Used by /api/adapters and the reconciler.
+ * Runtime LoRA attach/detach for the engines that serve one base + adapters
+ * (`capabilities.lora` in engine-catalog.ts): vLLM and SGLang, one driver each. Used by /api/adapters and the reconciler.
  *
  * vLLM: `/v1/load_lora_adapter` with the adapter dir as trained (src/lib/vllm-lora).
  *
@@ -14,16 +14,19 @@
  * the TL data volume. The trained adapter is never modified (vLLM serves the
  * same files). Without the helper, the trained dir is loaded as is.
  */
+import { ENGINES, LORA_ENGINES, isLoraEngine, quotedIds, type LoraEngineId } from "@/lib/engine-catalog";
 import type { ResolvedEngine } from "@/lib/inference-engines";
 import { loadLoraAdapter, unloadLoraAdapter, type LoraResult } from "@/lib/vllm-lora";
 
-export type LoraEngineId = "vllm" | "sglang";
+export { LORA_ENGINES, isLoraEngine, type LoraEngineId };
 
-export function isLoraEngine(v: unknown): v is LoraEngineId {
-  return v === "vllm" || v === "sglang";
-}
+export const ENGINE_LABEL = Object.fromEntries(LORA_ENGINES.map((id) => [id, ENGINES[id].label])) as Record<
+  LoraEngineId,
+  string
+>;
 
-export const ENGINE_LABEL: Record<LoraEngineId, string> = { vllm: "vLLM", sglang: "SGLang" };
+/** The 400 message for an `engine` that does not hot-load adapters. */
+export const LORA_ENGINE_ERROR = `engine must be ${quotedIds(LORA_ENGINES)}.`;
 
 /** SGLang's admin endpoints live at the server root, not under /v1. */
 export function sglangRoot(v1BaseUrl: string): string {
@@ -101,29 +104,57 @@ async function callSglang(engine: ResolvedEngine, path: string, payload: Record<
   }
 }
 
+/** How one engine attaches and detaches adapters at runtime. */
+type LoraDriver = {
+  attach(engine: ResolvedEngine, name: string, path: string): Promise<LoraResult>;
+  detach(engine: ResolvedEngine, name: string): Promise<LoraResult>;
+  /** Trained adapters the engine itself can see on disk (empty → ask the backend runner). */
+  listDiskAdapters?(v1BaseUrl: string): Promise<DiskAdapter[]>;
+  /** The engine answers a load under an already-served name with an unclear error, so refuse it first. */
+  refuseServedName?: boolean;
+};
+
+const LORA_DRIVERS: Record<LoraEngineId, LoraDriver> = {
+  vllm: {
+    attach: loadLoraAdapter,
+    detach: unloadLoraAdapter,
+  },
+  sglang: {
+    async attach(engine, name, path) {
+      let loadPath = path;
+      let prepError = "";
+      try {
+        loadPath = await prepareSglangAdapter(engine.v1BaseUrl, name, path);
+      } catch (err) {
+        // No helper (an SGLang not started by LLMOps): fine unless Unsloth saved a regex target_modules.
+        prepError = err instanceof Error ? err.message : String(err);
+      }
+      const res = await callSglang(engine, "/load_lora_adapter", { lora_name: name, lora_path: loadPath });
+      if (!res.ok && prepError) res.message += ` (the adapter helper on port 30001 was not usable: ${prepError})`;
+      return res;
+    },
+    detach: (engine, name) => callSglang(engine, "/unload_lora_adapter", { lora_name: name }),
+    listDiskAdapters: listSglangDiskAdapters,
+    refuseServedName: true,
+  },
+};
+
 /** Attach an adapter (name + trained dir) to a running engine. */
-export async function attachAdapter(
-  id: LoraEngineId,
-  engine: ResolvedEngine,
-  name: string,
-  path: string
-): Promise<LoraResult> {
-  if (id === "vllm") return loadLoraAdapter(engine, name, path);
-  let loadPath = path;
-  let prepError = "";
-  try {
-    loadPath = await prepareSglangAdapter(engine.v1BaseUrl, name, path);
-  } catch (err) {
-    // No helper (an SGLang not started by LLMOps): fine unless Unsloth saved a regex target_modules.
-    prepError = err instanceof Error ? err.message : String(err);
-  }
-  const res = await callSglang(engine, "/load_lora_adapter", { lora_name: name, lora_path: loadPath });
-  if (!res.ok && prepError) res.message += ` (the adapter helper on port 30001 was not usable: ${prepError})`;
-  return res;
+export function attachAdapter(id: LoraEngineId, engine: ResolvedEngine, name: string, path: string): Promise<LoraResult> {
+  return LORA_DRIVERS[id].attach(engine, name, path);
 }
 
 /** Detach an adapter by name from a running engine. */
 export function detachAdapter(id: LoraEngineId, engine: ResolvedEngine, name: string): Promise<LoraResult> {
-  if (id === "vllm") return unloadLoraAdapter(engine, name);
-  return callSglang(engine, "/unload_lora_adapter", { lora_name: name });
+  return LORA_DRIVERS[id].detach(engine, name);
+}
+
+/** Trained adapters the engine can see itself; empty when it cannot list them. */
+export async function listEngineDiskAdapters(id: LoraEngineId, v1BaseUrl: string): Promise<DiskAdapter[]> {
+  return (await LORA_DRIVERS[id].listDiskAdapters?.(v1BaseUrl)) ?? [];
+}
+
+/** Whether a load under an already-served name should be refused before calling the engine. */
+export function refusesServedName(id: LoraEngineId): boolean {
+  return LORA_DRIVERS[id].refuseServedName ?? false;
 }

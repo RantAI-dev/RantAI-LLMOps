@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 
+import type { LoraEngineId } from "@/lib/engine-catalog";
+
 export type AvailableAdapter = { jobId: string; path: string; base: string };
 
 export type AdapterState = {
@@ -41,7 +43,7 @@ const EMPTY: AdapterState = {
  * acted on (or "__form__" for the attach form) so the UI can disable just that row;
  * `error` carries the engine's own message on failure. Every action reloads on success.
  */
-export function useAdapters(engine: "vllm" | "sglang" = "vllm") {
+export function useAdapters(engine: LoraEngineId = "vllm") {
   const [state, setState] = useState<AdapterState>(EMPTY);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
