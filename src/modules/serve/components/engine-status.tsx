@@ -60,8 +60,9 @@ function EngineCard({ engine }: { engine: EngineInfo }) {
       ) : null}
 
       {/* vLLM / SGLang either serve a single fixed model, or a base + LoRA
-          adapters the client routes to by `model` name. Show whichever is live. */}
-      {engine.configured && d?.capabilities.lora ? (
+          adapters the client routes to by `model` name. Show whichever is live;
+          an unreachable engine serves nothing, so it gets neither line. */}
+      {engine.available && d?.capabilities.lora ? (
         engine.models.length > 1 ? (
           <div className="mt-2">
             <p className="text-[11px] leading-4 text-ink-faint">

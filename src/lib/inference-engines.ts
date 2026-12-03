@@ -6,7 +6,7 @@
  * choice: Ollama (GGUF, serves every pulled model, run on the host) and vLLM
  * (safetensors, full precision). vLLM serves one base model, and — when launched
  * with `--enable-lora` / VLLM_LORA_MODULES — additional LoRA adapters the client
- * picks per request via the `model` field (base / asklearn / practice). Both
+ * picks per request via the `model` field (base / ask / learn / practice). Both
  * engines speak `/v1`, so once a route resolves the engine's base URL + headers
  * the rest of the proxy is identical, and each served name (base or adapter) is
  * just another entry in `/v1/models`.

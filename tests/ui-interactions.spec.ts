@@ -94,9 +94,14 @@ test.describe("Prompts", () => {
 });
 
 test.describe("Datasets", () => {
+  // Never leave a test dataset on the box, whatever the UI did (the dialog names it after STAMP).
+  test.afterEach(async ({ request }) => {
+    await request.post(`${BASE}/api/datasets/delete`, { data: { datasetId: `${STAMP}-ds` } }).catch(() => {});
+  });
+
   test("upload a JSONL through the dialog and see it listed", async ({ page }) => {
     await page.goto(`${BASE}/datasets`, { waitUntil: "networkidle" });
-    const uploadBtn = page.getByRole("button", { name: /upload dataset/i });
+    const uploadBtn = page.getByRole("button", { name: /^add dataset$/i }).first();
     await expect(uploadBtn).toBeVisible({ timeout: 25_000 });
     await uploadBtn.click();
 
@@ -114,14 +119,14 @@ test.describe("Datasets", () => {
         ].join("\n"),
       ),
     });
-    await page.getByRole("button", { name: /^upload$/i }).click();
+    await page.getByRole("dialog").getByRole("button", { name: /^add dataset$/i }).click();
 
     await expect(page.getByText(name, { exact: false }).first()).toBeVisible({ timeout: 40_000 });
   });
 
   test("rejects a file with the wrong extension", async ({ page }) => {
     await page.goto(`${BASE}/datasets`, { waitUntil: "networkidle" });
-    const uploadBtn = page.getByRole("button", { name: /upload dataset/i });
+    const uploadBtn = page.getByRole("button", { name: /^add dataset$/i }).first();
     await expect(uploadBtn).toBeVisible({ timeout: 25_000 });
     await uploadBtn.click();
     const badName = page.getByPlaceholder("e.g. my-training-data");
@@ -132,10 +137,11 @@ test.describe("Datasets", () => {
       mimeType: "text/plain",
       buffer: Buffer.from("bukan jsonl"),
     });
-    await page.getByRole("button", { name: /^upload$/i }).click();
-    await expect(page.locator("body")).toContainText(/jsonl|csv|error|gagal|invalid/i, {
-      timeout: 25_000,
-    });
+    // The dialog checks the file in the browser: a .txt is never accepted, so the dialog's
+    // "Add dataset" stays disabled and nothing is uploaded.
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByRole("button", { name: /^add dataset$/i })).toBeDisabled({ timeout: 25_000 });
+    await expect(dialog).toContainText(/jsonl|csv|not|invalid|unsupported/i);
   });
 
   test("Browse Hugging Face navigates to the Hub", async ({ page }) => {

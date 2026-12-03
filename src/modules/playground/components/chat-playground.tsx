@@ -51,7 +51,13 @@ export function ChatPlayground() {
         onSelect={selectChat}
         onDelete={deleteChat}
       />
-      {activeSession ? (
+      {/* Wait for the saved chats: a placeholder chat shown before they arrive is swapped for the newest
+          saved one when they do, remounting ChatArea and dropping a model picked in between. */}
+      {!loaded ? (
+        <div role="status" className="flex flex-1 items-center justify-center text-[13px] text-ink-soft">
+          Loading chats…
+        </div>
+      ) : activeSession ? (
         <ChatArea
           key={activeSession.id}
           messages={activeSession.messages}

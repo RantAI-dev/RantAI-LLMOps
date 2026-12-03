@@ -21,7 +21,7 @@ export const dynamic = "force-dynamic";
  * default vllm; src/lib/engine-lora.ts does the engine-specific calls).
  *
  * Both serve one base model and can hot-load LoRA adapters that the client then
- * routes to per request via the `model` field (base / asklearn / practice …).
+ * routes to per request via the `model` field (base / ask / learn / practice …).
  * This route is the UI's control plane for that:
  *   GET  — the base, the adapters currently served, the trained (unmerged)
  *          adapters on disk that could be attached, and the desired-state

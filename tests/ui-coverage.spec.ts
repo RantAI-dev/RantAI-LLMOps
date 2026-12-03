@@ -113,6 +113,11 @@ test.describe("Generations", () => {
 });
 
 test.describe("Datasets — filters, sort and delete", () => {
+  // Never leave a test dataset on the box, whatever the UI did (the dialog names it after STAMP).
+  test.afterEach(async ({ request }) => {
+    await request.post(`${BASE}/api/datasets/delete`, { data: { datasetId: `${STAMP}-ds` } }).catch(() => {});
+  });
+
   test("the sort dropdown reorders without breaking the page", async ({ page }) => {
     await page.goto(`${BASE}/datasets`, { waitUntil: "networkidle" });
     // FilterDropdown shows the SELECTED option, not its label — the sort control
@@ -147,7 +152,7 @@ test.describe("Datasets — filters, sort and delete", () => {
     await page.goto(`${BASE}/datasets`, { waitUntil: "networkidle" });
 
     const name = `${STAMP}-ds`;
-    const uploadBtn = page.getByRole("button", { name: /upload dataset/i });
+    const uploadBtn = page.getByRole("button", { name: /^add dataset$/i }).first();
     await expect(uploadBtn).toBeVisible({ timeout: 25_000 });
     await uploadBtn.click();
 
@@ -159,7 +164,7 @@ test.describe("Datasets — filters, sort and delete", () => {
       mimeType: "application/jsonl",
       buffer: Buffer.from(JSON.stringify({ prompt: "Halo?", completion: "Halo!" })),
     });
-    await page.getByRole("button", { name: /^upload$/i }).click();
+    await page.getByRole("dialog").getByRole("button", { name: /^add dataset$/i }).click();
     await expect(page.getByText(name, { exact: false }).first()).toBeVisible({ timeout: 40_000 });
 
     // Open it and delete it again, so the box is left as we found it.

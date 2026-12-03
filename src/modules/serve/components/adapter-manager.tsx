@@ -81,7 +81,7 @@ export function AdapterManager({ engine = "vllm" }: { engine?: LoraEngineId }) {
         <InfoTip label="About LoRA adapters">
           One base model, many swappable adapters. Clients route to one per request via the OpenAI
           <span className="font-mono"> model </span>
-          field (e.g. base / asklearn / practice). Attach and detach are live — no redeploy.
+          field (e.g. base / ask / learn / practice). Attach and detach are live — no redeploy.
           {engine === "sglang" &&
             " For SGLang, LLMOps prepares a copy of each Unsloth adapter the server accepts; the trained files stay untouched."}
         </InfoTip>
