@@ -34,7 +34,11 @@ export type DeployerPath =
   | "/engines/start"
   | "/engines/stop"
   | "/engines/peregrine/status"
-  | "/engines/peregrine/deploy";
+  | "/engines/peregrine/deploy"
+  | "/engines/vllm/status"
+  | "/engines/vllm/deploy"
+  | "/engines/sglang/status"
+  | "/engines/sglang/deploy";
 
 export async function engineDeployerCall<T = unknown>(
   path: DeployerPath,

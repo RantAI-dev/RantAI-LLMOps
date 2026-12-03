@@ -27,13 +27,17 @@ import { InfoTip } from "@/components/ui/tooltip";
 import { ENGINES, isEngineId, type EngineId } from "@/lib/engine-catalog";
 import {
   formatGiB,
+  isGpuEngineId,
   type EngineControlAction,
+  type GpuEngineDeployStatus,
+  type GpuEngineId,
   type HostCapacity,
   type ManagedEngineStatus,
   type OllamaManageResponse,
   type PeregrineDeployStatus,
 } from "@/lib/engine-deployer-types";
 import { cn } from "@/lib/utils";
+import { GpuModelDialog } from "@/modules/serve/components/gpu-model-dialog";
 import { OllamaModelsDialog } from "@/modules/serve/components/ollama-models-dialog";
 import { PeregrineModelDialog } from "@/modules/serve/components/peregrine-model-dialog";
 import { useEngines, type EngineInfo } from "@/modules/serve/hooks/use-engines";
@@ -62,11 +66,13 @@ type EngineCardProps = {
   managed?: ManagedEngineStatus;
   ollamaState: OllamaManageResponse | null;
   peregrineStatus: PeregrineDeployStatus | null;
+  gpuStatus: GpuEngineDeployStatus | null;
   busy: boolean;
   anyBusy: boolean;
   onRequestControl?: (pending: PendingControl) => void;
   onOpenOllamaModels?: () => void;
   onOpenPeregrineSwitch?: () => void;
+  onOpenGpuDeploy?: () => void;
 };
 
 function EngineCard({
@@ -74,11 +80,13 @@ function EngineCard({
   managed,
   ollamaState,
   peregrineStatus,
+  gpuStatus,
   busy,
   anyBusy,
   onRequestControl,
   onOpenOllamaModels,
   onOpenPeregrineSwitch,
+  onOpenGpuDeploy,
 }: EngineCardProps) {
   const s = statusOf(engine, managed);
   const Icon = s.icon;
@@ -87,6 +95,10 @@ function EngineCard({
   const pgDeploying =
     engine.id === "peregrine" &&
     (peregrineStatus?.phase === "fetching" || peregrineStatus?.phase === "recreating");
+  const gpuDeploying =
+    isGpuEngineId(engine.id) &&
+    (gpuStatus?.phase === "pulling" || gpuStatus?.phase === "recreating");
+  const deploying = pgDeploying || gpuDeploying;
 
   return (
     <div className="flex flex-col rounded-xl border border-border bg-surface p-4">
@@ -156,7 +168,7 @@ function EngineCard({
         </dl>
       ) : null}
 
-      {/* Peregrine live model-switch status */}
+      {/* Live model-switch / deploy status (Peregrine, vLLM, SGLang) */}
       {pgDeploying ? (
         <div className="mt-2.5 flex items-center gap-2 rounded-md bg-primary/10 px-2.5 py-1.5 text-[11px] text-primary">
           <Loader2 className="size-3.5 shrink-0 animate-spin" aria-hidden />
@@ -165,6 +177,15 @@ function EngineCard({
       ) : engine.id === "peregrine" && peregrineStatus?.phase === "error" && peregrineStatus.error ? (
         <p className="mt-2.5 rounded-md bg-destructive/10 px-2.5 py-1.5 text-[11px] leading-4 text-destructive">
           Last switch failed (rolled back): {peregrineStatus.error}
+        </p>
+      ) : gpuDeploying ? (
+        <div className="mt-2.5 flex items-center gap-2 rounded-md bg-primary/10 px-2.5 py-1.5 text-[11px] text-primary">
+          <Loader2 className="size-3.5 shrink-0 animate-spin" aria-hidden />
+          <span className="truncate">{gpuStatus?.message ?? `Deploying ${engine.label}…`}</span>
+        </div>
+      ) : isGpuEngineId(engine.id) && gpuStatus?.phase === "error" && gpuStatus.error ? (
+        <p className="mt-2.5 rounded-md bg-destructive/10 px-2.5 py-1.5 text-[11px] leading-4 text-destructive">
+          Last deploy failed: {gpuStatus.error}
         </p>
       ) : null}
 
@@ -234,11 +255,23 @@ function EngineCard({
               <Button
                 variant="outline"
                 size="xs"
-                disabled={anyBusy || pgDeploying}
+                disabled={anyBusy || deploying}
                 onClick={onOpenPeregrineSwitch}
               >
                 <ArrowLeftRight className="size-3" aria-hidden />
-                Switch model
+                {managed.exists ? "Switch model" : "Deploy model"}
+              </Button>
+            ) : null}
+
+            {isGpuEngineId(engine.id) && onOpenGpuDeploy ? (
+              <Button
+                variant={managed.exists ? "outline" : "default"}
+                size="xs"
+                disabled={anyBusy || deploying}
+                onClick={onOpenGpuDeploy}
+              >
+                <ArrowLeftRight className="size-3" aria-hidden />
+                {managed.exists ? "Switch model" : "Deploy model"}
               </Button>
             ) : null}
 
@@ -247,7 +280,7 @@ function EngineCard({
                 <Button
                   variant="outline"
                   size="xs"
-                  disabled={anyBusy || pgDeploying}
+                  disabled={anyBusy || deploying}
                   onClick={() => onRequestControl({ engine, managed, action: "stop" })}
                 >
                   {busy ? <Loader2 className="size-3 animate-spin" aria-hidden /> : <Square className="size-3" aria-hidden />}
@@ -257,15 +290,13 @@ function EngineCard({
                 <Button
                   variant="default"
                   size="xs"
-                  disabled={anyBusy || pgDeploying || blockedToStart}
+                  disabled={anyBusy || deploying || blockedToStart}
                   onClick={() => onRequestControl({ engine, managed, action: "start" })}
                 >
                   {busy ? <Loader2 className="size-3 animate-spin" aria-hidden /> : <Play className="size-3" aria-hidden />}
                   Start
                 </Button>
               )
-            ) : engine.id !== "peregrine" ? (
-              <span className="text-[11px] text-ink-faint">Deploy via Compose</span>
             ) : null}
           </div>
         </div>
@@ -300,6 +331,12 @@ export function EngineStatus({
 
   const [peregrineStatus, setPeregrineStatus] = useState<PeregrineDeployStatus | null>(null);
   const [peregrineDialogOpen, setPeregrineDialogOpen] = useState(false);
+
+  const [gpuStatuses, setGpuStatuses] = useState<Record<GpuEngineId, GpuEngineDeployStatus | null>>({
+    vllm: null,
+    sglang: null,
+  });
+  const [gpuDialogEngine, setGpuDialogEngine] = useState<GpuEngineId | null>(null);
 
   // Load Ollama live RAM state
   useEffect(() => {
@@ -353,6 +390,51 @@ export function EngineStatus({
     };
   }, [hasCapacity, pgInProgress, reload, onRefreshCapacity]);
 
+  // Load vLLM & SGLang deploy statuses & poll while either is deploying
+  const gpuInProgress =
+    gpuStatuses.vllm?.phase === "pulling" ||
+    gpuStatuses.vllm?.phase === "recreating" ||
+    gpuStatuses.sglang?.phase === "pulling" ||
+    gpuStatuses.sglang?.phase === "recreating";
+
+  useEffect(() => {
+    if (!hasCapacity) return;
+    let active = true;
+    const loadOne = (eng: GpuEngineId) =>
+      fetch(`/api/serve/gpu?engine=${eng}`, { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d: { status?: GpuEngineDeployStatus | null } | null) => {
+          if (!active || !d?.status) return;
+          setGpuStatuses((prev) => {
+            const prevSt = prev[eng];
+            const wasActive = prevSt?.phase === "pulling" || prevSt?.phase === "recreating";
+            const nowDone = d.status?.phase === "ready" || d.status?.phase === "error";
+            if (wasActive && nowDone) {
+              reload();
+              onRefreshCapacity?.();
+            }
+            return { ...prev, [eng]: d.status ?? null };
+          });
+        })
+        .catch(() => {});
+
+    const loadAll = () => {
+      void loadOne("vllm");
+      void loadOne("sglang");
+    };
+    loadAll();
+    if (!gpuInProgress) {
+      return () => {
+        active = false;
+      };
+    }
+    const timer = setInterval(loadAll, 3000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [hasCapacity, gpuInProgress, reload, onRefreshCapacity]);
+
   if (loading || engines.length === 0) return null;
 
   const managedById = new Map<string, ManagedEngineStatus>(
@@ -382,13 +464,16 @@ export function EngineStatus({
     <div>
       <h2 className="mb-2 text-sm font-semibold text-primary">Inference engines</h2>
       <div className={cn("grid gap-3", engines.length === 3 ? "md:grid-cols-3" : "sm:grid-cols-2")}>
-        {engines.map((e) => (
+        {engines.map((e) => {
+          const gpuId = isGpuEngineId(e.id) ? e.id : null;
+          return (
           <EngineCard
             key={e.id}
             engine={e}
             managed={managedById.get(e.id)}
             ollamaState={e.id === "ollama" ? ollamaState : null}
             peregrineStatus={e.id === "peregrine" ? peregrineStatus : null}
+            gpuStatus={gpuId ? gpuStatuses[gpuId] : null}
             busy={busyEngine === e.id}
             anyBusy={busyEngine !== null || submitting}
             onRequestControl={
@@ -403,8 +488,12 @@ export function EngineStatus({
             onOpenPeregrineSwitch={
               e.id === "peregrine" && capacity ? () => setPeregrineDialogOpen(true) : undefined
             }
+            onOpenGpuDeploy={
+              gpuId && capacity ? () => setGpuDialogEngine(gpuId) : undefined
+            }
           />
-        ))}
+          );
+        })}
       </div>
 
       <Dialog
@@ -532,6 +621,23 @@ export function EngineStatus({
           onRefreshCapacity?.();
         }}
       />
+
+      {gpuDialogEngine ? (
+        <GpuModelDialog
+          key={gpuDialogEngine}
+          engine={gpuDialogEngine}
+          open={true}
+          onOpenChange={(open) => {
+            if (!open) setGpuDialogEngine(null);
+          }}
+          capacity={capacity}
+          currentStatus={gpuStatuses[gpuDialogEngine]}
+          onDeployStarted={(st) => {
+            setGpuStatuses((prev) => ({ ...prev, [st.engine]: st }));
+            onRefreshCapacity?.();
+          }}
+        />
+      ) : null}
     </div>
   );
 }

@@ -159,3 +159,8 @@ export async function dockerLogs(nameOrId: string, tail = 40): Promise<DockerRes
     { timeoutMs: 10_000 }
   );
 }
+
+/** Check whether a Docker image already exists locally on the host. */
+export async function dockerInspectImage(image: string): Promise<DockerResult> {
+  return dockerRequest("GET", `/images/${encodeURIComponent(image)}/json`, undefined, { timeoutMs: 10_000 });
+}

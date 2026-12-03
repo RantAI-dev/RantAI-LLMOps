@@ -32,6 +32,7 @@ import http from "node:http";
 
 import { DuoDeployError, duoPairStatus, parseDuoDeployRequest, rollbackDuoRole, startDuoDeploy } from "@/lib/duo-deploy";
 import { controlEngine, DeployerError, getHostCapacity, parseEngineControlBody } from "@/lib/engine-deployer";
+import { getGpuDeployStatus, startGpuEngineDeploy } from "@/lib/serve-gpu-deployer";
 import { getPeregrineDeployStatus, startPeregrineDeploy } from "@/lib/serve-peregrine-deployer";
 
 const MAX_BODY = 16 * 1024;
@@ -95,6 +96,18 @@ export function createDeployerServer(token: string): http.Server {
       }
       if (req.method === "POST" && path === "/engines/peregrine/deploy") {
         return send(res, 202, await startPeregrineDeploy(await readJson(req)));
+      }
+      if (req.method === "GET" && path === "/engines/vllm/status") {
+        return send(res, 200, await getGpuDeployStatus("vllm"));
+      }
+      if (req.method === "POST" && path === "/engines/vllm/deploy") {
+        return send(res, 202, await startGpuEngineDeploy("vllm", await readJson(req)));
+      }
+      if (req.method === "GET" && path === "/engines/sglang/status") {
+        return send(res, 200, await getGpuDeployStatus("sglang"));
+      }
+      if (req.method === "POST" && path === "/engines/sglang/deploy") {
+        return send(res, 202, await startGpuEngineDeploy("sglang", await readJson(req)));
       }
 
       // Semantic Duo endpoints (preserved verbatim)

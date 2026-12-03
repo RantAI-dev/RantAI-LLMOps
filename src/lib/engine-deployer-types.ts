@@ -188,3 +188,75 @@ export type OllamaManageResponse = {
   installed: OllamaInstalledItem[];
   loaded: OllamaLoadedItem[];
 };
+
+// ── GPU engines (vLLM / SGLang) deploy & switch types ───────────────────────
+
+export type GpuEngineId = "vllm" | "sglang";
+
+export function isGpuEngineId(v: string): v is GpuEngineId {
+  return v === "vllm" || v === "sglang";
+}
+
+export type GpuEngineRuntimeConfig = {
+  baseModel: string | null;
+  servedName: string | null;
+  gpuUtil: number | null;
+  maxModelLen: number | null;
+  quant: string | null;
+  image: string | null;
+};
+
+export type GpuEngineDeployPhase = "idle" | "pulling" | "recreating" | "ready" | "error";
+
+export type GpuEngineDeployStatus = {
+  engine: GpuEngineId;
+  phase: GpuEngineDeployPhase;
+  message: string | null;
+  error: string | null;
+  startedAt: string | null;
+  finishedAt: string | null;
+  target: {
+    baseModel: string;
+    servedName: string;
+    gpuUtil: number;
+    maxModelLen: number;
+    quant: string;
+    estimatedRamBytes: number;
+  } | null;
+  current: GpuEngineRuntimeConfig;
+};
+
+/**
+ * Conservative unified-memory estimate for launching vLLM or SGLang:
+ * - vLLM's `--gpu-memory-utilization` reserves a fraction of TOTAL GPU/unified memory.
+ * - SGLang's `--mem-fraction-static` reserves a fraction of CURRENTLY FREE memory (+ runtime overhead).
+ * When parameter count is known, also enforces a lower bound based on weight precision.
+ */
+export function estimateGpuEngineMemoryBytes(opts: {
+  engine: GpuEngineId;
+  gpuUtil: number;
+  totalHostBytes: number;
+  effectiveAvailableBytes: number;
+  quant?: string;
+  estimatedParamsBillions?: number | null;
+}): number {
+  const frac = Math.min(0.95, Math.max(0.05, opts.gpuUtil));
+  const poolBytes =
+    opts.engine === "vllm"
+      ? Math.ceil(opts.totalHostBytes * frac)
+      : Math.ceil(opts.effectiveAvailableBytes * frac + 2 * GIB);
+
+  let weightFloor = 0;
+  if (opts.estimatedParamsBillions && opts.estimatedParamsBillions > 0) {
+    const q = (opts.quant ?? "").toLowerCase();
+    const bytesPerParam =
+      q === "awq" || q === "gptq" || q === "bitsandbytes"
+        ? 0.7
+        : q === "fp8"
+          ? 1.15
+          : 2.15;
+    weightFloor = Math.ceil(opts.estimatedParamsBillions * bytesPerParam * GIB + 1.5 * GIB);
+  }
+
+  return Math.max(poolBytes, weightFloor, Math.round(3 * GIB));
+}

@@ -16,9 +16,14 @@ const pg = vi.hoisted(() => ({
   getPeregrineDeployStatus: vi.fn(),
   startPeregrineDeploy: vi.fn(),
 }));
+const gpu = vi.hoisted(() => ({
+  getGpuDeployStatus: vi.fn(),
+  startGpuEngineDeploy: vi.fn(),
+}));
 vi.mock("@/lib/duo-deploy", async (orig) => ({ ...(await orig<typeof import("@/lib/duo-deploy")>()), ...lib }));
 vi.mock("@/lib/engine-deployer", async (orig) => ({ ...(await orig<typeof import("@/lib/engine-deployer")>()), ...eng }));
 vi.mock("@/lib/serve-peregrine-deployer", async (orig) => ({ ...(await orig<typeof import("@/lib/serve-peregrine-deployer")>()), ...pg }));
+vi.mock("@/lib/serve-gpu-deployer", async (orig) => ({ ...(await orig<typeof import("@/lib/serve-gpu-deployer")>()), ...gpu }));
 
 import { createDeployerServer, tokenMatches } from "@/deployer/server";
 import { DuoDeployError } from "@/lib/duo-deploy";
@@ -144,5 +149,19 @@ describe("duo-deployer", () => {
       status: 202,
       json: { phase: "fetching", target: { alias: "qwen2.5-0.5b" } },
     });
+  });
+
+  it("serves vLLM and SGLang deploy status and accepts async deploy (202)", async () => {
+    gpu.getGpuDeployStatus.mockResolvedValueOnce({ engine: "vllm", phase: "idle" });
+    expect(await call("/engines/vllm/status")).toEqual({ status: 200, json: { engine: "vllm", phase: "idle" } });
+
+    gpu.startGpuEngineDeploy.mockResolvedValueOnce({ engine: "sglang", phase: "recreating" });
+    expect(
+      await call("/engines/sglang/deploy", {
+        method: "POST",
+        body: JSON.stringify({ baseModel: "Qwen/Qwen2.5-0.5B-Instruct" }),
+      })
+    ).toEqual({ status: 202, json: { engine: "sglang", phase: "recreating" } });
+    expect(gpu.startGpuEngineDeploy).toHaveBeenCalledWith("sglang", { baseModel: "Qwen/Qwen2.5-0.5B-Instruct" });
   });
 });
