@@ -124,3 +124,23 @@ export async function dockerRename(nameOrId: string, newName: string): Promise<D
 export async function dockerUpdate(nameOrId: string, body: Record<string, unknown>): Promise<DockerResult> {
   return dockerRequest("POST", `/containers/${encodeURIComponent(nameOrId)}/update`, body);
 }
+
+/** Host-level Docker daemon info (MemTotal, NCPU, etc.). */
+export async function dockerInfo(): Promise<DockerResult> {
+  return dockerRequest("GET", "/info", undefined, { timeoutMs: 10_000 });
+}
+
+/** List containers on the host (all=true includes stopped ones). */
+export async function dockerListContainers(all = true): Promise<DockerResult> {
+  return dockerRequest("GET", `/containers/json?all=${all ? 1 : 0}`, undefined, { timeoutMs: 10_000 });
+}
+
+/** One-shot container resource stats (fast, no 1s CPU delta wait). */
+export async function dockerStats(nameOrId: string): Promise<DockerResult> {
+  return dockerRequest(
+    "GET",
+    `/containers/${encodeURIComponent(nameOrId)}/stats?stream=false&one-shot=true`,
+    undefined,
+    { timeoutMs: 10_000 }
+  );
+}

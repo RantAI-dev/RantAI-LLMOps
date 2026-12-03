@@ -359,6 +359,29 @@ Semua perbedaan per engine (env, cara membaca model, aturan nama, kemampuan) ada
 tempat: `src/lib/engine-catalog.ts`. Nama metrik per engine ada di `METRIC_NAMES`
 (`src/lib/engine-metrics.ts`), driver LoRA di `LORA_DRIVERS` (`src/lib/engine-lora.ts`).
 
+### Unified Deployer (`rantai-deployer`)
+
+`rantai-frontend` tidak pernah memegang `/var/run/docker.sock` di produksi (karena socket Docker
+setara akses `root` host). Semua kontrol kontainer dari UI melewati satu layanan internal terpisah,
+**`rantai-deployer`** (`src/deployer/server.ts`, dibundel menjadi `deployer/deployer.cjs` dengan
+alias kompatibilitas `deployer/duo-deployer.cjs` dan network alias `deployer` + `duo-deployer`),
+tanpa port host dan dilindungi `Authorization: Bearer $DEPLOYER_TOKEN` (fallback
+`DUO_DEPLOYER_TOKEN`).
+
+Endpoint yang diizinkan sangat sempit:
+- **Kapasitas & 4 engine inference** (`src/lib/engine-deployer.ts`): `GET /capacity`,
+  `POST /engines/start`, `POST /engines/stop` — dibatasi *allowlist* 4 kontainer kelolaan
+  (`ollama`, `rantai-peregrine`, `rantai-vllm-managed`, `rantai-sglang-managed`) sehingga layanan
+  lain di host tidak pernah bisa disentuh.
+- **Guardrail keras (blokir 409):** sebelum menyalakan engine, deployer memastikan sisa memori
+  unified tetap ≥ `DEPLOYER_MIN_FREE_MEM_GIB` (default **8 GiB**), sisa disk ≥
+  `DEPLOYER_MIN_FREE_DISK_GIB` (default **20 GiB**), cap CPU Peregrine ≤
+  `DEPLOYER_MAX_PEREGRINE_CPUS` (default **8 core**), serta kunci mutex satu operasi pada satu
+  waktu. Di UI `/serve`, panel *Host capacity & guardrails* menampilkan rincian memori dan
+  peringatan model Gateway aktif saat hendak mematikan Ollama.
+- **Semantic Duo:** `GET /status`, `POST /deploy`, `POST /rollback` tetap dilayani dari kontainer
+  deployer yang sama.
+
 ### Adapter dipatri, bukan ditempel
 
 Adapter yang dimuat saat berjalan **hilang begitu engine dimuat ulang**. Setelah

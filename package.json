@@ -8,7 +8,7 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "build:deployer": "esbuild src/deployer/main.ts --bundle --platform=node --target=node20 --format=cjs --outfile=deployer/duo-deployer.cjs",
+    "build:deployer": "esbuild src/deployer/main.ts --bundle --platform=node --target=node20 --format=cjs --outfile=deployer/deployer.cjs && cp deployer/deployer.cjs deployer/duo-deployer.cjs",
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run",

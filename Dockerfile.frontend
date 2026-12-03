@@ -18,7 +18,7 @@ ENV HOST_RUNNER=$HOST_RUNNER
 ENV DOCKER_CONTAINER=$DOCKER_CONTAINER
 ENV DOCKER_BUILD=1
 RUN npm run build
-# The Duo deployer (src/deployer): a separate container from this image holds the Docker socket, not the UI.
+# Unified RantAI deployer (src/deployer): a separate internal container from this image holds the Docker socket, never the UI.
 RUN npm run build:deployer
 
 FROM node:22-alpine AS runner

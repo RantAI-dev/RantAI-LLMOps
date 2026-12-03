@@ -1,0 +1,179 @@
+"use client";
+
+import { AlertTriangle, Cpu, HardDrive, MemoryStick, RefreshCw, ShieldCheck } from "lucide-react";
+
+import { Button } from "@/components/ui/button";
+import { InfoTip } from "@/components/ui/tooltip";
+import { formatGiB, type HostCapacity } from "@/lib/engine-deployer-types";
+import { cn } from "@/lib/utils";
+
+type Props = {
+  configured: boolean;
+  reachable: boolean;
+  capacity: HostCapacity | null;
+  error: string | null;
+  loading: boolean;
+  onRefresh: () => void;
+};
+
+function pct(part: number, total: number): number {
+  if (!total || part <= 0) return 0;
+  return Math.min(100, Math.max(0, (part / total) * 100));
+}
+
+/**
+ * Host capacity & guardrail summary card on `/serve`.
+ * Only shown when `rantai-deployer` is configured (DEPLOYER_URL / DUO_DEPLOYER_URL).
+ */
+export function HostCapacityPanel({ configured, reachable, capacity, error, loading, onRefresh }: Props) {
+  if (loading || !configured) return null;
+
+  if (!reachable || !capacity) {
+    return (
+      <div className="rounded-xl border border-warning/40 bg-warning-soft/40 p-4">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2 text-sm font-medium text-warning">
+            <AlertTriangle className="size-4 shrink-0" aria-hidden />
+            <span>Host capacity unavailable</span>
+          </div>
+          <Button variant="outline" size="xs" onClick={onRefresh}>
+            <RefreshCw className="size-3" aria-hidden />
+            Retry
+          </Button>
+        </div>
+        <p className="mt-1.5 text-[12px] text-ink-soft">
+          {error ?? "Could not reach rantai-deployer. Start/stop engine controls are paused until it responds."}
+        </p>
+      </div>
+    );
+  }
+
+  const { memory, cpu, disk, guardrails } = capacity;
+  const otherPct = pct(memory.otherHostMemoryBytes, memory.totalBytes);
+  const enginesPct = pct(memory.enginesMemoryBytes, memory.totalBytes);
+  const allocPct = pct(memory.allocatableBytes, memory.totalBytes);
+  const bufferPct = pct(Math.min(memory.reservedBufferBytes, memory.availableBytes), memory.totalBytes);
+
+  return (
+    <div className="rounded-xl border border-border bg-surface p-4">
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-1.5">
+          <ShieldCheck className="size-4 text-primary" aria-hidden />
+          <h2 className="text-sm font-semibold text-ink">Host capacity & guardrails</h2>
+          <InfoTip label="About host capacity">
+            Live host telemetry from rantai-deployer. Starting an engine is hard-blocked if remaining memory would drop
+            below the {guardrails.minFreeMemoryGiB} GiB safety buffer, disk space is below {guardrails.minFreeDiskGiB}{" "}
+            GiB, or Peregrine exceeds {guardrails.maxPeregrineCpus} CPU cores.
+          </InfoTip>
+        </div>
+        <Button variant="ghost" size="xs" onClick={onRefresh} title="Refresh host capacity">
+          <RefreshCw className="size-3" aria-hidden />
+          Refresh
+        </Button>
+      </div>
+
+      {/* Unified memory segmented bar */}
+      <div className="mt-3">
+        <div className="flex flex-wrap items-baseline justify-between gap-2 text-[12px]">
+          <span className="inline-flex items-center gap-1.5 font-medium text-ink">
+            <MemoryStick className="size-3.5 text-ink-soft" aria-hidden />
+            Unified memory (RAM / VRAM)
+          </span>
+          <span className="tabular-nums text-ink-soft">
+            <strong className="font-semibold text-ink">{formatGiB(memory.allocatableBytes)}</strong> allocatable ·{" "}
+            {formatGiB(memory.usedBytes)} / {formatGiB(memory.totalBytes)} used
+          </span>
+        </div>
+
+        <div
+          className="mt-1.5 flex h-2.5 w-full overflow-hidden rounded-full bg-surface-2"
+          role="img"
+          aria-label={`Memory usage: ${formatGiB(memory.otherHostMemoryBytes)} other services, ${formatGiB(memory.enginesMemoryBytes)} inference engines, ${formatGiB(memory.allocatableBytes)} allocatable, ${formatGiB(memory.reservedBufferBytes)} safety buffer`}
+        >
+          {otherPct > 0 ? (
+            <div
+              className="h-full bg-ink-faint/50"
+              style={{ width: `${otherPct}%` }}
+              title={`Other host services (OS, Socratic, Agents): ${formatGiB(memory.otherHostMemoryBytes)}`}
+            />
+          ) : null}
+          {enginesPct > 0 ? (
+            <div
+              className="h-full bg-primary"
+              style={{ width: `${enginesPct}%` }}
+              title={`LLMOps inference engines: ${formatGiB(memory.enginesMemoryBytes)}`}
+            />
+          ) : null}
+          {allocPct > 0 ? (
+            <div
+              className="h-full bg-success/50"
+              style={{ width: `${allocPct}%` }}
+              title={`Allocatable for engines: ${formatGiB(memory.allocatableBytes)}`}
+            />
+          ) : null}
+          {bufferPct > 0 ? (
+            <div
+              className="h-full bg-warning/60"
+              style={{ width: `${bufferPct}%` }}
+              title={`Mandatory safety buffer: ${guardrails.minFreeMemoryGiB} GiB`}
+            />
+          ) : null}
+        </div>
+
+        <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-ink-soft">
+          <span className="inline-flex items-center gap-1.5">
+            <span className="size-2 rounded-full bg-ink-faint/50" />
+            Other host: <span className="tabular-nums text-ink">{formatGiB(memory.otherHostMemoryBytes)}</span>
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="size-2 rounded-full bg-primary" />
+            Engines: <span className="tabular-nums text-ink">{formatGiB(memory.enginesMemoryBytes)}</span>
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="size-2 rounded-full bg-success/70" />
+            Allocatable: <span className="tabular-nums text-ink">{formatGiB(memory.allocatableBytes)}</span>
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="size-2 rounded-full bg-warning/80" />
+            Buffer: <span className="tabular-nums text-ink">{guardrails.minFreeMemoryGiB} GiB min</span>
+          </span>
+        </div>
+      </div>
+
+      {/* CPU & Disk summary */}
+      <div className="mt-3 grid gap-2 border-t border-border pt-3 sm:grid-cols-2">
+        <div className="flex items-center justify-between rounded-lg bg-surface-2/60 px-3 py-2 text-[12px]">
+          <span className="inline-flex items-center gap-1.5 text-ink-soft">
+            <Cpu className="size-3.5" aria-hidden />
+            CPU ({cpu.totalCores} cores)
+          </span>
+          <span className="tabular-nums text-ink">
+            load {cpu.load1m.toFixed(2)} · Peregrine cap {cpu.peregrineMaxCores}c
+          </span>
+        </div>
+
+        <div
+          className={cn(
+            "flex items-center justify-between rounded-lg px-3 py-2 text-[12px]",
+            disk.ok ? "bg-surface-2/60" : "bg-warning-soft text-warning"
+          )}
+        >
+          <span className="inline-flex items-center gap-1.5 text-ink-soft">
+            <HardDrive className="size-3.5" aria-hidden />
+            Disk free
+          </span>
+          <span className="tabular-nums text-ink">
+            {disk.totalBytes > 0 ? (
+              <>
+                <strong className="font-medium">{formatGiB(disk.freeBytes)}</strong> / {formatGiB(disk.totalBytes)} ·
+                min {guardrails.minFreeDiskGiB} GiB
+              </>
+            ) : (
+              "Unavailable"
+            )}
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+}

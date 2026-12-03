@@ -8,10 +8,16 @@ const lib = vi.hoisted(() => ({
   startDuoDeploy: vi.fn(),
   rollbackDuoRole: vi.fn(),
 }));
+const eng = vi.hoisted(() => ({
+  getHostCapacity: vi.fn(),
+  controlEngine: vi.fn(),
+}));
 vi.mock("@/lib/duo-deploy", async (orig) => ({ ...(await orig<typeof import("@/lib/duo-deploy")>()), ...lib }));
+vi.mock("@/lib/engine-deployer", async (orig) => ({ ...(await orig<typeof import("@/lib/engine-deployer")>()), ...eng }));
 
 import { createDeployerServer, tokenMatches } from "@/deployer/server";
 import { DuoDeployError } from "@/lib/duo-deploy";
+import { DeployerError } from "@/lib/engine-deployer";
 
 const TOKEN = "t".repeat(32);
 const server = createDeployerServer(TOKEN);
@@ -88,5 +94,31 @@ describe("duo-deployer", () => {
     expect(big === null || big.status === 413).toBe(true);
     expect((await call("/containers/create", { method: "POST", body: "{}" })).status).toBe(404);
     expect((await call("/deploy")).status).toBe(404);
+  });
+
+  it("serves /capacity and enforces auth", async () => {
+    expect((await call("/capacity", { auth: false })).status).toBe(401);
+    eng.getHostCapacity.mockResolvedValue({ ts: "2026-12-03T00:00:00Z", engines: [] });
+    expect(await call("/capacity")).toEqual({ status: 200, json: { ts: "2026-12-03T00:00:00Z", engines: [] } });
+  });
+
+  it("validates and handles /engines/start and /engines/stop with guardrail errors", async () => {
+    expect((await call("/engines/start", { method: "POST", body: JSON.stringify({ engine: "not-an-engine" }) })).status).toBe(400);
+    expect(eng.controlEngine).not.toHaveBeenCalled();
+
+    eng.controlEngine.mockResolvedValueOnce({ ok: true, engine: "peregrine", action: "stop" });
+    expect(await call("/engines/stop", { method: "POST", body: JSON.stringify({ engine: "peregrine" }) })).toEqual({
+      status: 200,
+      json: { ok: true, engine: "peregrine", action: "stop" },
+    });
+    expect(eng.controlEngine).toHaveBeenCalledWith("peregrine", "stop");
+
+    eng.controlEngine.mockRejectedValueOnce(
+      new DeployerError("Insufficient host memory", 409, [{ code: "memory_low", message: "low" }])
+    );
+    expect(await call("/engines/start", { method: "POST", body: JSON.stringify({ engine: "vllm" }) })).toEqual({
+      status: 409,
+      json: { error: "Insufficient host memory", violations: [{ code: "memory_low", message: "low" }] },
+    });
   });
 });

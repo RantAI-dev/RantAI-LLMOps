@@ -1,29 +1,63 @@
 "use client";
 
-import { CheckCircle2, CircleDashed, CircleAlert, Cpu } from "lucide-react";
+import { useState } from "react";
+import { AlertTriangle, CheckCircle2, CircleAlert, CircleDashed, Cpu, Loader2, Play, Square } from "lucide-react";
 
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { InfoTip } from "@/components/ui/tooltip";
-import { useEngines, type EngineInfo } from "@/modules/serve/hooks/use-engines";
-import { ENGINES, isEngineId } from "@/lib/engine-catalog";
+import { ENGINES, isEngineId, type EngineId } from "@/lib/engine-catalog";
+import {
+  formatGiB,
+  type EngineControlAction,
+  type HostCapacity,
+  type ManagedEngineStatus,
+} from "@/lib/engine-deployer-types";
 import { cn } from "@/lib/utils";
+import { useEngines, type EngineInfo } from "@/modules/serve/hooks/use-engines";
+import type { ControlCallOutcome } from "@/modules/serve/hooks/use-host-capacity";
 
 /** What each engine is for and how it is configured: engine-catalog.ts (pure data, safe here). */
 const descriptorOf = (id: string) => (isEngineId(id) ? ENGINES[id] : null);
 
 type Status = { label: string; tone: "ok" | "off" | "warn"; icon: typeof CheckCircle2 };
 
-function statusOf(e: EngineInfo): Status {
+function statusOf(e: EngineInfo, managed?: ManagedEngineStatus): Status {
   if (!e.configured) return { label: "Not configured", tone: "off", icon: CircleDashed };
-  if (!e.available) return { label: "Unreachable", tone: "warn", icon: CircleAlert };
-  return { label: "Active", tone: "ok", icon: CheckCircle2 };
+  if (e.available) return { label: "Active", tone: "ok", icon: CheckCircle2 };
+  if (managed?.exists && !managed.running) return { label: "Stopped", tone: "off", icon: CircleDashed };
+  return { label: "Unreachable", tone: "warn", icon: CircleAlert };
 }
 
-function EngineCard({ engine }: { engine: EngineInfo }) {
-  const s = statusOf(engine);
+type PendingControl = {
+  engine: EngineInfo;
+  managed: ManagedEngineStatus;
+  action: EngineControlAction;
+};
+
+type EngineCardProps = {
+  engine: EngineInfo;
+  managed?: ManagedEngineStatus;
+  busy: boolean;
+  anyBusy: boolean;
+  onRequestControl?: (pending: PendingControl) => void;
+};
+
+function EngineCard({ engine, managed, busy, anyBusy, onRequestControl }: EngineCardProps) {
+  const s = statusOf(engine, managed);
   const Icon = s.icon;
   const d = descriptorOf(engine.id);
+  const blockedToStart = Boolean(managed && managed.exists && !managed.running && managed.startViolations.length > 0);
+
   return (
-    <div className="rounded-xl border border-border bg-surface p-4">
+    <div className="flex flex-col rounded-xl border border-border bg-surface p-4">
       <div className="flex items-start justify-between gap-3">
         <div className="flex items-center gap-1.5">
           <Cpu className="size-4 text-ink-soft" aria-hidden />
@@ -56,6 +90,23 @@ function EngineCard({ engine }: { engine: EngineInfo }) {
               <span className="text-ink-soft"> · {(engine.baseModel ?? engine.loaded)!.split("/").pop()}</span>
             ) : null}
           </dd>
+          {managed ? (
+            <>
+              <dt className="text-ink-soft">Resource</dt>
+              <dd className="tabular-nums text-ink-soft">
+                {!managed.exists ? (
+                  <span title={`Container ${managed.containerName} not found on host`}>No container yet</span>
+                ) : managed.running ? (
+                  <>
+                    <span className="text-ink">{formatGiB(managed.memoryBytes)}</span> RAM
+                    {managed.cpuLimitCores ? ` · cap ${managed.cpuLimitCores}c` : ""}
+                  </>
+                ) : (
+                  <>Stopped · needs ~{formatGiB(managed.estimatedStartBytes)}</>
+                )}
+              </dd>
+            </>
+          ) : null}
         </dl>
       ) : null}
 
@@ -101,22 +152,218 @@ function EngineCard({ engine }: { engine: EngineInfo }) {
           redeploy.
         </p>
       ) : null}
+
+      {blockedToStart && managed ? (
+        <p className="mt-2.5 rounded-md bg-warning-soft px-2.5 py-1.5 text-[11px] leading-4 text-warning">
+          {managed.startViolations[0].message}
+        </p>
+      ) : null}
+
+      {managed && onRequestControl ? (
+        <div className="mt-auto flex items-center justify-between gap-2 pt-3">
+          <span className="truncate font-mono text-[11px] text-ink-faint" title={managed.containerName}>
+            {managed.containerName}
+          </span>
+          {managed.exists ? (
+            managed.running ? (
+              <Button
+                variant="outline"
+                size="xs"
+                disabled={anyBusy}
+                onClick={() => onRequestControl({ engine, managed, action: "stop" })}
+              >
+                {busy ? <Loader2 className="size-3 animate-spin" aria-hidden /> : <Square className="size-3" aria-hidden />}
+                Stop
+              </Button>
+            ) : (
+              <Button
+                variant="default"
+                size="xs"
+                disabled={anyBusy || blockedToStart}
+                onClick={() => onRequestControl({ engine, managed, action: "start" })}
+              >
+                {busy ? <Loader2 className="size-3 animate-spin" aria-hidden /> : <Play className="size-3" aria-hidden />}
+                Start
+              </Button>
+            )
+          ) : (
+            <span className="text-[11px] text-ink-faint">Deploy via Compose</span>
+          )}
+        </div>
+      ) : null}
     </div>
   );
 }
 
+type EngineStatusProps = {
+  capacity?: HostCapacity | null;
+  busyEngine?: EngineId | null;
+  exposedGatewayModels?: string[];
+  onControl?: (engine: EngineId, action: EngineControlAction) => Promise<ControlCallOutcome>;
+};
+
 /** The inference engines and their live status, on the Deployments page. */
-export function EngineStatus() {
-  const { engines, loading } = useEngines();
+export function EngineStatus({
+  capacity = null,
+  busyEngine = null,
+  exposedGatewayModels = [],
+  onControl,
+}: EngineStatusProps) {
+  const { engines, loading, reload } = useEngines();
+  const [pending, setPending] = useState<PendingControl | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+
   if (loading || engines.length === 0) return null;
+
+  const managedById = new Map<string, ManagedEngineStatus>(
+    (capacity?.engines ?? []).map((m) => [m.id, m])
+  );
+
+  async function confirmControl() {
+    if (!pending || !onControl) return;
+    if (!isEngineId(pending.engine.id)) return;
+    setSubmitting(true);
+    setActionError(null);
+    const out = await onControl(pending.engine.id, pending.action);
+    setSubmitting(false);
+    if (!out.ok) {
+      setActionError(out.error);
+      return;
+    }
+    setPending(null);
+    // Give the container a moment to bind/close its HTTP port, then refresh `/api/serve/info`.
+    reload();
+    setTimeout(() => reload(), 2500);
+  }
+
+  const showOllamaGatewayWarning =
+    pending?.engine.id === "ollama" && pending.action === "stop" && exposedGatewayModels.length > 0;
+
   return (
     <div>
       <h2 className="mb-2 text-sm font-semibold text-primary">Inference engines</h2>
       <div className={cn("grid gap-3", engines.length === 3 ? "md:grid-cols-3" : "sm:grid-cols-2")}>
         {engines.map((e) => (
-          <EngineCard key={e.id} engine={e} />
+          <EngineCard
+            key={e.id}
+            engine={e}
+            managed={managedById.get(e.id)}
+            busy={busyEngine === e.id}
+            anyBusy={busyEngine !== null || submitting}
+            onRequestControl={
+              onControl
+                ? (req) => {
+                    setActionError(null);
+                    setPending(req);
+                  }
+                : undefined
+            }
+          />
         ))}
       </div>
+
+      <Dialog
+        open={pending !== null}
+        onOpenChange={(open) => {
+          if (!open && !submitting) {
+            setPending(null);
+            setActionError(null);
+          }
+        }}
+      >
+        <DialogContent className="sm:max-w-md">
+          {pending ? (
+            <>
+              <DialogHeader>
+                <DialogTitle>
+                  {pending.action === "stop" ? "Stop" : "Start"} {pending.engine.label}?
+                </DialogTitle>
+                <DialogDescription>
+                  Container <span className="font-mono text-ink">{pending.managed.containerName}</span> will be{" "}
+                  {pending.action === "stop" ? "stopped cleanly" : "started on this host"}.
+                </DialogDescription>
+              </DialogHeader>
+
+              <div className="space-y-2.5 text-[12px] text-ink-soft">
+                {pending.action === "stop" ? (
+                  <p>
+                    Stopping frees approximately{" "}
+                    <strong className="text-ink">{formatGiB(pending.managed.memoryBytes)}</strong> of host memory.
+                    Active chat requests to {pending.engine.label} will stop until it is started again.
+                  </p>
+                ) : (
+                  <p>
+                    Estimated memory needed:{" "}
+                    <strong className="text-ink">~{formatGiB(pending.managed.estimatedStartBytes)}</strong>
+                    {capacity ? (
+                      <>
+                        {" "}
+                        (allocatable right now:{" "}
+                        <strong className="text-ink">{formatGiB(capacity.memory.allocatableBytes)}</strong> above the{" "}
+                        {capacity.guardrails.minFreeMemoryGiB} GiB buffer).
+                      </>
+                    ) : null}
+                  </p>
+                )}
+
+                {showOllamaGatewayWarning ? (
+                  <div className="rounded-lg border border-warning/40 bg-warning-soft p-3 text-warning">
+                    <div className="flex items-center gap-1.5 font-semibold">
+                      <AlertTriangle className="size-4 shrink-0" aria-hidden />
+                      <span>External Gateway models are active</span>
+                    </div>
+                    <p className="mt-1 text-[12px] leading-4">
+                      Stopping Ollama will interrupt{" "}
+                      <strong>{exposedGatewayModels.length} exposed Gateway model{exposedGatewayModels.length > 1 ? "s" : ""}</strong>{" "}
+                      and embeddings for external clients:
+                    </p>
+                    <ul className="mt-1.5 list-disc pl-4 font-mono text-[11px]">
+                      {exposedGatewayModels.slice(0, 5).map((m) => (
+                        <li key={m} className="truncate">
+                          {m}
+                        </li>
+                      ))}
+                      {exposedGatewayModels.length > 5 ? (
+                        <li>and {exposedGatewayModels.length - 5} more</li>
+                      ) : null}
+                    </ul>
+                  </div>
+                ) : null}
+
+                {actionError ? (
+                  <div className="rounded-lg border border-destructive/40 bg-destructive/10 p-2.5 text-[12px] text-destructive">
+                    {actionError}
+                  </div>
+                ) : null}
+              </div>
+
+              <DialogFooter>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={submitting}
+                  onClick={() => {
+                    setPending(null);
+                    setActionError(null);
+                  }}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  variant={pending.action === "stop" ? "destructive" : "default"}
+                  size="sm"
+                  disabled={submitting}
+                  onClick={() => void confirmControl()}
+                >
+                  {submitting ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : null}
+                  {pending.action === "stop" ? `Stop ${pending.engine.label}` : `Start ${pending.engine.label}`}
+                </Button>
+              </DialogFooter>
+            </>
+          ) : null}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

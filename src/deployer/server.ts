@@ -1,26 +1,37 @@
 /**
- * Duo deployer (docs/RENCANA-DUO.md, D3): the only process that holds the Docker socket for Duo deployments.
+ * Unified RantAI Deployer (`rantai-deployer`): the sole internal process that
+ * holds the Docker socket for LLMOps — handling both the 4 inference engines
+ * (Ollama, vLLM, SGLang, Peregrine) AND Semantic Duo (System 1 / System 2).
  *
- * The Docker socket is root-equivalent on the host, so it is not mounted into the LLMOps frontend (which is reachable
- * on the network with a shared password). This small server runs from the same image in its own container, with the
- * socket and no published port, and accepts exactly three things from the frontend over the internal network:
+ * The Docker socket is root-equivalent on the host, so it is NEVER mounted into
+ * `rantai-frontend` (which is reachable on the network with a shared password).
+ * This small server runs from the same image in its own container, with no
+ * published host port, and accepts only a narrow allowlisted API over the
+ * internal network:
  *
- *   GET  /status    what System 1 and System 2 serve now (duoPairStatus)
- *   POST /deploy    { role, baseModel, adapterPath?, maxModelLen? } validated by parseDuoDeployRequest
- *   POST /rollback  { role }
- *   GET  /healthz   liveness, no token
+ *   GET  /healthz         liveness, no token
  *
- * Every other path is 404, every call but /healthz needs `Authorization: Bearer $DUO_DEPLOYER_TOKEN`. Whoever has the
- * token can only swap the model or adapter behind aql-s1 / aql-s2 (a Hugging Face id and an adapter under the
- * Transformer Lab data), never create an arbitrary container.
+ *   -- Inference engines & host capacity --
+ *   GET  /capacity        host RAM/CPU/disk + guardrails + 4 managed engines
+ *   POST /engines/start   { engine }  (preflight guardrails enforced)
+ *   POST /engines/stop    { engine }
  *
- * Entry point: src/deployer/main.ts, bundled into the image as /app/deployer/duo-deployer.cjs (esbuild) and started
- * with `node deployer/duo-deployer.cjs`.
+ *   -- Semantic Duo (backward-compatible with older duo-deployer callers) --
+ *   GET  /status          System 1 & System 2 status (duoPairStatus)
+ *   POST /deploy          { role, baseModel, adapterPath?, maxModelLen? }
+ *   POST /rollback        { role }
+ *
+ * Every other path is 404; every call except /healthz needs
+ * `Authorization: Bearer $DEPLOYER_TOKEN` (or legacy `$DUO_DEPLOYER_TOKEN`).
+ *
+ * Entry point: src/deployer/main.ts, bundled into /app/deployer/deployer.cjs
+ * (and /app/deployer/duo-deployer.cjs for backward compatibility).
  */
 import { timingSafeEqual } from "node:crypto";
 import http from "node:http";
 
 import { DuoDeployError, duoPairStatus, parseDuoDeployRequest, rollbackDuoRole, startDuoDeploy } from "@/lib/duo-deploy";
+import { controlEngine, DeployerError, getHostCapacity, parseEngineControlBody } from "@/lib/engine-deployer";
 
 const MAX_BODY = 16 * 1024;
 
@@ -43,7 +54,7 @@ function readJson(req: http.IncomingMessage): Promise<unknown> {
     req.on("data", (c: Buffer) => {
       size += c.length;
       if (size > MAX_BODY) {
-        reject(new DuoDeployError("Body too large", 413));
+        reject(new DeployerError("Body too large", 413));
         req.destroy();
         return;
       }
@@ -53,7 +64,7 @@ function readJson(req: http.IncomingMessage): Promise<unknown> {
       try {
         resolve(JSON.parse(Buffer.concat(chunks).toString("utf8") || "null"));
       } catch {
-        reject(new DuoDeployError("Invalid JSON body", 400));
+        reject(new DeployerError("Invalid JSON body", 400));
       }
     });
     req.on("error", reject);
@@ -66,6 +77,20 @@ export function createDeployerServer(token: string): http.Server {
     if (req.method === "GET" && path === "/healthz") return send(res, 200, { ok: true });
     if (!tokenMatches(req.headers.authorization, token)) return send(res, 401, { error: "Unauthorized" });
     try {
+      // Unified inference engine + host capacity endpoints
+      if (req.method === "GET" && path === "/capacity") {
+        return send(res, 200, await getHostCapacity());
+      }
+      if (req.method === "POST" && path === "/engines/start") {
+        const { engine } = parseEngineControlBody(await readJson(req));
+        return send(res, 200, await controlEngine(engine, "start"));
+      }
+      if (req.method === "POST" && path === "/engines/stop") {
+        const { engine } = parseEngineControlBody(await readJson(req));
+        return send(res, 200, await controlEngine(engine, "stop"));
+      }
+
+      // Semantic Duo endpoints (preserved verbatim)
       if (req.method === "GET" && path === "/status") return send(res, 200, await duoPairStatus());
       if (req.method === "POST" && path === "/deploy") return send(res, 202, startDuoDeploy(parseDuoDeployRequest(await readJson(req))));
       if (req.method === "POST" && path === "/rollback") {
@@ -74,10 +99,17 @@ export function createDeployerServer(token: string): http.Server {
         await rollbackDuoRole(role);
         return send(res, 200, { ok: true });
       }
+
       return send(res, 404, { error: "Not found" });
     } catch (err) {
+      if (err instanceof DeployerError) {
+        return send(res, err.status, {
+          error: err.message,
+          ...(err.violations?.length ? { violations: err.violations } : {}),
+        });
+      }
       const status = err instanceof DuoDeployError ? err.status : 500;
-      send(res, status, { error: err instanceof Error ? err.message : "Duo deploy failed" });
+      send(res, status, { error: err instanceof Error ? err.message : "Deployer operation failed" });
     }
   });
 }
