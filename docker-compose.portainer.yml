@@ -440,6 +440,53 @@ services:
     networks:
       - llmops
 
+  # ─── Peregrine (fourth inference engine: GGUF on the CPU) ────────────────────
+  # RantAI-dev/peregrine, a pure-Rust CPU engine. Reached internally as
+  # `peregrine:8201` (the frontend's PEREGRINE_BASE_URL). NO host port: it has no
+  # auth. Behind a profile:  docker compose --profile peregrine up -d peregrine
+  #   • No published image yet: compose builds it from the tagged repo (Rust
+  #     release build, several minutes the first time).
+  #   • PEREGRINE_MODEL is a GGUF path or `hf:<owner>/<repo>/<file>.gguf`; the
+  #     download lands in the cache volume. It is the only model this instance
+  #     serves (no LoRA: export a fine-tune to GGUF first), named PEREGRINE_ALIAS.
+  #   • CPU-bound: PEREGRINE_THREADS and PEREGRINE_CPUS cap it so it does not take
+  #     the cores vLLM and the other services on the box need.
+  #   • The cache sits under /home/nonroot, which the image owns as uid 65532, so
+  #     the new volume is writable by the server without a chown.
+  peregrine:
+    build:
+      context: https://github.com/RantAI-dev/peregrine.git#${PEREGRINE_REF:-v0.4.1}
+    image: ${PEREGRINE_IMAGE:-rantai-peregrine:v0.4.1}
+    container_name: rantai-peregrine
+    profiles: ["peregrine"]
+    command:
+      - "-m"
+      - "${PEREGRINE_MODEL:-hf:unsloth/Qwen3-1.7B-GGUF/Qwen3-1.7B-Q4_K_M.gguf}"
+      - "--alias"
+      - "${PEREGRINE_ALIAS:-qwen3-1.7b}"
+      - "--host"
+      - "0.0.0.0"
+      - "--port"
+      - "8201"
+      - "-t"
+      - "${PEREGRINE_THREADS:-6}"
+      - "-c"
+      - "${PEREGRINE_CTX:-8192}"
+      - "--slots"
+      - "${PEREGRINE_SLOTS:-4}"
+    environment:
+      - PEREGRINE_CACHE_DIR=/home/nonroot/cache
+      # Only for gated Hugging Face repos.
+      - HF_TOKEN=${HF_TOKEN:-}
+    volumes:
+      - peregrine_home:/home/nonroot
+    cpus: ${PEREGRINE_CPUS:-6}
+    restart: unless-stopped
+    networks:
+      llmops:
+        aliases:
+          - peregrine
+
   # ─── Frontend (Next.js) ──────────────────────────────────────────────────────
   frontend:
     # Override to test a locally built image: FRONTEND_IMAGE=rantai-llmops-fe:test
@@ -470,6 +517,9 @@ services:
       # Serve UI showing vLLM as "not configured" (never an error). See the
       # standalone `rantai-vllm` container serving Qwen-SEA-LION-v4-8B.
       - VLLM_BASE_URL=${VLLM_BASE_URL:-http://vllm:8000/v1}
+      # Optional CPU engine (the `peregrine` service above, behind its profile). Empty = Peregrine shows
+      # as "not configured" on Deployments. Set to http://peregrine:8201/v1 once that service runs.
+      - PEREGRINE_BASE_URL=${PEREGRINE_BASE_URL:-}
       # GPU widget reads nvidia-smi from the backend's sidecar (the frontend has
       # no GPU). Points at the backend service on the sidecar port (see
       # docker/backend/gpu-server.py).
@@ -550,6 +600,8 @@ volumes:
   vllm_hf_cache:
   # The decision server's remembered model set (decision-models.json).
   decision_state:
+  # Peregrine's home: its GGUF download cache (owned by the image's uid 65532).
+  peregrine_home:
 
 networks:
   llmops:

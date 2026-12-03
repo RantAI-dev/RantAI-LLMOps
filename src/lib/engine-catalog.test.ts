@@ -27,12 +27,24 @@ describe("engine catalog", () => {
 
   it("derives the LoRA and metrics engine lists from capabilities", () => {
     expect(LORA_ENGINES).toEqual(["vllm", "sglang"]);
-    expect(METRICS_ENGINES).toEqual(["vllm", "sglang"]);
+    expect(METRICS_ENGINES).toEqual(["vllm", "sglang", "peregrine"]);
     for (const id of LORA_ENGINES) expect(ENGINES[id].launchAdapters).toBeTruthy();
   });
 
-  it("only SGLang needs its model names mapped and guarded", () => {
-    expect(ENGINE_IDS.filter((id) => ENGINES[id].naming !== "passthrough")).toEqual(["sglang"]);
+  it("guards model names for the engines that answer unknown names silently", () => {
+    expect(ENGINE_IDS.filter((id) => ENGINES[id].naming !== "passthrough")).toEqual(["sglang", "peregrine"]);
+    expect(ENGINES.peregrine.naming).toBe("served-only");
+  });
+
+  it("describes Peregrine as a keyless CPU GGUF engine without LoRA", () => {
+    expect(ENGINES.peregrine).toMatchObject({
+      urlVar: "PEREGRINE_BASE_URL",
+      keyVar: null,
+      optIn: true,
+      models: "openai",
+      capabilities: { lora: false, reportsVision: true, gguf: true, metrics: true },
+    });
+    expect(isLoraEngine("peregrine")).toBe(false);
   });
 
   it("recognizes engine ids and LoRA engines", () => {

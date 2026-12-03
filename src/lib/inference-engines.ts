@@ -116,16 +116,28 @@ export async function listOpenAIModels(
   try {
     const res = await fetch(`${v1BaseUrl}/models`, { headers, signal: AbortSignal.timeout(4000) });
     if (!res.ok) return [];
-    const data = (await res.json()) as { data?: Array<{ id?: string; root?: string; parent?: string | null }> };
+    const data = (await res.json()) as {
+      data?: Array<{
+        id?: string;
+        root?: string;
+        parent?: string | null;
+        architecture?: { input_modalities?: unknown };
+      }>;
+    };
     return (data.data ?? [])
       .filter((m) => m.id)
-      .map((m) => ({
-        id: m.id as string,
-        name: m.id as string,
-        isGguf: false,
-        root: m.root,
-        ...(m.parent ? { parent: m.parent } : {}),
-      }));
+      .map((m) => {
+        // Peregrine (and other llama.cpp-style servers) say what a model takes; vLLM / SGLang do not.
+        const inputs = m.architecture?.input_modalities;
+        return {
+          id: m.id as string,
+          name: m.id as string,
+          isGguf: false,
+          root: m.root,
+          ...(m.parent ? { parent: m.parent } : {}),
+          ...(Array.isArray(inputs) ? { vision: inputs.includes("image") } : {}),
+        };
+      });
   } catch {
     return [];
   }
@@ -188,7 +200,10 @@ async function openAIEngineInfo(id: EngineId): Promise<EngineInfo> {
   const base = listed.find((m) => !m.parent) ?? listed[0];
   const realBase = REAL_BASE_MODEL[id];
   const baseModel = base ? (realBase ? await realBase(v1BaseUrl, headers) : (base.root ?? null)) : null;
-  const models = withNameVision(listed, realBase ? baseModel : undefined);
+  // An engine that reports what each model takes is trusted over a guess from the model's name.
+  const { gguf, reportsVision } = ENGINES[id].capabilities;
+  const typed = gguf ? listed.map((m) => ({ ...m, isGguf: true })) : listed;
+  const models = reportsVision ? typed : withNameVision(typed, realBase ? baseModel : undefined);
   const first = models.find((m) => !m.parent) ?? models[0];
   return {
     ...off,
@@ -208,11 +223,16 @@ function engineInfo(id: EngineId): Promise<EngineInfo> {
 
 /**
  * True only when the engine KNOWS the model cannot take images: Ollama lists capabilities, and a
- * model that lists some but not `vision` is text-only. Unknown (vLLM, SGLang, an unlisted model, an
- * old Ollama without capabilities) is false, so those requests are let through.
+ * model that lists some but not `vision` is text-only; Peregrine lists each model's input
+ * modalities. Unknown (vLLM, SGLang, an unlisted model, an old Ollama without capabilities) is
+ * false, so those requests are let through.
  */
 export async function modelKnownTextOnly(engine: ResolvedEngine, model: string): Promise<boolean> {
   if (!ENGINES[engine.id].capabilities.reportsVision) return false;
+  if (ENGINES[engine.id].models === "openai") {
+    const m = (await listOpenAIModels(engine.v1BaseUrl, engine.headers)).find((x) => x.id === model);
+    return m?.vision === false;
+  }
   const bare = (s: string) => s.replace(/:latest$/, "");
   const m = (await listOllamaModels()).find((x) => bare(x.id) === bare(model));
   return !!m && m.capabilities.length > 0 && !visionFromOllama(m.capabilities);
@@ -312,9 +332,10 @@ export async function engineRequestModel(
   engine: ResolvedEngine,
   model: string
 ): Promise<{ model: string; error?: string }> {
-  if (ENGINES[engine.id].naming === "passthrough") return { model };
+  const naming = ENGINES[engine.id].naming;
+  if (naming === "passthrough") return { model };
   const served = await listOpenAIModels(engine.v1BaseUrl, engine.headers);
-  const mapped = sglangRequestModel(model, served);
+  const mapped = naming === "served-only" ? (served.some((m) => m.id === model) ? model : null) : sglangRequestModel(model, served);
   if (mapped) return { model: mapped };
   const names = served.map((m) => m.id).join(", ") || "none";
   return { model, error: `${engine.label} does not serve "${model}" (serving: ${names}).` };

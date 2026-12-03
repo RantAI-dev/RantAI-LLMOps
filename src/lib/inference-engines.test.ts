@@ -13,6 +13,7 @@ vi.mock("@/lib/ollama", () => ({
 
 import {
   engineRequestModel,
+  listOpenAIModels,
   modelKnownTextOnly,
   resolveChatModel,
   resolveEngine,
@@ -198,5 +199,75 @@ describe("modelKnownTextOnly", () => {
   it("never refuses vLLM or SGLang, which do not report capabilities", async () => {
     expect(await modelKnownTextOnly({ ...ollama, id: "vllm" }, "base")).toBe(false);
     expect(await modelKnownTextOnly({ ...ollama, id: "sglang" }, "base")).toBe(false);
+  });
+});
+
+describe("Peregrine", () => {
+  const peregrine: ResolvedEngine = {
+    id: "peregrine",
+    label: "Peregrine",
+    v1BaseUrl: "http://peregrine:8201/v1",
+    configured: true,
+    headers: {},
+  };
+  // What `peregrine serve` v0.4.1 answers on /v1/models (crates/peregrine-server/src/lib.rs `models`).
+  const models = (...ids: string[]) =>
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+      new Response(
+        JSON.stringify({
+          object: "list",
+          data: ids.map((id) => ({
+            id,
+            object: "model",
+            owned_by: "peregrine-core",
+            weights: "q4_k_m",
+            architecture: { input_modalities: ["text"], output_modalities: ["text"] },
+          })),
+        })
+      )
+    );
+
+  it("is opt-in and keyless", () => {
+    const e = resolveEngine("peregrine");
+    expect(e.label).toBe("Peregrine");
+    expect(e.configured).toBe(false); // PEREGRINE_BASE_URL is unset in the test env
+    expect(e.headers.Authorization).toBeUndefined();
+  });
+
+  it("passes a served name through unchanged", async () => {
+    models("qwen3-1.7b");
+    expect(await engineRequestModel(peregrine, "qwen3-1.7b")).toEqual({ model: "qwen3-1.7b" });
+  });
+
+  it("refuses a name it does not serve, which Peregrine itself would answer with its one model", async () => {
+    models("qwen3-1.7b");
+    const r = await engineRequestModel(peregrine, "ask");
+    expect(r.error).toBe('Peregrine does not serve "ask" (serving: qwen3-1.7b).');
+  });
+
+  it("knows its text-only models refuse images, from input_modalities", async () => {
+    models("qwen3-1.7b");
+    expect(await modelKnownTextOnly(peregrine, "qwen3-1.7b")).toBe(true);
+    expect(await modelKnownTextOnly(peregrine, "ghost")).toBe(false);
+  });
+
+  it("reads vision from input_modalities and leaves engines that do not say unknown", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+      new Response(
+        JSON.stringify({
+          data: [
+            { id: "vl", architecture: { input_modalities: ["text", "image"] } },
+            { id: "txt", architecture: { input_modalities: ["text"] } },
+            { id: "plain" },
+          ],
+        })
+      )
+    );
+    const listed = await listOpenAIModels("http://x/v1");
+    expect(listed.map((m) => [m.id, m.vision])).toEqual([
+      ["vl", true],
+      ["txt", false],
+      ["plain", undefined],
+    ]);
   });
 });

@@ -1,5 +1,5 @@
 /**
- * Live load of the engines with `capabilities.metrics` (vLLM and SGLang), read from their Prometheus
+ * Live load of the engines with `capabilities.metrics` (vLLM, SGLang, Peregrine), read from their Prometheus
  * `/metrics` endpoint (both expose one at the server root; SGLang needs
  * `--enable-metrics`, which the managed container sets). Ollama has none.
  *
@@ -36,7 +36,8 @@ export type EngineMetrics = {
   kvCacheUsage: number | null;
   /** Totals since the engine started. */
   requests: number;
-  promptTokens: number;
+  /** Null when the engine does not count prompt tokens (Peregrine). */
+  promptTokens: number | null;
   generationTokens: number;
   /** Averages since the engine started. */
   avgTtftMs: number | null;
@@ -59,13 +60,13 @@ type MetricNames = {
   running: string;
   waiting: string;
   /** First name present wins (engines rename metrics between versions). */
-  kvCacheUsage: string[];
+  kvCacheUsage?: string[];
   requests: string;
-  promptTokens: string;
+  promptTokens?: string;
   generationTokens: string;
-  ttft: [sum: string, count: string];
-  latency: [sum: string, count: string];
-  prefixCacheHit: [num: string, den: string];
+  ttft?: [sum: string, count: string];
+  latency?: [sum: string, count: string];
+  prefixCacheHit?: [num: string, den: string];
   loraSlots?: [used: string, total: string];
 };
 
@@ -94,6 +95,15 @@ const METRIC_NAMES: Record<MetricsEngineId, MetricNames> = {
     prefixCacheHit: ["sglang:cached_tokens_total", "sglang:prompt_tokens_total"],
     loraSlots: ["sglang:lora_pool_slots_used", "sglang:lora_pool_slots_total"],
   },
+  // Peregrine exposes llama-server's queue gauges plus its own counters; it has no KV-cache share,
+  // prompt-token count or latency histograms, so those read as unknown (checked against v0.4.1,
+  // crates/peregrine-server/src/lib.rs `metrics`).
+  peregrine: {
+    running: "llamacpp:requests_processing",
+    waiting: "llamacpp:requests_deferred",
+    requests: "peregrine_requests_total",
+    generationTokens: "peregrine_tokens_predicted_total",
+  },
 };
 
 /** The fields the UI shows, from one `/metrics` scrape. */
@@ -101,21 +111,22 @@ export function summarizeMetrics(engine: MetricsEngineId, m: Map<string, number>
   const names = METRIC_NAMES[engine];
   const g = (k: string) => m.get(k);
   const n = (k: string) => m.get(k) ?? 0;
-  const ms = ([sum, count]: [string, string]) => {
-    const r = ratio(g(sum), g(count));
+  const ms = (pair?: [string, string]) => {
+    if (!pair) return null;
+    const r = ratio(g(pair[0]), g(pair[1]));
     return r === null ? null : Math.round(r * 1000);
   };
   const loraTotal = names.loraSlots ? g(names.loraSlots[1]) : undefined;
   return {
     running: n(names.running),
     waiting: n(names.waiting),
-    kvCacheUsage: names.kvCacheUsage.map(g).find((v) => v !== undefined) ?? null,
+    kvCacheUsage: names.kvCacheUsage?.map(g).find((v) => v !== undefined) ?? null,
     requests: n(names.requests),
-    promptTokens: n(names.promptTokens),
+    promptTokens: names.promptTokens ? n(names.promptTokens) : null,
     generationTokens: n(names.generationTokens),
     avgTtftMs: ms(names.ttft),
     avgLatencyMs: ms(names.latency),
-    prefixCacheHitRate: ratio(g(names.prefixCacheHit[0]), g(names.prefixCacheHit[1])),
+    prefixCacheHitRate: names.prefixCacheHit ? ratio(g(names.prefixCacheHit[0]), g(names.prefixCacheHit[1])) : null,
     loraSlots: names.loraSlots && loraTotal ? { used: n(names.loraSlots[0]), total: loraTotal } : null,
   };
 }

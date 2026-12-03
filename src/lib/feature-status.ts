@@ -27,6 +27,10 @@ export const FEATURE_STATUS = {
   // SGLang (third engine, 2026-11-01): chat + adapter routing live when
   // SGLANG_BASE_URL is set; its deploy card needs the Docker socket launcher.
   "serve.sglang": "live",
+  // Peregrine (fourth engine, CPU GGUF, 2026-12-03): chat, model list, image
+  // refusal and /metrics live when PEREGRINE_BASE_URL is set; no LoRA, no deploy
+  // card yet (it runs from the compose `peregrine` profile).
+  "serve.peregrine": "live",
   "serve.adapters": "live",
   "serve.gatewayKeys": "live",
 

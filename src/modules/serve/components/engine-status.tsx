@@ -112,7 +112,7 @@ export function EngineStatus() {
   return (
     <div>
       <h2 className="mb-2 text-sm font-semibold text-primary">Inference engines</h2>
-      <div className={cn("grid gap-3", engines.length >= 3 ? "md:grid-cols-3" : "sm:grid-cols-2")}>
+      <div className={cn("grid gap-3", engines.length === 3 ? "md:grid-cols-3" : "sm:grid-cols-2")}>
         {engines.map((e) => (
           <EngineCard key={e.id} engine={e} />
         ))}

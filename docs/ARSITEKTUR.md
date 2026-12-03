@@ -331,6 +331,31 @@ diperbarui tiap 5 detik): permintaan berjalan dan antre, pemakaian KV cache, tok
 keluaran per detik, rata-rata TTFT dan latensi, cache hit prefix, dan slot LoRA SGLang.
 Angka kumulatif dihitung sejak engine start, termasuk lalu lintas yang tidak lewat LLMOps.
 
+### Peregrine
+
+Engine keempat (`PEREGRINE_BASE_URL`): [RantAI-dev/peregrine](https://github.com/RantAI-dev/peregrine),
+engine CPU murni Rust untuk GGUF. Di GB10 ia jalan di core ARM, jadi tidak memakai memori GPU
+(tapi tetap memakai RAM unified). Layanan compose `peregrine` (profile `peregrine`, tanpa port
+host karena tidak punya auth) membangun image dari tag repo, mengunduh `PEREGRINE_MODEL`
+(`hf:<owner>/<repo>/<file>.gguf`) ke volume `peregrine_home`, dan dibatasi `PEREGRINE_THREADS`
+/ `PEREGRINE_CPUS`. Perbedaannya dengan engine lain:
+
+1. **Tanpa LoRA.** Adapter harus di-merge lalu diekspor ke GGUF dulu; panel adapter tidak
+   muncul untuk Peregrine (`capabilities.lora: false`).
+2. **Nama model.** Dengan satu model dimuat, Peregrine menjawab nama `model` apa pun dengan
+   model itu. Aturan `served-only` di katalog membuat LLMOps menolak nama yang tidak ada di
+   `/v1/models` dengan 404, sebelum permintaan dikirim.
+3. **Gambar.** `/v1/models` melaporkan `architecture.input_modalities`; model teks saja
+   (semua model Peregrine saat ini) membuat permintaan bergambar ditolak 400 di LLMOps.
+4. **Metrik.** Hanya gauge antrean gaya llama-server (`llamacpp:requests_processing`,
+   `llamacpp:requests_deferred`) plus `peregrine_requests_total` dan
+   `peregrine_tokens_predicted_total`; KV cache, token prompt, TTFT dan latensi tidak ada,
+   jadi panel Engine load tidak menampilkannya.
+
+Semua perbedaan per engine (env, cara membaca model, aturan nama, kemampuan) ada di satu
+tempat: `src/lib/engine-catalog.ts`. Nama metrik per engine ada di `METRIC_NAMES`
+(`src/lib/engine-metrics.ts`), driver LoRA di `LORA_DRIVERS` (`src/lib/engine-lora.ts`).
+
 ### Adapter dipatri, bukan ditempel
 
 Adapter yang dimuat saat berjalan **hilang begitu engine dimuat ulang**. Setelah

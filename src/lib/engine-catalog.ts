@@ -14,7 +14,7 @@
  * server-side wiring (env values, live model lists) lives in inference-engines.ts.
  */
 
-export const ENGINE_IDS = ["ollama", "vllm", "sglang"] as const;
+export const ENGINE_IDS = ["ollama", "vllm", "sglang", "peregrine"] as const;
 export type EngineId = (typeof ENGINE_IDS)[number];
 
 /**
@@ -22,13 +22,16 @@ export type EngineId = (typeof ENGINE_IDS)[number];
  *  - `passthrough`: the engine resolves names itself and refuses unknown ones (Ollama, vLLM).
  *  - `sglang-qualified`: an adapter is `<base>:<adapter>`, and any other name is answered by the
  *    base with HTTP 200 — so unknown names must be refused before the request goes out.
+ *  - `served-only`: names go through unchanged, but a server with ONE model answers any name with
+ *    it (Peregrine, like llama-server) — so a name not in `/v1/models` is refused here.
  */
-export type ModelNaming = "passthrough" | "sglang-qualified";
+export type ModelNaming = "passthrough" | "sglang-qualified" | "served-only";
 
 export type EngineCapabilities = {
   /** Hot-loads LoRA adapters at runtime (attach/detach on the Deployments page). */
   lora: boolean;
-  /** Reports per-model capabilities, so a text-only model is KNOWN to refuse images. */
+  /** Reports per-model input capabilities (Ollama `/api/tags`, Peregrine `architecture.input_modalities`),
+   *  so a text-only model is KNOWN to refuse images. */
   reportsVision: boolean;
   /** Serves GGUF files. */
   gguf: boolean;
@@ -108,6 +111,20 @@ const CATALOG = {
     capabilities: { lora: true, reportsVision: false, gguf: false, metrics: true },
     launchAdapters: "--lora-paths",
     metricsNotFoundHint: "start SGLang with --enable-metrics",
+  },
+  peregrine: {
+    id: "peregrine",
+    label: "Peregrine",
+    blurb:
+      "Runs GGUF models on the CPU (pure Rust), next to the GPU engines and without GPU memory. No LoRA at runtime: merge a fine-tune and export it to GGUF first.",
+    urlVar: "PEREGRINE_BASE_URL",
+    // `peregrine serve` has no auth: keep it on the internal network, reach it from outside through the gateway.
+    keyVar: null,
+    exampleUrl: "http://peregrine:8201/v1",
+    optIn: true,
+    models: "openai",
+    naming: "served-only",
+    capabilities: { lora: false, reportsVision: true, gguf: true, metrics: true },
   },
 } as const satisfies Record<EngineId, EngineDescriptor>;
 

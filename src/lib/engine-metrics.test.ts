@@ -68,3 +68,30 @@ describe("summarizeMetrics", () => {
     expect(s.prefixCacheHitRate).toBeNull();
   });
 });
+
+describe("Peregrine metrics", () => {
+  // The head of `peregrine serve` v0.4.1's /metrics (crates/peregrine-server/src/lib.rs `metrics`).
+  const PEREGRINE = `# Peregrine server
+llamacpp:requests_processing 1
+llamacpp:requests_deferred 2
+peregrine_slots_total 4
+peregrine_requests_total 17
+peregrine_tokens_predicted_total 950
+peregrine_uptime_seconds 120
+peregrine_model_requests_total{model="qwen3-1.7b"} 17
+`;
+  it("maps the llama-server queue gauges and its counters, and leaves the rest unknown", () => {
+    expect(summarizeMetrics("peregrine", parsePrometheus(PEREGRINE))).toEqual({
+      running: 1,
+      waiting: 2,
+      kvCacheUsage: null,
+      requests: 17,
+      promptTokens: null,
+      generationTokens: 950,
+      avgTtftMs: null,
+      avgLatencyMs: null,
+      prefixCacheHitRate: null,
+      loraSlots: null,
+    });
+  });
+});
