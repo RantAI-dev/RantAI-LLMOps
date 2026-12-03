@@ -45,6 +45,7 @@ describe("engine catalog", () => {
       capabilities: { lora: false, reportsVision: true, gguf: true, metrics: true },
     });
     expect(isLoraEngine("peregrine")).toBe(false);
+    expect(ENGINES.peregrine.chatExtras).toEqual({ chat_template_kwargs: { enable_thinking: false } });
   });
 
   it("recognizes engine ids and LoRA engines", () => {

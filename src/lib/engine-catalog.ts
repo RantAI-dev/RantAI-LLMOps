@@ -125,6 +125,10 @@ const CATALOG = {
     models: "openai",
     naming: "served-only",
     capabilities: { lora: false, reportsVision: true, gguf: true, metrics: true },
+    // Qwen3-style GGUFs think by default and stream it as `reasoning_content`, which the chat does
+    // not show: the reply looked empty until the thinking ended (or ran out of tokens). Peregrine
+    // reads llama-server's switch for it.
+    chatExtras: { chat_template_kwargs: { enable_thinking: false } },
   },
 } as const satisfies Record<EngineId, EngineDescriptor>;
 
