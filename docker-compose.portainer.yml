@@ -445,23 +445,57 @@ services:
   # `peregrine:8201` (the frontend's PEREGRINE_BASE_URL). NO host port: it has no
   # auth. Behind a profile:  docker compose --profile peregrine up -d peregrine
   #   • No published image yet: compose builds it from the tagged repo (Rust
-  #     release build, several minutes the first time).
-  #   • PEREGRINE_MODEL is a GGUF path or `hf:<owner>/<repo>/<file>.gguf`; the
-  #     download lands in the cache volume. It is the only model this instance
-  #     serves (no LoRA: export a fine-tune to GGUF first), named PEREGRINE_ALIAS.
+  #     release build, ~10 minutes on the GB10 the first time).
+  #   • The image is distroless, without the curl that `-m hf:…` needs, so
+  #     `peregrine-fetch` downloads PEREGRINE_HF_FILE from PEREGRINE_HF_REPO into the
+  #     volume first (once; a file already there is kept) and Peregrine serves that
+  #     path. It is the only model this instance serves (no LoRA: export a
+  #     fine-tune to GGUF first), named PEREGRINE_ALIAS.
   #   • CPU-bound: PEREGRINE_THREADS and PEREGRINE_CPUS cap it so it does not take
   #     the cores vLLM and the other services on the box need.
-  #   • The cache sits under /home/nonroot, which the image owns as uid 65532, so
-  #     the new volume is writable by the server without a chown.
+  #   • The volume is mounted at /home/nonroot and handed to the image's uid 65532,
+  #     which also writes its calibration profile under ~/.config there.
+  peregrine-fetch:
+    image: curlimages/curl:8.11.1
+    container_name: rantai-peregrine-fetch
+    profiles: ["peregrine"]
+    user: "0:0"
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -eu
+        f="/home/nonroot/models/$${PEREGRINE_HF_FILE}"
+        if [ ! -s "$$f" ]; then
+          set --
+          if [ -n "$${HF_TOKEN:-}" ]; then set -- -H "Authorization: Bearer $$HF_TOKEN"; fi
+          curl -fL --retry 3 --create-dirs "$$@" -o "$$f.part" \
+            "https://huggingface.co/$${PEREGRINE_HF_REPO}/resolve/main/$${PEREGRINE_HF_FILE}"
+          mv "$$f.part" "$$f"
+        fi
+        chown -R 65532:65532 /home/nonroot
+    environment:
+      - PEREGRINE_HF_REPO=${PEREGRINE_HF_REPO:-unsloth/Qwen3-1.7B-GGUF}
+      - PEREGRINE_HF_FILE=${PEREGRINE_HF_FILE:-Qwen3-1.7B-Q4_K_M.gguf}
+      # Only for gated Hugging Face repos.
+      - HF_TOKEN=${HF_TOKEN:-}
+    volumes:
+      - peregrine_home:/home/nonroot
+    restart: "no"
+    networks:
+      - llmops
+
   peregrine:
     build:
       context: https://github.com/RantAI-dev/peregrine.git#${PEREGRINE_REF:-v0.4.1}
     image: ${PEREGRINE_IMAGE:-rantai-peregrine:v0.4.1}
     container_name: rantai-peregrine
     profiles: ["peregrine"]
+    depends_on:
+      peregrine-fetch:
+        condition: service_completed_successfully
     command:
       - "-m"
-      - "${PEREGRINE_MODEL:-hf:unsloth/Qwen3-1.7B-GGUF/Qwen3-1.7B-Q4_K_M.gguf}"
+      - "/home/nonroot/models/${PEREGRINE_HF_FILE:-Qwen3-1.7B-Q4_K_M.gguf}"
       - "--alias"
       - "${PEREGRINE_ALIAS:-qwen3-1.7b}"
       - "--host"
@@ -474,13 +508,10 @@ services:
       - "${PEREGRINE_CTX:-8192}"
       - "--slots"
       - "${PEREGRINE_SLOTS:-4}"
-    environment:
-      - PEREGRINE_CACHE_DIR=/home/nonroot/cache
-      # Only for gated Hugging Face repos.
-      - HF_TOKEN=${HF_TOKEN:-}
     volumes:
       - peregrine_home:/home/nonroot
     cpus: ${PEREGRINE_CPUS:-6}
+    mem_limit: ${PEREGRINE_MEM_LIMIT:-8g}
     restart: unless-stopped
     networks:
       llmops:

@@ -336,9 +336,12 @@ Angka kumulatif dihitung sejak engine start, termasuk lalu lintas yang tidak lew
 Engine keempat (`PEREGRINE_BASE_URL`): [RantAI-dev/peregrine](https://github.com/RantAI-dev/peregrine),
 engine CPU murni Rust untuk GGUF. Di GB10 ia jalan di core ARM, jadi tidak memakai memori GPU
 (tapi tetap memakai RAM unified). Layanan compose `peregrine` (profile `peregrine`, tanpa port
-host karena tidak punya auth) membangun image dari tag repo, mengunduh `PEREGRINE_MODEL`
-(`hf:<owner>/<repo>/<file>.gguf`) ke volume `peregrine_home`, dan dibatasi `PEREGRINE_THREADS`
-/ `PEREGRINE_CPUS`. Perbedaannya dengan engine lain:
+host karena tidak punya auth) membangun image dari tag repo dan dibatasi `PEREGRINE_THREADS` /
+`PEREGRINE_CPUS`. Image-nya distroless tanpa `curl`, jadi `-m hf:…` gagal di dalam kontainer
+("curl is required to fetch hf: models"); karena itu `peregrine-fetch` mengunduh
+`PEREGRINE_HF_FILE` dari `PEREGRINE_HF_REPO` ke volume `peregrine_home` lebih dulu (sekali saja),
+lalu Peregrine memuat path lokalnya. Di GB10, Qwen3-1.7B Q4_K_M (1,1 GB) dimuat dalam ±7 detik
+dengan kernel NEON + i8mm. Perbedaannya dengan engine lain:
 
 1. **Tanpa LoRA.** Adapter harus di-merge lalu diekspor ke GGUF dulu; panel adapter tidak
    muncul untuk Peregrine (`capabilities.lora: false`).
