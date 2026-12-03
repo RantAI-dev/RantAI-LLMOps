@@ -12,8 +12,13 @@ const eng = vi.hoisted(() => ({
   getHostCapacity: vi.fn(),
   controlEngine: vi.fn(),
 }));
+const pg = vi.hoisted(() => ({
+  getPeregrineDeployStatus: vi.fn(),
+  startPeregrineDeploy: vi.fn(),
+}));
 vi.mock("@/lib/duo-deploy", async (orig) => ({ ...(await orig<typeof import("@/lib/duo-deploy")>()), ...lib }));
 vi.mock("@/lib/engine-deployer", async (orig) => ({ ...(await orig<typeof import("@/lib/engine-deployer")>()), ...eng }));
+vi.mock("@/lib/serve-peregrine-deployer", async (orig) => ({ ...(await orig<typeof import("@/lib/serve-peregrine-deployer")>()), ...pg }));
 
 import { createDeployerServer, tokenMatches } from "@/deployer/server";
 import { DuoDeployError } from "@/lib/duo-deploy";
@@ -119,6 +124,25 @@ describe("duo-deployer", () => {
     expect(await call("/engines/start", { method: "POST", body: JSON.stringify({ engine: "vllm" }) })).toEqual({
       status: 409,
       json: { error: "Insufficient host memory", violations: [{ code: "memory_low", message: "low" }] },
+    });
+  });
+
+  it("serves Peregrine deploy status and accepts async deploy (202)", async () => {
+    pg.getPeregrineDeployStatus.mockResolvedValueOnce({ phase: "idle", current: { alias: "qwen3-1.7b" } });
+    expect(await call("/engines/peregrine/status")).toEqual({
+      status: 200,
+      json: { phase: "idle", current: { alias: "qwen3-1.7b" } },
+    });
+
+    pg.startPeregrineDeploy.mockResolvedValueOnce({ phase: "fetching", target: { alias: "qwen2.5-0.5b" } });
+    expect(
+      await call("/engines/peregrine/deploy", {
+        method: "POST",
+        body: JSON.stringify({ hfRepo: "Qwen/Qwen2.5-0.5B-Instruct-GGUF", hfFile: "qwen2.5-0.5b-instruct-q4_k_m.gguf" }),
+      })
+    ).toEqual({
+      status: 202,
+      json: { phase: "fetching", target: { alias: "qwen2.5-0.5b" } },
     });
   });
 });

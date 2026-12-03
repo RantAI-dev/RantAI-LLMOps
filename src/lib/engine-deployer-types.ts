@@ -100,3 +100,91 @@ export function formatGiB(bytes: number, decimals = 1): string {
   if (!Number.isFinite(gib) || gib <= 0) return "0 GiB";
   return `${gib.toFixed(decimals)} GiB`;
 }
+
+// ── Peregrine model switch / deploy types & shared pure estimators ──────────
+
+export type PeregrineRuntimeConfig = {
+  file: string | null;
+  alias: string | null;
+  threads: number | null;
+  ctx: number | null;
+  slots: number | null;
+  image: string | null;
+};
+
+export type PeregrineDeployInput = {
+  hfRepo: string;
+  hfFile: string;
+  alias: string;
+  threads: number;
+  ctx: number;
+  slots: number;
+  fileSizeBytes?: number | null;
+};
+
+export type PeregrineDeployPhase = "idle" | "fetching" | "recreating" | "ready" | "error";
+
+export type PeregrineDeployStatus = {
+  phase: PeregrineDeployPhase;
+  message: string | null;
+  error: string | null;
+  startedAt: string | null;
+  finishedAt: string | null;
+  target: {
+    hfRepo: string;
+    hfFile: string;
+    alias: string;
+    threads: number;
+    ctx: number;
+    slots: number;
+    estimatedRamBytes: number;
+  } | null;
+  current: PeregrineRuntimeConfig;
+};
+
+/**
+ * Shared conservative RAM estimate for loading a GGUF file in Peregrine:
+ * file weights (~1.25x for mmap/dequant buffers) + KV cache proportional to
+ * ctx * slots + 300 MiB runtime baseline.
+ */
+export function estimatePeregrineMemoryBytes(fileSizeBytes: number, ctx: number, slots: number): number {
+  const weights = Math.max(0, fileSizeBytes) * 1.25;
+  const kvCache = (Math.max(512, ctx) / 8192) * Math.max(1, slots) * (128 * 1024 * 1024);
+  const runtime = 300 * 1024 * 1024;
+  return Math.ceil(weights + kvCache + runtime);
+}
+
+/** Derive a clean short served alias from a GGUF filename, e.g. "Qwen3-1.7B-Q4_K_M.gguf" -> "qwen3-1.7b". */
+export function defaultPeregrineAlias(hfFile: string): string {
+  const base = hfFile.split("/").pop() ?? hfFile;
+  const noExt = base.replace(/\.gguf$/i, "");
+  const noQuant = noExt.replace(/[._-](?:(?:IQ|Q)\d[A-Za-z0-9_]*|F16|F32|BF16)$/i, "");
+  const clean = (noQuant || noExt)
+    .toLowerCase()
+    .replace(/[^a-z0-9._-]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 48);
+  return clean || "peregrine";
+}
+
+// ── Ollama live RAM control types ───────────────────────────────────────────
+
+export type OllamaInstalledItem = {
+  id: string;
+  name: string;
+  sizeMb: number | null;
+  capabilities: string[];
+};
+
+export type OllamaLoadedItem = {
+  name: string;
+  sizeBytes: number;
+  sizeVramBytes: number;
+  expiresAt: string | null;
+};
+
+export type OllamaManageResponse = {
+  available: boolean;
+  installed: OllamaInstalledItem[];
+  loaded: OllamaLoadedItem[];
+};

@@ -163,7 +163,7 @@ export async function searchHfDatasets(opts: HubSearch): Promise<HubDataset[]> {
     .filter((d) => d.id);
 }
 
-export type HubQuant = { file: string; quant: string };
+export type HubQuant = { file: string; quant: string; sizeBytes?: number | null };
 export type HubModelDetail = { id: string; gated: boolean; quants: HubQuant[] };
 
 /** Quant tag from a GGUF filename, e.g. "Model-Q4_K_M.gguf" -> "Q4_K_M". */
@@ -178,7 +178,7 @@ export async function hfModelDetail(repo: string): Promise<HubModelDetail> {
   // `repo` is client-supplied ("owner/name"); encode each segment so it can't
   // manipulate the request path/query (e.g. "x?full=true" or "../").
   const encoded = repo.split("/").map(encodeURIComponent).join("/");
-  const res = await fetch(`${HF_API}/models/${encoded}`, {
+  const res = await fetch(`${HF_API}/models/${encoded}?blobs=true`, {
     headers: await hfHeaders(),
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
@@ -186,13 +186,16 @@ export async function hfModelDetail(repo: string): Promise<HubModelDetail> {
   const data = (await res.json()) as {
     id?: string;
     gated?: boolean | string;
-    siblings?: Array<{ rfilename?: string }>;
+    siblings?: Array<{ rfilename?: string; size?: number; lfs?: { size?: number } }>;
   };
   const seen = new Set<string>();
   const quants = (data.siblings ?? [])
-    .map((s) => s.rfilename ?? "")
-    .filter((f) => f.toLowerCase().endsWith(".gguf"))
-    .map((file) => ({ file, quant: quantFromFile(file) }))
+    .filter((s) => (s.rfilename ?? "").toLowerCase().endsWith(".gguf"))
+    .map((s) => {
+      const file = s.rfilename ?? "";
+      const rawSize = typeof s.size === "number" ? s.size : typeof s.lfs?.size === "number" ? s.lfs.size : null;
+      return { file, quant: quantFromFile(file), sizeBytes: rawSize && rawSize > 0 ? rawSize : null };
+    })
     .filter((q) => (seen.has(q.quant) ? false : (seen.add(q.quant), true)));
   return { id: data.id ?? repo, gated: Boolean(data.gated), quants };
 }

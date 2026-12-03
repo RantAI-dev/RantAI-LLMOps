@@ -339,6 +339,18 @@ export async function getHostCapacity(): Promise<HostCapacity> {
 
 let inFlightOp: string | null = null;
 
+/** Shared single-operation mutex across Start/Stop and model deploys. */
+export function acquireEngineOp(label: string): void {
+  if (inFlightOp) {
+    throw new DeployerError(`Another engine operation (${inFlightOp}) is already in progress. Try again in a moment.`, 409);
+  }
+  inFlightOp = label;
+}
+
+export function releaseEngineOp(): void {
+  inFlightOp = null;
+}
+
 /** Test helper to inspect or reset mutex state. */
 export function _resetInFlightForTest() {
   inFlightOp = null;
@@ -364,11 +376,7 @@ export async function controlEngine(engineId: EngineId, action: EngineControlAct
   if (!dockerAvailable()) {
     throw new DeployerError("Docker socket is not mounted in the deployer container.", 503);
   }
-  if (inFlightOp) {
-    throw new DeployerError(`Another engine operation (${inFlightOp}) is already in progress. Try again in a moment.`, 409);
-  }
-
-  inFlightOp = `${action}:${engineId}`;
+  acquireEngineOp(`${action}:${engineId}`);
   try {
     const capacity = await getHostCapacity();
     const target = capacity.engines.find((e) => e.id === engineId);
@@ -438,6 +446,6 @@ export async function controlEngine(engineId: EngineId, action: EngineControlAct
       capacity: fresh,
     };
   } finally {
-    inFlightOp = null;
+    releaseEngineOp();
   }
 }

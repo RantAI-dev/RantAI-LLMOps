@@ -1,7 +1,18 @@
 "use client";
 
-import { useState } from "react";
-import { AlertTriangle, CheckCircle2, CircleAlert, CircleDashed, Cpu, Loader2, Play, Square } from "lucide-react";
+import { useEffect, useState } from "react";
+import {
+  AlertTriangle,
+  ArrowLeftRight,
+  CheckCircle2,
+  CircleAlert,
+  CircleDashed,
+  Cpu,
+  Loader2,
+  MemoryStick,
+  Play,
+  Square,
+} from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -19,8 +30,12 @@ import {
   type EngineControlAction,
   type HostCapacity,
   type ManagedEngineStatus,
+  type OllamaManageResponse,
+  type PeregrineDeployStatus,
 } from "@/lib/engine-deployer-types";
 import { cn } from "@/lib/utils";
+import { OllamaModelsDialog } from "@/modules/serve/components/ollama-models-dialog";
+import { PeregrineModelDialog } from "@/modules/serve/components/peregrine-model-dialog";
 import { useEngines, type EngineInfo } from "@/modules/serve/hooks/use-engines";
 import type { ControlCallOutcome } from "@/modules/serve/hooks/use-host-capacity";
 
@@ -45,16 +60,33 @@ type PendingControl = {
 type EngineCardProps = {
   engine: EngineInfo;
   managed?: ManagedEngineStatus;
+  ollamaState: OllamaManageResponse | null;
+  peregrineStatus: PeregrineDeployStatus | null;
   busy: boolean;
   anyBusy: boolean;
   onRequestControl?: (pending: PendingControl) => void;
+  onOpenOllamaModels?: () => void;
+  onOpenPeregrineSwitch?: () => void;
 };
 
-function EngineCard({ engine, managed, busy, anyBusy, onRequestControl }: EngineCardProps) {
+function EngineCard({
+  engine,
+  managed,
+  ollamaState,
+  peregrineStatus,
+  busy,
+  anyBusy,
+  onRequestControl,
+  onOpenOllamaModels,
+  onOpenPeregrineSwitch,
+}: EngineCardProps) {
   const s = statusOf(engine, managed);
   const Icon = s.icon;
   const d = descriptorOf(engine.id);
   const blockedToStart = Boolean(managed && managed.exists && !managed.running && managed.startViolations.length > 0);
+  const pgDeploying =
+    engine.id === "peregrine" &&
+    (peregrineStatus?.phase === "fetching" || peregrineStatus?.phase === "recreating");
 
   return (
     <div className="flex flex-col rounded-xl border border-border bg-surface p-4">
@@ -107,7 +139,33 @@ function EngineCard({ engine, managed, busy, anyBusy, onRequestControl }: Engine
               </dd>
             </>
           ) : null}
+          {engine.id === "ollama" && engine.available && ollamaState ? (
+            <>
+              <dt className="text-ink-soft">In RAM</dt>
+              <dd className="truncate text-ink-soft">
+                {ollamaState.loaded.length === 0 ? (
+                  <span>Idle (0 loaded)</span>
+                ) : (
+                  <span className="tabular-nums text-ink">
+                    {ollamaState.loaded.map((m) => `${m.name.split("/").pop()} (${formatGiB(m.sizeBytes)})`).join(", ")}
+                  </span>
+                )}
+              </dd>
+            </>
+          ) : null}
         </dl>
+      ) : null}
+
+      {/* Peregrine live model-switch status */}
+      {pgDeploying ? (
+        <div className="mt-2.5 flex items-center gap-2 rounded-md bg-primary/10 px-2.5 py-1.5 text-[11px] text-primary">
+          <Loader2 className="size-3.5 shrink-0 animate-spin" aria-hidden />
+          <span className="truncate">{peregrineStatus?.message ?? "Switching Peregrine model…"}</span>
+        </div>
+      ) : engine.id === "peregrine" && peregrineStatus?.phase === "error" && peregrineStatus.error ? (
+        <p className="mt-2.5 rounded-md bg-destructive/10 px-2.5 py-1.5 text-[11px] leading-4 text-destructive">
+          Last switch failed (rolled back): {peregrineStatus.error}
+        </p>
       ) : null}
 
       {/* vLLM / SGLang either serve a single fixed model, or a base + LoRA
@@ -160,35 +218,56 @@ function EngineCard({ engine, managed, busy, anyBusy, onRequestControl }: Engine
       ) : null}
 
       {managed && onRequestControl ? (
-        <div className="mt-auto flex items-center justify-between gap-2 pt-3">
+        <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-3">
           <span className="truncate font-mono text-[11px] text-ink-faint" title={managed.containerName}>
             {managed.containerName}
           </span>
-          {managed.exists ? (
-            managed.running ? (
+          <div className="flex items-center gap-1.5">
+            {engine.id === "ollama" && engine.available && onOpenOllamaModels ? (
+              <Button variant="outline" size="xs" disabled={anyBusy} onClick={onOpenOllamaModels}>
+                <MemoryStick className="size-3" aria-hidden />
+                Manage RAM
+              </Button>
+            ) : null}
+
+            {engine.id === "peregrine" && onOpenPeregrineSwitch ? (
               <Button
                 variant="outline"
                 size="xs"
-                disabled={anyBusy}
-                onClick={() => onRequestControl({ engine, managed, action: "stop" })}
+                disabled={anyBusy || pgDeploying}
+                onClick={onOpenPeregrineSwitch}
               >
-                {busy ? <Loader2 className="size-3 animate-spin" aria-hidden /> : <Square className="size-3" aria-hidden />}
-                Stop
+                <ArrowLeftRight className="size-3" aria-hidden />
+                Switch model
               </Button>
-            ) : (
-              <Button
-                variant="default"
-                size="xs"
-                disabled={anyBusy || blockedToStart}
-                onClick={() => onRequestControl({ engine, managed, action: "start" })}
-              >
-                {busy ? <Loader2 className="size-3 animate-spin" aria-hidden /> : <Play className="size-3" aria-hidden />}
-                Start
-              </Button>
-            )
-          ) : (
-            <span className="text-[11px] text-ink-faint">Deploy via Compose</span>
-          )}
+            ) : null}
+
+            {managed.exists ? (
+              managed.running ? (
+                <Button
+                  variant="outline"
+                  size="xs"
+                  disabled={anyBusy || pgDeploying}
+                  onClick={() => onRequestControl({ engine, managed, action: "stop" })}
+                >
+                  {busy ? <Loader2 className="size-3 animate-spin" aria-hidden /> : <Square className="size-3" aria-hidden />}
+                  Stop
+                </Button>
+              ) : (
+                <Button
+                  variant="default"
+                  size="xs"
+                  disabled={anyBusy || pgDeploying || blockedToStart}
+                  onClick={() => onRequestControl({ engine, managed, action: "start" })}
+                >
+                  {busy ? <Loader2 className="size-3 animate-spin" aria-hidden /> : <Play className="size-3" aria-hidden />}
+                  Start
+                </Button>
+              )
+            ) : engine.id !== "peregrine" ? (
+              <span className="text-[11px] text-ink-faint">Deploy via Compose</span>
+            ) : null}
+          </div>
         </div>
       ) : null}
     </div>
@@ -200,6 +279,7 @@ type EngineStatusProps = {
   busyEngine?: EngineId | null;
   exposedGatewayModels?: string[];
   onControl?: (engine: EngineId, action: EngineControlAction) => Promise<ControlCallOutcome>;
+  onRefreshCapacity?: () => void;
 };
 
 /** The inference engines and their live status, on the Deployments page. */
@@ -208,11 +288,70 @@ export function EngineStatus({
   busyEngine = null,
   exposedGatewayModels = [],
   onControl,
+  onRefreshCapacity,
 }: EngineStatusProps) {
   const { engines, loading, reload } = useEngines();
   const [pending, setPending] = useState<PendingControl | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+
+  const [ollamaState, setOllamaState] = useState<OllamaManageResponse | null>(null);
+  const [ollamaDialogOpen, setOllamaDialogOpen] = useState(false);
+
+  const [peregrineStatus, setPeregrineStatus] = useState<PeregrineDeployStatus | null>(null);
+  const [peregrineDialogOpen, setPeregrineDialogOpen] = useState(false);
+
+  // Load Ollama live RAM state
+  useEffect(() => {
+    let active = true;
+    fetch("/api/serve/ollama", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: OllamaManageResponse | null) => {
+        if (active && d) setOllamaState(d);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Load Peregrine deploy status & poll while a swap is in progress
+  const hasCapacity = Boolean(capacity);
+  const pgInProgress =
+    peregrineStatus?.phase === "fetching" || peregrineStatus?.phase === "recreating";
+
+  useEffect(() => {
+    if (!hasCapacity) return;
+    let active = true;
+    const loadPg = () =>
+      fetch("/api/serve/peregrine", { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d: { status?: PeregrineDeployStatus | null } | null) => {
+          if (!active || !d?.status) return;
+          setPeregrineStatus((prev) => {
+            const wasActive = prev?.phase === "fetching" || prev?.phase === "recreating";
+            const nowDone = d.status?.phase === "ready" || d.status?.phase === "error";
+            if (wasActive && nowDone) {
+              reload();
+              onRefreshCapacity?.();
+            }
+            return d.status ?? null;
+          });
+        })
+        .catch(() => {});
+
+    void loadPg();
+    if (!pgInProgress) {
+      return () => {
+        active = false;
+      };
+    }
+    const timer = setInterval(() => void loadPg(), 2500);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [hasCapacity, pgInProgress, reload, onRefreshCapacity]);
 
   if (loading || engines.length === 0) return null;
 
@@ -232,7 +371,6 @@ export function EngineStatus({
       return;
     }
     setPending(null);
-    // Give the container a moment to bind/close its HTTP port, then refresh `/api/serve/info`.
     reload();
     setTimeout(() => reload(), 2500);
   }
@@ -249,6 +387,8 @@ export function EngineStatus({
             key={e.id}
             engine={e}
             managed={managedById.get(e.id)}
+            ollamaState={e.id === "ollama" ? ollamaState : null}
+            peregrineStatus={e.id === "peregrine" ? peregrineStatus : null}
             busy={busyEngine === e.id}
             anyBusy={busyEngine !== null || submitting}
             onRequestControl={
@@ -258,6 +398,10 @@ export function EngineStatus({
                     setPending(req);
                   }
                 : undefined
+            }
+            onOpenOllamaModels={e.id === "ollama" ? () => setOllamaDialogOpen(true) : undefined}
+            onOpenPeregrineSwitch={
+              e.id === "peregrine" && capacity ? () => setPeregrineDialogOpen(true) : undefined
             }
           />
         ))}
@@ -364,6 +508,30 @@ export function EngineStatus({
           ) : null}
         </DialogContent>
       </Dialog>
+
+      <OllamaModelsDialog
+        open={ollamaDialogOpen}
+        onOpenChange={setOllamaDialogOpen}
+        ollamaState={ollamaState}
+        capacity={capacity}
+        exposedGatewayModels={exposedGatewayModels}
+        onChanged={(next) => {
+          setOllamaState(next);
+          reload();
+          onRefreshCapacity?.();
+        }}
+      />
+
+      <PeregrineModelDialog
+        open={peregrineDialogOpen}
+        onOpenChange={setPeregrineDialogOpen}
+        capacity={capacity}
+        currentStatus={peregrineStatus}
+        onDeployStarted={(st) => {
+          setPeregrineStatus(st);
+          onRefreshCapacity?.();
+        }}
+      />
     </div>
   );
 }

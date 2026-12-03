@@ -68,6 +68,7 @@ export function ServePage() {
         busyEngine={busyEngine}
         exposedGatewayModels={exposedGatewayModels}
         onControl={reachable ? controlEngine : undefined}
+        onRefreshCapacity={reload}
       />
       {showDeployVllm && <VllmDeploy />}
       {showDeploySglang && <VllmDeploy engine="sglang" />}

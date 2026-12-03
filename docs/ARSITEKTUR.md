@@ -369,10 +369,16 @@ tanpa port host dan dilindungi `Authorization: Bearer $DEPLOYER_TOKEN` (fallback
 `DUO_DEPLOYER_TOKEN`).
 
 Endpoint yang diizinkan sangat sempit:
-- **Kapasitas & 4 engine inference** (`src/lib/engine-deployer.ts`): `GET /capacity`,
-  `POST /engines/start`, `POST /engines/stop` — dibatasi *allowlist* 4 kontainer kelolaan
+- **Kapasitas & 4 engine inference** (`src/lib/engine-deployer.ts`, `src/lib/serve-peregrine-deployer.ts`):
+  `GET /capacity`, `POST /engines/start`, `POST /engines/stop`, `GET /engines/peregrine/status`,
+  `POST /engines/peregrine/deploy` — dibatasi *allowlist* 4 kontainer kelolaan
   (`ollama`, `rantai-peregrine`, `rantai-vllm-managed`, `rantai-sglang-managed`) sehingga layanan
-  lain di host tidak pernah bisa disentuh.
+  lain di host tidak pernah bisa disentuh. Pergantian model Peregrine mengunduh GGUF ke volume
+  bersama (`curlimages/curl`, `chown 65532`) lalu me-recreate kontainer dengan rollback otomatis ke
+  `rantai-peregrine-prev` bila `/health` gagal.
+- **Kontrol RAM Ollama (`/api/serve/ollama`):** membaca model yang sedang aktif di memori (`/api/ps`),
+  melakukan *Unload* instan (`keep_alive: 0`) tanpa mematikan kontainer, atau *Load* dengan preflight
+  guardrail buffer 8 GiB via `rantai-deployer`.
 - **Guardrail keras (blokir 409):** sebelum menyalakan engine, deployer memastikan sisa memori
   unified tetap ≥ `DEPLOYER_MIN_FREE_MEM_GIB` (default **8 GiB**), sisa disk ≥
   `DEPLOYER_MIN_FREE_DISK_GIB` (default **20 GiB**), cap CPU Peregrine ≤

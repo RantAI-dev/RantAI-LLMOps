@@ -66,22 +66,88 @@ export async function listOllamaModels(): Promise<OllamaModel[]> {
   }
 }
 
+export type LoadedOllamaModel = {
+  name: string;
+  sizeBytes: number;
+  sizeVramBytes: number;
+  expiresAt: string | null;
+};
+
+/**
+ * All models currently resident in RAM/VRAM (`/api/ps`).
+ */
+export async function listLoadedOllamaModels(): Promise<LoadedOllamaModel[]> {
+  try {
+    const res = await fetch(`${OLLAMA_BASE_URL}/api/ps`, {
+      signal: AbortSignal.timeout(3000),
+      cache: "no-store",
+    });
+    if (!res.ok) return [];
+    const data = (await res.json()) as {
+      models?: Array<{ name?: string; size?: number; size_vram?: number; expires_at?: string }>;
+    };
+    return (data.models ?? [])
+      .filter((m) => typeof m.name === "string" && m.name.length > 0)
+      .map((m) => ({
+        name: m.name as string,
+        sizeBytes: typeof m.size === "number" && m.size > 0 ? m.size : 0,
+        sizeVramBytes: typeof m.size_vram === "number" && m.size_vram > 0 ? m.size_vram : 0,
+        expiresAt: typeof m.expires_at === "string" ? m.expires_at : null,
+      }));
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Load (warm) an installed model into RAM/VRAM via `/api/generate` with an empty prompt.
+ * Embedding models use `/api/embed` instead of `/api/generate`.
+ */
+export async function loadOllamaModel(model: string, opts: { isEmbedding?: boolean; keepAlive?: string } = {}): Promise<void> {
+  const endpoint = opts.isEmbedding ? "/api/embed" : "/api/generate";
+  const body = opts.isEmbedding
+    ? { model, input: "", keep_alive: opts.keepAlive ?? "10m" }
+    : { model, prompt: "", keep_alive: opts.keepAlive ?? "10m", stream: false };
+  const res = await fetch(`${OLLAMA_BASE_URL}${endpoint}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(120_000),
+  });
+  if (!res.ok) {
+    const detail = await res.text().catch(() => "");
+    throw new Error(detail || `Ollama load failed (${res.status})`);
+  }
+}
+
+/**
+ * Immediately evict a loaded model from RAM/VRAM (`keep_alive: 0`) without stopping Ollama.
+ */
+export async function unloadOllamaModel(model: string, opts: { isEmbedding?: boolean } = {}): Promise<void> {
+  const endpoint = opts.isEmbedding ? "/api/embed" : "/api/generate";
+  const body = opts.isEmbedding
+    ? { model, input: "", keep_alive: 0 }
+    : { model, prompt: "", keep_alive: 0, stream: false };
+  const res = await fetch(`${OLLAMA_BASE_URL}${endpoint}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!res.ok) {
+    const detail = await res.text().catch(() => "");
+    throw new Error(detail || `Ollama unload failed (${res.status})`);
+  }
+}
+
 /**
  * The model currently resident in VRAM (`/api/ps`), if any. Ollama lazily loads
  * a model on first request and keeps it for `keep_alive`; this reports what's
  * hot. Falls back to null when nothing is loaded.
  */
 export async function loadedOllamaModel(): Promise<string | null> {
-  try {
-    const res = await fetch(`${OLLAMA_BASE_URL}/api/ps`, {
-      signal: AbortSignal.timeout(3000),
-    });
-    if (!res.ok) return null;
-    const data = (await res.json()) as { models?: Array<{ name?: string }> };
-    return data.models?.[0]?.name ?? null;
-  } catch {
-    return null;
-  }
+  const loaded = await listLoadedOllamaModels();
+  return loaded[0]?.name ?? null;
 }
 
 /**

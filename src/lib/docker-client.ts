@@ -144,3 +144,18 @@ export async function dockerStats(nameOrId: string): Promise<DockerResult> {
     { timeoutMs: 10_000 }
   );
 }
+
+/** Wait for a container to exit and return its StatusCode. */
+export async function dockerWait(nameOrId: string, timeoutMs = 600_000): Promise<DockerResult> {
+  return dockerRequest("POST", `/containers/${encodeURIComponent(nameOrId)}/wait`, undefined, { timeoutMs });
+}
+
+/** Read container logs tail (plain text). */
+export async function dockerLogs(nameOrId: string, tail = 40): Promise<DockerResult> {
+  return dockerRequest(
+    "GET",
+    `/containers/${encodeURIComponent(nameOrId)}/logs?stdout=1&stderr=1&tail=${tail}`,
+    undefined,
+    { timeoutMs: 10_000 }
+  );
+}

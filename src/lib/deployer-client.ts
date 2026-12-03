@@ -29,7 +29,12 @@ export function engineDeployerConfigured(): boolean {
   return resolveDeployerConfig() !== null;
 }
 
-export type DeployerPath = "/capacity" | "/engines/start" | "/engines/stop";
+export type DeployerPath =
+  | "/capacity"
+  | "/engines/start"
+  | "/engines/stop"
+  | "/engines/peregrine/status"
+  | "/engines/peregrine/deploy";
 
 export async function engineDeployerCall<T = unknown>(
   path: DeployerPath,
