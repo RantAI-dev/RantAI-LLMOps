@@ -59,6 +59,7 @@ const ALLOWED_QUANTS = new Set(["", "fp8", "awq", "gptq", "bitsandbytes"]);
 const DEFAULT_NETWORK = process.env.VLLM_NETWORK ?? "rantai-llmops_llmops";
 const HF_CACHE_VOL = process.env.VLLM_HF_CACHE_VOLUME ?? "rantai-llmops_vllm_hf_cache";
 const TL_DATA_VOL = process.env.VLLM_TL_DATA_VOLUME ?? "rantai-llmops_tl_data";
+const GPU_HEALTH_TIMEOUT_MS = Number(process.env.DEPLOYER_GPU_HEALTH_TIMEOUT_MS) || 480_000;
 
 const ENGINE_SPEC: Record<
   GpuEngineId,
@@ -423,7 +424,7 @@ async function runGpuDeployBackground(
       if (started.status >= 400) {
         throw new Error(`Failed to start ${containerName} (Docker ${started.status})`);
       }
-      const health = await waitForGpuEngineHealth(containerName, spec.healthUrl(), 240_000);
+      const health = await waitForGpuEngineHealth(containerName, spec.healthUrl(), GPU_HEALTH_TIMEOUT_MS);
       if (!health.ok) {
         const logs = await dockerLogs(containerName, 25).catch(() => null);
         const tail = (logs?.text ?? "").replace(/[\x00-\x1f]+/g, " ").trim().slice(-280);
