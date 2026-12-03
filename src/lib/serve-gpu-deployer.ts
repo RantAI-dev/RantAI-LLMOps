@@ -30,6 +30,7 @@ import {
   dockerRename,
   dockerStart,
   dockerStop,
+  dockerUpdate,
 } from "@/lib/docker-client";
 import {
   acquireEngineOp,
@@ -293,6 +294,8 @@ function buildGpuEnv(req: ParsedGpuDeployRequest): string[] {
       "VLLM_MAX_LORAS=4",
       "VLLM_MAX_LORA_RANK=16",
       "VLLM_ALLOW_RUNTIME_LORA_UPDATING=True",
+      // Required on GB10 Blackwell (CUDA 13 driver + cu130-nightly): avoids CUDA compat lib conflict during EngineCore init.
+      "VLLM_ENABLE_CUDA_COMPATIBILITY=0",
       ...tokenEnv,
     ];
   }
@@ -317,9 +320,10 @@ async function waitForGpuEngineHealth(
     // Fail fast if container crashed instead of waiting for the full timeout
     const insp = await dockerInspect(containerName).catch(() => null);
     if (insp && insp.status === 200 && insp.json && typeof insp.json === "object") {
-      const st = (insp.json as { State?: { Status?: string; ExitCode?: number } }).State;
-      if (st?.Status === "exited" || st?.Status === "dead") {
-        return { ok: false, reason: `Container exited early (code ${st.ExitCode ?? "?"})` };
+      const data = insp.json as { State?: { Status?: string; ExitCode?: number }; RestartCount?: number };
+      const st = data.State;
+      if (st?.Status === "exited" || st?.Status === "dead" || st?.Status === "restarting" || (data.RestartCount ?? 0) > 0) {
+        return { ok: false, reason: `Container exited early (code ${st?.ExitCode ?? "?"})` };
       }
     }
     try {
@@ -333,11 +337,7 @@ async function waitForGpuEngineHealth(
   return { ok: false, reason: `Engine did not answer /v1/models within ${Math.round(timeoutMs / 1000)}s` };
 }
 
-async function runGpuDeployBackground(
-  req: ParsedGpuDeployRequest,
-  estimatedRamBytes: number,
-  effectiveAllocatableBytes: number
-): Promise<void> {
+async function runGpuDeployBackground(req: ParsedGpuDeployRequest): Promise<void> {
   const spec = ENGINE_SPEC[req.engine];
   const containerName = managedContainerName(req.engine);
   const prevName = `${containerName}-prev`;
@@ -388,12 +388,10 @@ async function runGpuDeployBackground(
       hadPrev = true;
     }
 
-    // Cap container memory strictly within allocatable headroom so host buffer (>= 8 GiB) stays protected
-    const memLimitBytes = Math.max(
-      estimatedRamBytes,
-      Math.min(estimatedRamBytes + 4 * GIB, Math.max(estimatedRamBytes, effectiveAllocatableBytes))
-    );
-
+    // Start with RestartPolicy=no so any startup crash exits cleanly and triggers fail-fast rollback;
+    // promote to unless-stopped via dockerUpdate once /v1/models passes. Leave HostConfig.Memory unset (0)
+    // on CUDA unified-memory containers (matches socratic-v5/aql-* on GB10); memory headroom is governed
+    // by our preflight guardrail + --gpu-memory-utilization / --mem-fraction-static.
     const newCfg = {
       Image: image,
       Entrypoint: [spec.shell, "-c", spec.entrypoint],
@@ -403,8 +401,7 @@ async function runGpuDeployBackground(
       HostConfig: {
         Binds: [`${HF_CACHE_VOL}:/root/.cache/huggingface`, `${TL_DATA_VOL}:/root/.transformerlab:ro`],
         IpcMode: "host",
-        Memory: memLimitBytes,
-        RestartPolicy: { Name: "unless-stopped" },
+        RestartPolicy: { Name: "no" },
         DeviceRequests: [{ Driver: "nvidia", Count: -1, Capabilities: [["gpu"]] }],
       },
       NetworkingConfig: {
@@ -426,10 +423,17 @@ async function runGpuDeployBackground(
       }
       const health = await waitForGpuEngineHealth(containerName, spec.healthUrl(), GPU_HEALTH_TIMEOUT_MS);
       if (!health.ok) {
-        const logs = await dockerLogs(containerName, 25).catch(() => null);
-        const tail = (logs?.text ?? "").replace(/[\x00-\x1f]+/g, " ").trim().slice(-280);
-        throw new Error(`${health.reason}${tail ? `: ${tail}` : ""}`);
+        const logs = await dockerLogs(containerName, 80).catch(() => null);
+        const lines = (logs?.text ?? "")
+          .replace(/[\x00-\x08\x0b-\x1f]+/g, " ")
+          .split(/\r?\n/)
+          .map((l) => l.trim())
+          .filter(Boolean);
+        const errLine = lines.find((l) => /(?:ValueError|RuntimeError|OutOfMemory|CUDA error|No available memory)/i.test(l));
+        const tail = errLine || lines.slice(-6).join(" | ");
+        throw new Error(`${health.reason}${tail ? `: ${tail.slice(0, 320)}` : ""}`);
       }
+      await dockerUpdate(containerName, { RestartPolicy: { Name: "unless-stopped" } }).catch(() => {});
     } catch (swapErr) {
       await dockerStop(containerName, 10).catch(() => {});
       await dockerRemove(containerName).catch(() => {});
@@ -474,7 +478,7 @@ export async function startGpuEngineDeploy(engine: GpuEngineId, raw: unknown): P
   }
   const req = parseGpuDeployRequest(engine, raw);
   const capacity = await getHostCapacity();
-  const { estimatedRamBytes, effectiveAllocatableBytes, violations } = evaluateGpuDeployGuardrails(capacity, req);
+  const { estimatedRamBytes, violations } = evaluateGpuDeployGuardrails(capacity, req);
   if (violations.length > 0) {
     throw new DeployerError(violations.map((v) => v.message).join(" "), 409, violations);
   }
@@ -497,6 +501,6 @@ export async function startGpuEngineDeploy(engine: GpuEngineId, raw: unknown): P
     },
   };
 
-  void runGpuDeployBackground(req, estimatedRamBytes, effectiveAllocatableBytes);
+  void runGpuDeployBackground(req);
   return getGpuDeployStatus(engine);
 }

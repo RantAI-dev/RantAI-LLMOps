@@ -12,6 +12,7 @@ const docker = vi.hoisted(() => ({
   dockerRename: vi.fn(),
   dockerStart: vi.fn(),
   dockerStop: vi.fn(),
+  dockerUpdate: vi.fn(),
 }));
 
 const capMock = vi.hoisted(() => ({
@@ -179,6 +180,7 @@ describe("startGpuEngineDeploy workflow", () => {
     docker.dockerRename.mockResolvedValue({ status: 204, text: "", json: null });
     docker.dockerCreate.mockResolvedValue({ status: 201, text: "", json: { Id: "vllm-id" } });
     docker.dockerStart.mockResolvedValue({ status: 204, text: "", json: null });
+    docker.dockerUpdate.mockResolvedValue({ status: 200, text: "", json: null });
     capMock.getHostCapacity.mockResolvedValue(makeCapacity());
   });
 
@@ -205,7 +207,12 @@ describe("startGpuEngineDeploy workflow", () => {
     expect(docker.dockerPull).not.toHaveBeenCalled();
     const createArgs = docker.dockerCreate.mock.calls[0];
     expect(createArgs[0]).toBe("rantai-vllm-managed");
+    expect(createArgs[1].Env).toContain("VLLM_ENABLE_CUDA_COMPATIBILITY=0");
+    expect(createArgs[1].HostConfig.RestartPolicy).toEqual({ Name: "no" });
     expect(createArgs[1].NetworkingConfig.EndpointsConfig["rantai-llmops_llmops"].Aliases).toContain("vllm8b");
+    expect(docker.dockerUpdate).toHaveBeenCalledWith("rantai-vllm-managed", {
+      RestartPolicy: { Name: "unless-stopped" },
+    });
   });
 
   it("fails fast and rolls back to prev container when new container exits early", async () => {
