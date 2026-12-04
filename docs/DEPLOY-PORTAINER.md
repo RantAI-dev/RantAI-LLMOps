@@ -197,6 +197,7 @@ Kalau `GATEWAY_VLLM_ALLOWED_MODELS` terhapus saat menaikkan ulang, adapter
 | `rantai-gateway` | 11435 | Ollama | `GATEWAY_API_KEYS` |
 | `rantai-gateway-vllm` | 11436 | vllm4b (dihentikan) | `GATEWAY_VLLM_API_KEYS` |
 | `rantai-gateway-8b` | 11438 | vllm8b (`rantai-vllm-8b`) | variabel lingkungan kontainer |
+| `rantai-gateway-peregrine` | 11441 | Peregrine (`rantai-peregrine`), profil `peregrine` | `GATEWAY_PEREGRINE_API_KEYS` (ada di compose, belum dibuat di box) |
 
 Halaman **Deployments** hanya mengelola yang 11435. Kunci untuk 11436 dan 11438 diatur
 lewat variabel lingkungan dan tidak pernah tampil di antarmuka. Kunci yang satu

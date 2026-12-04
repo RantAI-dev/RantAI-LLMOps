@@ -177,6 +177,32 @@ def test_sglang_allowlist_uses_the_client_name():
     assert call(port, "POST", "/v1/chat/completions", {"model": "base:learn"})[0] == 403
 
 
+class PeregrineUpstream(Upstream):
+    """Peregrine serves one model (its alias) and would answer any name with it."""
+    alias = "qwen3-1.7b"
+
+    def do_GET(self):
+        self._reply({"object": "list", "data": [{"id": PeregrineUpstream.alias, "object": "model"}]})
+
+
+def test_peregrine_refuses_names_it_does_not_serve():
+    up = start(PeregrineUpstream)
+    PeregrineUpstream.alias = "qwen3-1.7b"
+    Upstream.seen.clear()
+    _, gw = load_gateway(up.server_address[1], GATEWAY_ENGINE="peregrine")
+    port = gw.server_address[1]
+    assert call(port, "POST", "/v1/chat/completions", {"model": "qwen3-1.7b", "messages": []})[0] == 200
+    assert Upstream.seen[-1][1]["model"] == "qwen3-1.7b"
+    n = len(Upstream.seen)
+    status, body = call(port, "POST", "/v1/chat/completions", {"model": "gpt-4"})
+    assert status == 404 and body["error"]["type"] == "model_not_found"
+    assert len(Upstream.seen) == n
+    # After a model switch the new alias is found by the forced re-read, and the old one is refused.
+    PeregrineUpstream.alias = "rantai-ask-ab12cd34"
+    assert call(port, "POST", "/v1/chat/completions", {"model": "rantai-ask-ab12cd34"})[0] == 200
+    assert call(port, "POST", "/v1/chat/completions", {"model": "qwen3-1.7b"})[0] == 404
+
+
 def test_other_engines_pass_names_through():
     up = start(SglangUpstream)
     Upstream.seen.clear()

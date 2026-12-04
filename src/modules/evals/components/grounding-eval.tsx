@@ -6,6 +6,7 @@ import { ChevronDown, ChevronRight, FlaskConical, Loader2, RefreshCw, Trash2, Up
 import { Button } from "@/components/ui/button";
 import { InfoTip } from "@/components/ui/tooltip";
 import { formatInterval, wilsonInterval } from "@/lib/eval-stats";
+import { EngineModelFields, engineSuffix, useEvalEngineModel } from "@/modules/evals/components/engine-model-fields";
 import { S3EvalSetLoader } from "@/modules/evals/components/s3-eval-set-loader";
 import type { EvalRun, EvalRunSummary } from "@/lib/eval-run-store";
 import {
@@ -271,7 +272,10 @@ function History({
                 <td className="px-3 py-1.5 whitespace-nowrap text-ink-soft">
                   {new Date(r.createdAt).toLocaleString("id-ID", { dateStyle: "short", timeStyle: "short" })}
                 </td>
-                <td className="max-w-[18rem] truncate px-3 py-1.5 font-mono text-[11px] text-ink">{r.model}</td>
+                <td className="max-w-[18rem] truncate px-3 py-1.5 font-mono text-[11px] text-ink">
+                  {r.model}
+                  {engineSuffix(r.engine)}
+                </td>
                 <td className="px-3 py-1.5 whitespace-nowrap">
                   <span
                     className={cn(
@@ -318,8 +322,8 @@ function History({
  * page reattaches to whatever is still running when it loads.
  */
 export function GroundingEval() {
-  const [models, setModels] = useState<string[]>([]);
-  const [model, setModel] = useState("");
+  const pick = useEvalEngineModel();
+  const { engine, model } = pick;
   const [jsonl, setJsonl] = useState("");
   const [systemPrompt, setSystemPrompt] = useState(DEFAULT_GROUNDING_PROMPT);
   // Runtime lever, not a quality one: a grounded answer is a sentence plus its
@@ -354,16 +358,6 @@ export function GroundingEval() {
   }, []);
 
   useEffect(() => {
-    fetch("/api/serve/info", { cache: "no-store" })
-      .then((r) => r.json() as Promise<{ models?: Array<{ id: string }> }>)
-      .then((d) => {
-        const ids = (d.models ?? []).map((m) => m.id);
-        setModels(ids);
-        setModel((cur) => cur || ids[0] || "");
-      })
-      .catch(() => {
-        /* the picker shows its empty-state hint */
-      });
     // eslint-disable-next-line react-hooks/set-state-in-effect -- one-shot load on mount; state is only set once the request resolves, and this is what reattaches the page to a run still in flight
     void loadRuns();
   }, [loadRuns]);
@@ -414,7 +408,7 @@ export function GroundingEval() {
       const res = await fetch("/api/evals/grounding", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ model, jsonl, systemPrompt, maxTokens }),
+        body: JSON.stringify({ engine: engine?.id, model, jsonl, systemPrompt, maxTokens }),
       });
       const data = (await res.json()) as { runId?: string; error?: string };
       if (!res.ok || !data.runId) throw new Error(data.error || `Failed to start eval (${res.status})`);
@@ -472,21 +466,7 @@ export function GroundingEval() {
         </div>
 
         <div className="grid gap-3 sm:grid-cols-2">
-          <label className="block">
-            <span className="mb-1 block text-[13px] font-medium text-ink">Model (served)</span>
-            <select
-              value={model}
-              onChange={(e) => setModel(e.target.value)}
-              className="h-9 w-full rounded-md border border-input bg-background px-2 text-[13px]"
-            >
-              {models.length === 0 ? <option value="">No models in Ollama yet</option> : null}
-              {models.map((m) => (
-                <option key={m} value={m}>
-                  {m}
-                </option>
-              ))}
-            </select>
-          </label>
+          <EngineModelFields pick={pick} />
 
           <label className="block">
             <span className="mb-1 block text-[13px] font-medium text-ink">
@@ -597,7 +577,10 @@ export function GroundingEval() {
                   {recomputing ? "Computing…" : "Recompute score"}
                 </button>
               ) : null}
-              <span className="font-mono text-[11px] text-ink-soft">{active.model}</span>
+              <span className="font-mono text-[11px] text-ink-soft">
+                {active.model}
+                {engineSuffix(active.engine)}
+              </span>
             </div>
           </div>
 

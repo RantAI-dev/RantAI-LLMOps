@@ -54,6 +54,7 @@ flowchart TB
 | `vllm4b`, `rantai-gateway-vllm` (profil `vllm4b`) | opsional | 11436 | vLLM kedua dengan adapter |
 | `decision`, `rantai-gateway-decision` (profil `decision`) | opsional | 11439 | Model keputusan System One; **di-build dari source** |
 | `rantai-gateway-sglang` (profil `sglang`) | opsional | 11440 | Pintu berkunci ke server SGLang yang dijalankan terpisah; **di-build dari source** |
+| `peregrine`, `rantai-gateway-peregrine` (profil `peregrine`) | opsional | 11441 (gateway saja) | Engine GGUF di CPU (Peregrine) dan pintu berkuncinya untuk klien luar; **di-build dari source** |
 | Rantai-Aql (repo lain) | opsional | 8096 | Gateway Nafs-Aql + `aql-s1`/`aql-s2` untuk halaman Duo |
 
 Ollama dan vLLM sengaja tidak dibuka ke host karena tidak berautentikasi. Klien luar masuk lewat gateway yang

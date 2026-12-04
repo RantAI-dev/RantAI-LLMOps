@@ -1,4 +1,9 @@
 // @vitest-environment node
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const docker = vi.hoisted(() => ({
@@ -27,10 +32,13 @@ vi.mock("@/lib/engine-deployer", async (orig) => {
 import { _resetInFlightForTest } from "@/lib/engine-deployer";
 import { defaultPeregrineAlias, estimatePeregrineMemoryBytes, GIB, type HostCapacity } from "@/lib/engine-deployer-types";
 import {
+  FINETUNE_COPY_SCRIPT,
+  FINETUNE_PROBE_SCRIPT,
   _resetPeregrineDeployForTest,
   evaluatePeregrineDeployGuardrails,
   getPeregrineDeployStatus,
   parsePeregrineCmd,
+  parseFineTuneProbe,
   parsePeregrineDeployRequest,
   startPeregrineDeploy,
 } from "@/lib/serve-peregrine-deployer";
@@ -127,6 +135,72 @@ describe("serve-peregrine-deployer pure helpers", () => {
   });
 });
 
+describe("serving an exported fine-tune", () => {
+  const TAG = "rantai-ask-ab12cd34";
+
+  it("parses a fine-tune request: tag validated, alias and local file derived from it", () => {
+    const r = parsePeregrineDeployRequest({ fineTuneTag: TAG, hfRepo: "ignored/repo" });
+    expect(r).toMatchObject({ source: "finetune", fineTuneTag: TAG, localFileName: `${TAG}.gguf`, alias: TAG, hfRepo: "" });
+    expect(parsePeregrineDeployRequest({ hfRepo: "a/b", hfFile: "x.gguf" }).source).toBe("hf");
+    for (const bad of ["", "ask", "rantai-../x", "rantai-A", "rantai-a b", "rantai-a;rm", 42]) {
+      expect(() => parsePeregrineDeployRequest({ fineTuneTag: bad })).toThrow(/fineTuneTag/);
+    }
+  });
+
+  it("parses the probe's FILE line out of noisy container logs", () => {
+    expect(parseFineTuneProbe(`x\nFILE ${TAG}.q4_k_m.gguf 1234\n`)).toEqual({ file: `${TAG}.q4_k_m.gguf`, sizeBytes: 1234 });
+    expect(parseFineTuneProbe("NOT_EXPORTED")).toBeNull();
+    expect(parseFineTuneProbe("FILE ../etc/passwd 1")).toBeNull();
+    expect(parseFineTuneProbe(`FILE ${TAG}.q8_0.gguf 0`)).toBeNull();
+  });
+
+  describe("helper scripts (run with sh against a temp dir)", () => {
+    let root: string;
+    // The scripts use fixed container paths; point them at the temp dir and drop the chown (needs root).
+    const local = (script: string) =>
+      script.replaceAll("/tl/", `${root}/tl/`).replaceAll("/home/nonroot", `${root}/home`).replace(/^chown .*$/m, "");
+    const sh = (script: string, env: Record<string, string>) => {
+      try {
+        return { code: 0, out: execFileSync("sh", ["-c", local(script)], { env: { ...process.env, ...env }, encoding: "utf8" }) };
+      } catch (e) {
+        const err = e as { status: number; stdout: string };
+        return { code: err.status, out: err.stdout };
+      }
+    };
+    const exportDir = () => join(root, "tl", "rantai_merged", TAG);
+
+    beforeEach(() => {
+      root = mkdtempSync(join(tmpdir(), "pg-ft-"));
+    });
+    afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+    it("probe: exit 3 when not exported, 4 for a VL export, else the preferred quant", () => {
+      expect(sh(FINETUNE_PROBE_SCRIPT, { TAG })).toMatchObject({ code: 3 });
+      mkdirSync(exportDir(), { recursive: true });
+      expect(sh(FINETUNE_PROBE_SCRIPT, { TAG })).toMatchObject({ code: 3 });
+      writeFileSync(join(exportDir(), `${TAG}.q8_0.gguf`), "88888888");
+      writeFileSync(join(exportDir(), `${TAG}.q4_k_m.gguf`), "4444");
+      const ok = sh(FINETUNE_PROBE_SCRIPT, { TAG });
+      expect(ok.code).toBe(0);
+      expect(parseFineTuneProbe(ok.out)).toEqual({ file: `${TAG}.q4_k_m.gguf`, sizeBytes: 4 });
+      writeFileSync(join(exportDir(), ".is_vl"), "1");
+      expect(sh(FINETUNE_PROBE_SCRIPT, { TAG })).toMatchObject({ code: 4 });
+    });
+
+    it("copy: puts the export in models/ and replaces a stale copy", () => {
+      mkdirSync(exportDir(), { recursive: true });
+      writeFileSync(join(exportDir(), `${TAG}.q4_k_m.gguf`), "v1");
+      const env = { TAG, SRC_FILE: `${TAG}.q4_k_m.gguf`, LOCAL_FILE: `${TAG}.gguf` };
+      expect(sh(FINETUNE_COPY_SCRIPT, env).code).toBe(0);
+      const dst = join(root, "home", "models", `${TAG}.gguf`);
+      expect(readFileSync(dst, "utf8")).toBe("v1");
+      writeFileSync(join(exportDir(), `${TAG}.q4_k_m.gguf`), "v2-longer");
+      expect(sh(FINETUNE_COPY_SCRIPT, env).code).toBe(0);
+      expect(readFileSync(dst, "utf8")).toBe("v2-longer");
+    });
+  });
+});
+
 describe("startPeregrineDeploy workflow", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -190,6 +264,38 @@ describe("startPeregrineDeploy workflow", () => {
     expect(finalStatus.phase).toBe("ready");
     expect(docker.dockerRename).toHaveBeenCalledWith("rantai-peregrine", "rantai-peregrine-prev");
     expect(docker.dockerRemove).toHaveBeenCalledWith("rantai-peregrine-prev");
+  });
+
+  it("serves a fine-tune export: probes the TL volume, copies the file, and starts Peregrine on it", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("ok", { status: 200 })));
+    docker.dockerLogs.mockResolvedValue({ status: 200, text: "\u0001\u0000FILE rantai-ask-ab12cd34.q4_k_m.gguf 1073741824\n", json: null });
+
+    const initial = await startPeregrineDeploy({ fineTuneTag: "rantai-ask-ab12cd34", threads: 4 });
+    expect(initial.target).toMatchObject({
+      source: "finetune",
+      fineTuneTag: "rantai-ask-ab12cd34",
+      hfFile: "rantai-ask-ab12cd34.q4_k_m.gguf",
+      alias: "rantai-ask-ab12cd34",
+    });
+    await new Promise((r) => setTimeout(r, 50));
+    expect((await getPeregrineDeployStatus()).phase).toBe("ready");
+
+    const helpers = docker.dockerCreate.mock.calls.filter(([, cfg]) => (cfg as { User?: string }).User === "0:0");
+    expect(helpers).toHaveLength(2); // probe + copy, no HF fetch
+    expect((helpers[0][1] as { HostConfig: { Binds: string[] } }).HostConfig.Binds).toEqual(["rantai-llmops_tl_data:/tl:ro"]);
+    expect((helpers[1][1] as { Env: string[] }).Env).toContain("SRC_FILE=rantai-ask-ab12cd34.q4_k_m.gguf");
+    const peregrine = docker.dockerCreate.mock.calls.find(([name]) => name === "rantai-peregrine");
+    expect(JSON.stringify(peregrine?.[1])).toContain("/home/nonroot/models/rantai-ask-ab12cd34.gguf");
+  });
+
+  it("refuses a fine-tune with no export (404) before touching Peregrine", async () => {
+    docker.dockerWait.mockResolvedValue({ status: 200, text: "", json: { StatusCode: 3 } });
+    docker.dockerLogs.mockResolvedValue({ status: 200, text: "NOT_EXPORTED", json: null });
+    await expect(startPeregrineDeploy({ fineTuneTag: "rantai-ask-ab12cd34" })).rejects.toMatchObject({
+      status: 404,
+      message: expect.stringMatching(/no GGUF export/),
+    });
+    expect(docker.dockerRename).not.toHaveBeenCalled();
   });
 
   it("automatically rolls back to rantai-peregrine-prev if the new container fails to start", async () => {

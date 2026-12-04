@@ -13,8 +13,8 @@ import {
   type EvalExample,
   type ScoredCase,
 } from "@/lib/grounding-eval";
+import { askEngine, resolveEvalTarget, type EvalTarget } from "@/lib/eval-engine";
 import { logServerError } from "@/lib/log";
-import { OLLAMA_V1 } from "@/lib/ollama";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -41,36 +41,9 @@ const CONCURRENCY = 4;
  *  rarely enough not to rewrite the file on every single answer. */
 const PROGRESS_EVERY = 5;
 
-async function askModel(
-  model: string,
-  systemPrompt: string,
-  instruction: string,
-  maxTokens: number
-): Promise<string> {
-  const messages = systemPrompt
-    ? [
-        { role: "system", content: systemPrompt },
-        { role: "user", content: instruction },
-      ]
-    : [{ role: "user", content: instruction }];
-
-  const res = await fetch(`${OLLAMA_V1}/chat/completions`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ model, messages, max_tokens: maxTokens, temperature: 0 }),
-    // Generous: the first call also pays for loading the model into memory.
-    signal: AbortSignal.timeout(180_000),
-  });
-  if (!res.ok) {
-    throw new Error(`Model rejected the request (${res.status}): ${(await res.text()).slice(0, 200)}`);
-  }
-  const data = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> };
-  return data.choices?.[0]?.message?.content ?? "";
-}
-
 /** Score every example, writing progress as it goes. Runs detached from the
  *  request that started it. */
-async function runEval(run: EvalRun, examples: EvalExample[]): Promise<void> {
+async function runEval(run: EvalRun, examples: EvalExample[], target: EvalTarget): Promise<void> {
   const cases: ScoredCase[] = new Array(examples.length);
   let next = 0;
   let completed = 0;
@@ -82,7 +55,7 @@ async function runEval(run: EvalRun, examples: EvalExample[]): Promise<void> {
       const i = next++;
       if (i >= examples.length) return;
       try {
-        const reply = await askModel(run.model, run.systemPrompt, examples[i].instruction, run.maxTokens);
+        const reply = await askEngine(target, run.systemPrompt, examples[i].instruction, run.maxTokens);
         cases[i] = scoreCase(examples[i], reply);
       } catch (err) {
         // Score as an empty reply so one flaky call cannot void the run, but keep
@@ -129,7 +102,7 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
-  let body: { model?: string; jsonl?: string; systemPrompt?: string; maxTokens?: number };
+  let body: { engine?: unknown; model?: string; jsonl?: string; systemPrompt?: string; maxTokens?: number };
   try {
     body = await req.json();
   } catch {
@@ -160,12 +133,15 @@ export async function POST(req: Request) {
   // rambles costs ~20s per question, turning the whole eval into a long wait.
   const maxTokens = Number(body.maxTokens) > 0 ? Number(body.maxTokens) : 192;
 
+  const target = await resolveEvalTarget(body.engine, model);
+  if ("error" in target) return Response.json({ error: target.error }, { status: target.status });
+
   try {
-    const run = await createEvalRun({ model, systemPrompt, maxTokens, total: examples.length });
+    const run = await createEvalRun({ model, engine: target.engine.id, systemPrompt, maxTokens, total: examples.length });
     // Deliberately NOT awaited: this server is a long-lived process, so the work
     // continues after the response and the client is free to navigate away.
     // `.catch` keeps a failure from surfacing as an unhandled rejection.
-    void runEval(run, examples).catch((err) => logServerError("evals/grounding detached", err));
+    void runEval(run, examples, target).catch((err) => logServerError("evals/grounding detached", err));
     return Response.json({ runId: run.id });
   } catch (err) {
     logServerError("evals/grounding", err);

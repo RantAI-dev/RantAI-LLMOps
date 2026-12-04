@@ -12,6 +12,7 @@
  * run is in flight, and concurrent runs writing a shared file would clobber each
  * other's updates.
  */
+import type { EngineId } from "@/lib/engine-catalog";
 import crypto from "node:crypto";
 import { promises as fs } from "node:fs";
 import path from "node:path";
@@ -24,6 +25,8 @@ export type EvalRunStatus = "running" | "done" | "error" | "interrupted";
 export type EvalRun = {
   id: string;
   model: string;
+  /** The engine that served `model`. Absent on runs from before engines were selectable (= Ollama). */
+  engine?: EngineId;
   systemPrompt: string;
   maxTokens: number;
   status: EvalRunStatus;
@@ -69,6 +72,7 @@ function withDerivedStatus(run: EvalRun): EvalRun {
 
 export async function createEvalRun(input: {
   model: string;
+  engine?: EngineId;
   systemPrompt: string;
   maxTokens: number;
   total: number;
@@ -77,6 +81,7 @@ export async function createEvalRun(input: {
   const run: EvalRun = {
     id: crypto.randomUUID(),
     model: input.model,
+    ...(input.engine ? { engine: input.engine } : {}),
     systemPrompt: input.systemPrompt,
     maxTokens: input.maxTokens,
     status: "running",

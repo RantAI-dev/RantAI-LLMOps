@@ -14,8 +14,8 @@ import {
   saveClassEvalRun,
   type ClassEvalRun,
 } from "@/lib/classification-eval-store";
+import { askEngine, resolveEvalTarget, type EvalTarget } from "@/lib/eval-engine";
 import { logServerError } from "@/lib/log";
-import { OLLAMA_V1 } from "@/lib/ollama";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -31,32 +31,7 @@ export const dynamic = "force-dynamic";
 const CONCURRENCY = 4;
 const PROGRESS_EVERY = 5;
 
-async function askModel(
-  model: string,
-  systemPrompt: string,
-  instruction: string,
-  maxTokens: number
-): Promise<string> {
-  const messages = systemPrompt
-    ? [
-        { role: "system", content: systemPrompt },
-        { role: "user", content: instruction },
-      ]
-    : [{ role: "user", content: instruction }];
-  const res = await fetch(`${OLLAMA_V1}/chat/completions`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ model, messages, max_tokens: maxTokens, temperature: 0 }),
-    signal: AbortSignal.timeout(180_000),
-  });
-  if (!res.ok) {
-    throw new Error(`Model rejected the request (${res.status}): ${(await res.text()).slice(0, 200)}`);
-  }
-  const data = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> };
-  return data.choices?.[0]?.message?.content ?? "";
-}
-
-async function runEval(run: ClassEvalRun, examples: EvalExample[]): Promise<void> {
+async function runEval(run: ClassEvalRun, examples: EvalExample[], target: EvalTarget): Promise<void> {
   const labels = run.labels;
   const cases: ClassCase[] = new Array(examples.length);
   let next = 0;
@@ -69,7 +44,7 @@ async function runEval(run: ClassEvalRun, examples: EvalExample[]): Promise<void
       const i = next++;
       if (i >= examples.length) return;
       try {
-        const reply = await askModel(run.model, run.systemPrompt, examples[i].instruction, run.maxTokens);
+        const reply = await askEngine(target, run.systemPrompt, examples[i].instruction, run.maxTokens);
         cases[i] = scoreClassCase(examples[i], reply, labels);
       } catch (err) {
         cases[i] = scoreClassCase(examples[i], "", labels); // empty reply → UNKNOWN (a miss), keeps the run alive
@@ -114,7 +89,7 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
-  let body: { model?: string; jsonl?: string; systemPrompt?: string; maxTokens?: number };
+  let body: { engine?: unknown; model?: string; jsonl?: string; systemPrompt?: string; maxTokens?: number };
   try {
     body = await req.json();
   } catch {
@@ -150,16 +125,20 @@ export async function POST(req: Request) {
   // A label is one short token, so the cap is a runtime lever, not a quality one.
   const maxTokens = Number(body.maxTokens) > 0 ? Number(body.maxTokens) : 24;
 
+  const target = await resolveEvalTarget(body.engine, model);
+  if ("error" in target) return Response.json({ error: target.error }, { status: target.status });
+
   try {
     const run = await createClassEvalRun({
       model,
+      engine: target.engine.id,
       systemPrompt,
       maxTokens,
       total: examples.length,
       labels,
     });
     // Detached on purpose: the work continues after the response.
-    void runEval(run, examples).catch((err) => logServerError("evals/classification detached", err));
+    void runEval(run, examples, target).catch((err) => logServerError("evals/classification detached", err));
     return Response.json({ runId: run.id });
   } catch (err) {
     logServerError("evals/classification", err);

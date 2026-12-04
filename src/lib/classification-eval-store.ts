@@ -4,6 +4,7 @@
  * progress here, so the work survives leaving the page and past runs (base vs
  * fine-tune) stay comparable. One file per run.
  */
+import type { EngineId } from "@/lib/engine-catalog";
 import crypto from "node:crypto";
 import { promises as fs } from "node:fs";
 import path from "node:path";
@@ -16,6 +17,8 @@ export type ClassEvalStatus = "running" | "done" | "error" | "interrupted";
 export type ClassEvalRun = {
   id: string;
   model: string;
+  /** The engine that served `model`. Absent on runs from before engines were selectable (= Ollama). */
+  engine?: EngineId;
   systemPrompt: string;
   maxTokens: number;
   status: ClassEvalStatus;
@@ -54,6 +57,7 @@ function withDerivedStatus(run: ClassEvalRun): ClassEvalRun {
 
 export async function createClassEvalRun(input: {
   model: string;
+  engine?: EngineId;
   systemPrompt: string;
   maxTokens: number;
   total: number;
@@ -63,6 +67,7 @@ export async function createClassEvalRun(input: {
   const run: ClassEvalRun = {
     id: crypto.randomUUID(),
     model: input.model,
+    ...(input.engine ? { engine: input.engine } : {}),
     systemPrompt: input.systemPrompt,
     maxTokens: input.maxTokens,
     status: "running",

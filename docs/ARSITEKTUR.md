@@ -354,6 +354,18 @@ dengan kernel NEON + i8mm. Perbedaannya dengan engine lain:
    `llamacpp:requests_deferred`) plus `peregrine_requests_total` dan
    `peregrine_tokens_predicted_total`; KV cache, token prompt, TTFT dan latensi tidak ada,
    jadi panel Engine load tidak menampilkannya.
+5. **Fine-tune ke Peregrine.** Job fine-tune teks yang selesai punya tombol "Serve on Peregrine"
+   (`src/modules/finetune/components/peregrine-serve.tsx`). BFF `/api/serve/peregrine` menerima
+   `{ fineTuneJobId }`, menghitung tag ekspornya (`fineTuneTag`) dari job TL, lalu meneruskan
+   `{ fineTuneTag }` ke `rantai-deployer`. Deployer mengecek volume TL (`PEREGRINE_TL_VOLUME`,
+   read-only) lewat kontainer pembantu: belum diekspor → 404 (UI lalu menjalankan ekspor GGUF
+   dengan tipe pilihan, default `q4_k_m`, dan mencoba lagi), model vision → 422 (Peregrine teks
+   saja). File yang dipilih (urutan `q4_k_m`, `q5_k_m`, `q8_0`, `f16`, `bf16`) disalin ke
+   `peregrine_home/models/<tag>.gguf`, lalu Peregrine diganti dengan pola swap + rollback yang
+   sama dengan model HF. Alias = tag, jadi model itu muncul di Playground sebagai `rantai-…`.
+6. **Gateway.** `rantai-gateway-peregrine` (profil `peregrine`, port host 11441) adalah gateway.py
+   dengan `GATEWAY_ENGINE=peregrine`: API key wajib, dan nama yang tidak ada di `/v1/models`
+   Peregrine dijawab 404 tanpa diteruskan.
 
 Semua perbedaan per engine (env, cara membaca model, aturan nama, kemampuan) ada di satu
 tempat: `src/lib/engine-catalog.ts`. Nama metrik per engine ada di `METRIC_NAMES`

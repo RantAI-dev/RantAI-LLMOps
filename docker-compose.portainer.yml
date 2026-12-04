@@ -518,6 +518,31 @@ services:
         aliases:
           - peregrine
 
+  # Fifth instance of gateway.py: the locked door to Peregrine for clients outside the box (Peregrine has
+  # no auth and no host port). GATEWAY_ENGINE=peregrine refuses names Peregrine does not serve with 404;
+  # Peregrine itself would answer any name with its one model. The model is whatever was deployed last
+  # (from the Deployments page or a fine-tune's "Serve on Peregrine"), named by its alias.
+  # Behind the profile:  docker compose --profile peregrine up -d rantai-gateway-peregrine
+  rantai-gateway-peregrine:
+    build:
+      context: .
+      dockerfile: docker/gateway/Dockerfile
+    image: ${GATEWAY_IMAGE:-rantai-gateway:latest}
+    container_name: rantai-gateway-peregrine
+    profiles: ["peregrine"]
+    environment:
+      - GATEWAY_UPSTREAM=http://peregrine:8201
+      - GATEWAY_PORT=8080
+      - GATEWAY_ENGINE=peregrine
+      - GATEWAY_API_KEYS=${GATEWAY_PEREGRINE_API_KEYS:-}
+      # Aliases clients may call. Empty = whatever Peregrine serves now.
+      - GATEWAY_ALLOWED_MODELS=${GATEWAY_PEREGRINE_ALLOWED_MODELS:-}
+    ports:
+      - "${GATEWAY_PEREGRINE_HOST_PORT:-11441}:8080"
+    restart: unless-stopped
+    networks:
+      - llmops
+
   # ─── Frontend (Next.js) ──────────────────────────────────────────────────────
   frontend:
     # Override to test a locally built image: FRONTEND_IMAGE=rantai-llmops-fe:test

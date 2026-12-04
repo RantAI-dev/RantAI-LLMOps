@@ -131,7 +131,12 @@ export type PeregrineDeployStatus = {
   startedAt: string | null;
   finishedAt: string | null;
   target: {
+    /** `hf`: a GGUF from Hugging Face. `finetune`: the GGUF a fine-tune was exported to. */
+    source?: "hf" | "finetune";
+    /** For `finetune`: the export tag (rantai-<name>-<job>), whose GGUF lives in rantai_merged/<tag>/. */
+    fineTuneTag?: string | null;
     hfRepo: string;
+    /** For `finetune`: the exported file that was picked, e.g. rantai-ask-ab12cd34.q4_k_m.gguf. */
     hfFile: string;
     alias: string;
     threads: number;

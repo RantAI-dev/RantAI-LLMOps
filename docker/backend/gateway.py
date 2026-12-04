@@ -35,6 +35,9 @@ writes it, so access changes live with no restart):
                           typo, an unloaded adapter) with the base model and HTTP 200. In this mode the
                           gateway maps the names clients use (`ask`, or `base:ask`) to that form from the
                           upstream's /v1/models, and refuses names it does not serve with 404.
+                          Set to `peregrine` when the upstream is Peregrine (or llama-server): it serves one
+                          model and answers ANY name with it, so names not in its /v1/models are refused
+                          with 404 instead of being answered by whatever model it serves now.
 
 Stdlib only — no extra deps.
 """
@@ -450,6 +453,31 @@ def _sglang_served(force=False):
     return base, adapters
 
 
+_served_cache = {"at": 0.0, "ids": frozenset()}
+
+
+def _served_ids(force=False):
+    """Every id in the upstream's /v1/models, cached for a few seconds; empty if unreachable."""
+    now = time.time()
+    if not force and _served_cache["ids"] and now - _served_cache["at"] < _SGLANG_TTL:
+        return _served_cache["ids"]
+    try:
+        with urllib.request.urlopen(UPSTREAM + "/v1/models", timeout=10) as r:
+            data = json.loads(r.read()).get("data") or []
+    except Exception:  # noqa: BLE001
+        return frozenset()
+    ids = frozenset(m["id"] for m in data if isinstance(m, dict) and isinstance(m.get("id"), str) and m["id"])
+    _served_cache.update(at=now, ids=ids)
+    return ids
+
+
+def served_only_model(model):
+    """The name itself when the upstream serves it (re-reading once: the model may have just been switched)."""
+    if not isinstance(model, str) or not model:
+        return None
+    return model if any(model in _served_ids(force=force) for force in (False, True)) else None
+
+
 def client_model_name(model):
     """The name a client means: `base:ask` and `ask` are the same adapter in SGLang mode. Used for the
     allowlist and the trace, so both spellings are treated alike."""
@@ -677,6 +705,10 @@ class Handler(BaseHTTPRequestHandler):
             if upstream_model != parsed.get("model"):
                 parsed["model"] = upstream_model
                 body = json.dumps(parsed).encode("utf-8")
+        elif ENGINE == "peregrine" and isinstance(parsed, dict) and "model" in parsed:
+            if served_only_model(model) is None:
+                self._json(404, {"error": {"message": f"model '{model}' is not served", "type": "model_not_found"}})
+                return
         guard = None
         if CITATION_GUARD and path == "/v1/chat/completions" and isinstance(parsed, dict):
             guard = CiteGuard.from_request(parsed)

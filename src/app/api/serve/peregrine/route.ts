@@ -3,6 +3,7 @@ import type { NextRequest } from "next/server";
 import { guardApi } from "@/lib/auth";
 import { DeployerClientError, engineDeployerCall, engineDeployerConfigured } from "@/lib/deployer-client";
 import type { PeregrineDeployStatus } from "@/lib/engine-deployer-types";
+import { fetchTrainingJob, fineTuneTag } from "@/lib/finetune";
 import { getHfToken } from "@/lib/settings-store";
 
 export const runtime = "nodejs";
@@ -15,6 +16,8 @@ export const dynamic = "force-dynamic";
  * POST -> forwards `{ hfRepo, hfFile, alias, threads, ctx, slots, fileSizeBytes }`
  *         (plus server-side HF token when configured) to `rantai-deployer`, which
  *         enforces all guardrails synchronously before starting the async swap (202).
+ *         With `{ fineTuneJobId }` instead of `hfRepo`/`hfFile`, serves the GGUF that fine-tune was
+ *         exported to: the tag is resolved here from the TL job, the deployer finds the file.
  */
 export async function GET(req: NextRequest) {
   const denied = await guardApi(req);
@@ -60,10 +63,28 @@ export async function POST(req: NextRequest) {
   }
 
   const b = body as Record<string, unknown>;
-  const hfToken = (await getHfToken()) || undefined;
+  let tagFields: { fineTuneTag: string } | null = null;
+  if (b.fineTuneJobId !== undefined) {
+    const id = typeof b.fineTuneJobId === "string" || typeof b.fineTuneJobId === "number" ? String(b.fineTuneJobId) : "";
+    if (!/^[A-Za-z0-9-]{1,64}$/.test(id)) {
+      return Response.json({ error: "fineTuneJobId is invalid" }, { status: 400 });
+    }
+    const job = await fetchTrainingJob(id);
+    if (!job) return Response.json({ error: `Fine-tune job ${id} not found` }, { status: 404 });
+    if (!["COMPLETE", "COMPLETED"].includes(job.status.toUpperCase())) {
+      return Response.json({ error: `Fine-tune job ${id} has not finished (${job.status})` }, { status: 409 });
+    }
+    if (job.kind) {
+      return Response.json(
+        { error: `A ${job.kind} fine-tune cannot be served on Peregrine; only text chat models can.` },
+        { status: 422 }
+      );
+    }
+    tagFields = { fineTuneTag: fineTuneTag(job.name, job.id) };
+  }
+  const hfToken = tagFields ? undefined : (await getHfToken()) || undefined;
   const payload = {
-    hfRepo: b.hfRepo,
-    hfFile: b.hfFile,
+    ...(tagFields ?? { hfRepo: b.hfRepo, hfFile: b.hfFile }),
     alias: b.alias,
     threads: b.threads,
     ctx: b.ctx,

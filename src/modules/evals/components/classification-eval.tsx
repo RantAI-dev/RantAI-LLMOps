@@ -5,6 +5,7 @@ import { ChevronDown, ChevronRight, Grid3x3, Loader2, RefreshCw, Trash2, Upload 
 
 import { Button } from "@/components/ui/button";
 import { InfoTip } from "@/components/ui/tooltip";
+import { EngineModelFields, engineSuffix, useEvalEngineModel } from "@/modules/evals/components/engine-model-fields";
 import { S3EvalSetLoader } from "@/modules/evals/components/s3-eval-set-loader";
 import type { ClassEvalRun, ClassEvalRunSummary } from "@/lib/classification-eval-store";
 import {
@@ -235,7 +236,10 @@ function History({
                 <td className="px-3 py-1.5 whitespace-nowrap text-ink-soft">
                   {new Date(r.createdAt).toLocaleString("id-ID", { dateStyle: "short", timeStyle: "short" })}
                 </td>
-                <td className="max-w-[16rem] truncate px-3 py-1.5 font-mono text-[11px] text-ink">{r.model}</td>
+                <td className="max-w-[16rem] truncate px-3 py-1.5 font-mono text-[11px] text-ink">
+                  {r.model}
+                  {engineSuffix(r.engine)}
+                </td>
                 <td className="px-3 py-1.5 whitespace-nowrap">
                   <span
                     className={cn(
@@ -282,8 +286,8 @@ function History({
  * leave the page.
  */
 export function ClassificationEval() {
-  const [models, setModels] = useState<string[]>([]);
-  const [model, setModel] = useState("");
+  const pick = useEvalEngineModel();
+  const { engine, model } = pick;
   const [jsonl, setJsonl] = useState("");
   const [systemPrompt, setSystemPrompt] = useState(DEFAULT_CLASSIFICATION_PROMPT);
   const [maxTokens, setMaxTokens] = useState(24);
@@ -314,14 +318,6 @@ export function ClassificationEval() {
   }, []);
 
   useEffect(() => {
-    fetch("/api/serve/info", { cache: "no-store" })
-      .then((r) => r.json() as Promise<{ models?: Array<{ id: string }> }>)
-      .then((d) => {
-        const ids = (d.models ?? []).map((m) => m.id);
-        setModels(ids);
-        setModel((cur) => cur || ids[0] || "");
-      })
-      .catch(() => {});
     // eslint-disable-next-line react-hooks/set-state-in-effect -- one-shot load on mount; state is set only after the request resolves, and this reattaches to a run still in flight
     void loadRuns();
   }, [loadRuns]);
@@ -367,7 +363,7 @@ export function ClassificationEval() {
       const res = await fetch("/api/evals/classification", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ model, jsonl, systemPrompt, maxTokens }),
+        body: JSON.stringify({ engine: engine?.id, model, jsonl, systemPrompt, maxTokens }),
       });
       const data = (await res.json()) as { runId?: string; error?: string };
       if (!res.ok || !data.runId) throw new Error(data.error || `Failed to start eval (${res.status})`);
@@ -423,21 +419,7 @@ export function ClassificationEval() {
         </div>
 
         <div className="grid gap-3 sm:grid-cols-2">
-          <label className="block">
-            <span className="mb-1 block text-[13px] font-medium text-ink">Model (served)</span>
-            <select
-              value={model}
-              onChange={(e) => setModel(e.target.value)}
-              className="h-9 w-full rounded-md border border-input bg-background px-2 text-[13px]"
-            >
-              {models.length === 0 ? <option value="">No models in Ollama yet</option> : null}
-              {models.map((m) => (
-                <option key={m} value={m}>
-                  {m}
-                </option>
-              ))}
-            </select>
-          </label>
+          <EngineModelFields pick={pick} />
 
           <label className="block">
             <span className="mb-1 block text-[13px] font-medium text-ink">
@@ -543,7 +525,10 @@ export function ClassificationEval() {
                   {recomputing ? "Computing…" : "Recompute"}
                 </button>
               ) : null}
-              <span className="font-mono text-[11px] text-ink-soft">{active.model}</span>
+              <span className="font-mono text-[11px] text-ink-soft">
+                {active.model}
+                {engineSuffix(active.engine)}
+              </span>
             </div>
           </div>
 

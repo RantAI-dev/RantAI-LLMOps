@@ -16,6 +16,14 @@
  *        `rantai-peregrine-prev`, creates & starts the new container with
  *        explicit `NanoCpus` + `Memory` limits, and waits for `/health`.
  *      - Automatically rolls back to `rantai-peregrine-prev` if startup fails.
+ *
+ * A second source, `{ fineTuneTag }`, serves a fine-tune that was exported to GGUF
+ * (Fine-tune → Export): the export lives in the Transformer Lab volume under
+ * `rantai_merged/<tag>/<tag>.<quant>.gguf`. Before any guardrail, a short-lived
+ * container reads that volume read-only, picks the quant that suits a CPU best
+ * (q4_k_m, q5_k_m, q8_0, f16, bf16), refuses a vision-language export (Peregrine
+ * serves text only) and reports the size; the background task then copies that
+ * file into `peregrine_home` instead of downloading, and the swap is the same.
  */
 import {
   dockerAvailable,
@@ -54,12 +62,24 @@ const ALIAS_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/;
 
 const FETCH_IMAGE = process.env.PEREGRINE_FETCH_IMAGE ?? "curlimages/curl:8.11.1";
 const FETCH_CONTAINER = "rantai-peregrine-fetch-ui";
+const COPY_CONTAINER = "rantai-peregrine-copy-ui";
+/** Transformer Lab's data volume, where fine-tune exports are written (rantai_merged/<tag>/). */
+const DEFAULT_TL_VOLUME = process.env.PEREGRINE_TL_VOLUME ?? "rantai-llmops_tl_data";
+/** An export tag as `fineTuneTag()` (src/lib/finetune.ts) makes it: rantai-<slug>-<job>. */
+const FINETUNE_TAG_RE = /^rantai-[a-z0-9][a-z0-9._-]{0,79}$/;
+/** Export quants in the order Peregrine on a CPU prefers them (smallest that keeps quality first). */
+export const FINETUNE_QUANT_PREFERENCE = ["q4_k_m", "q5_k_m", "q8_0", "f16", "bf16"] as const;
 const DEFAULT_PEREGRINE_IMAGE = process.env.PEREGRINE_IMAGE ?? "rantai-peregrine:v0.4.1";
 const DEFAULT_NETWORK = process.env.PEREGRINE_NETWORK ?? "rantai-llmops_llmops";
 const DEFAULT_VOLUME = process.env.PEREGRINE_HOME_VOLUME ?? "rantai-llmops_peregrine_home";
 const PEREGRINE_HEALTH_URL = process.env.PEREGRINE_HEALTH_URL ?? "http://peregrine:8201/health";
 
 export type ParsedPeregrineDeployRequest = {
+  source: "hf" | "finetune";
+  /** `finetune` only: the export tag. */
+  fineTuneTag: string | null;
+  /** `finetune` only: the exported file picked by the probe (set before the background task runs). */
+  sourceFile: string | null;
   hfRepo: string;
   hfFile: string;
   localFileName: string;
@@ -106,21 +126,39 @@ export function parsePeregrineDeployRequest(raw: unknown): ParsedPeregrineDeploy
     throw new DeployerError("Request body must be a JSON object", 400);
   }
   const b = raw as Record<string, unknown>;
-  const hfRepo = typeof b.hfRepo === "string" ? b.hfRepo.trim() : "";
-  const hfFile = typeof b.hfFile === "string" ? b.hfFile.trim() : "";
+  const fineTuneTag = typeof b.fineTuneTag === "string" ? b.fineTuneTag.trim() : "";
+  const source: "hf" | "finetune" = b.fineTuneTag !== undefined ? "finetune" : "hf";
+  let hfRepo = "";
+  let hfFile = "";
+  let localFileName: string;
 
-  if (!HF_REPO_RE.test(hfRepo)) {
-    throw new DeployerError("hfRepo must be a valid Hugging Face repo id (owner/name)", 400);
-  }
-  if (!HF_FILE_RE.test(hfFile) || hfFile.includes("..") || hfFile.startsWith("/")) {
-    throw new DeployerError("hfFile must be a safe relative .gguf file path", 400);
-  }
-  const localFileName = hfFile.split("/").pop() ?? "";
-  if (!LOCAL_FILE_RE.test(localFileName)) {
-    throw new DeployerError("hfFile basename must contain only letters, digits, dots, underscores, or hyphens", 400);
+  if (source === "finetune") {
+    if (!FINETUNE_TAG_RE.test(fineTuneTag) || fineTuneTag.includes("..")) {
+      throw new DeployerError("fineTuneTag must be an export tag like rantai-<name>-<job>", 400);
+    }
+    // One file per fine-tune in peregrine_home, replaced when the fine-tune is exported again.
+    localFileName = `${fineTuneTag}.gguf`;
+  } else {
+    hfRepo = typeof b.hfRepo === "string" ? b.hfRepo.trim() : "";
+    hfFile = typeof b.hfFile === "string" ? b.hfFile.trim() : "";
+    if (!HF_REPO_RE.test(hfRepo)) {
+      throw new DeployerError("hfRepo must be a valid Hugging Face repo id (owner/name)", 400);
+    }
+    if (!HF_FILE_RE.test(hfFile) || hfFile.includes("..") || hfFile.startsWith("/")) {
+      throw new DeployerError("hfFile must be a safe relative .gguf file path", 400);
+    }
+    localFileName = hfFile.split("/").pop() ?? "";
+    if (!LOCAL_FILE_RE.test(localFileName)) {
+      throw new DeployerError("hfFile basename must contain only letters, digits, dots, underscores, or hyphens", 400);
+    }
   }
 
-  const rawAlias = typeof b.alias === "string" && b.alias.trim() ? b.alias.trim() : defaultPeregrineAlias(hfFile);
+  const rawAlias =
+    typeof b.alias === "string" && b.alias.trim()
+      ? b.alias.trim()
+      : source === "finetune"
+        ? fineTuneTag
+        : defaultPeregrineAlias(hfFile);
   if (!ALIAS_RE.test(rawAlias)) {
     throw new DeployerError("alias must be 1–64 chars (letters, digits, '.', '_', ':', '-')", 400);
   }
@@ -148,6 +186,9 @@ export function parsePeregrineDeployRequest(raw: unknown): ParsedPeregrineDeploy
   const hfToken = typeof b.hfToken === "string" && b.hfToken.trim() ? b.hfToken.trim() : null;
 
   return {
+    source,
+    fineTuneTag: source === "finetune" ? fineTuneTag : null,
+    sourceFile: null,
     hfRepo,
     hfFile,
     localFileName,
@@ -276,6 +317,112 @@ export const FETCH_GGUF_SCRIPT = [
   "chown -R 65532:65532 /home/nonroot",
 ].join("\n");
 
+/** Run a short-lived helper container from FETCH_IMAGE to completion; returns its exit code and log tail. */
+async function runHelperContainer(
+  name: string,
+  script: string,
+  env: string[],
+  binds: string[],
+  timeoutMs: number
+): Promise<{ code: number; logs: string }> {
+  await dockerRemove(name).catch(() => {});
+  const cfg = {
+    Image: FETCH_IMAGE,
+    User: "0:0",
+    Entrypoint: ["/bin/sh", "-c"],
+    Cmd: [script],
+    Env: env,
+    HostConfig: { Binds: binds, RestartPolicy: { Name: "no" } },
+  };
+  try {
+    let created = await dockerCreate(name, cfg);
+    if (created.status === 404) {
+      await dockerPull(FETCH_IMAGE);
+      created = await dockerCreate(name, cfg);
+    }
+    if (created.status >= 400) throw new Error(`Could not create helper container ${name} (Docker ${created.status})`);
+    const started = await dockerStart(name);
+    if (started.status >= 400) throw new Error(`Could not start helper container ${name} (Docker ${started.status})`);
+    const waited = await dockerWait(name, timeoutMs);
+    const code = (waited.json as { StatusCode?: number } | null)?.StatusCode ?? 1;
+    const logs = await dockerLogs(name, 20).catch(() => null);
+    // Docker multiplexes stdout/stderr with 8-byte binary frame headers; keep printable text only.
+    return { code, logs: (logs?.text ?? "").replace(/[\x00-\x08\x0b-\x1f]+/g, "") };
+  } finally {
+    await dockerRemove(name).catch(() => {});
+  }
+}
+
+/**
+ * Find the GGUF a fine-tune was exported to (read-only look at the TL volume). Exit 3: no export,
+ * exit 4: a vision-language export, whose projector Peregrine cannot use.
+ */
+export const FINETUNE_PROBE_SCRIPT = [
+  "set -eu",
+  'd="/tl/rantai_merged/${TAG}"',
+  'if [ ! -d "$d" ]; then echo NOT_EXPORTED; exit 3; fi',
+  'if [ "$(cat "$d/.is_vl" 2>/dev/null || echo 0)" = "1" ]; then echo VISION_MODEL; exit 4; fi',
+  `for q in ${FINETUNE_QUANT_PREFERENCE.join(" ")}; do`,
+  '  f="$d/${TAG}.${q}.gguf"',
+  '  if [ -s "$f" ]; then echo "FILE ${TAG}.${q}.gguf $(stat -c %s "$f")"; exit 0; fi',
+  "done",
+  "echo NOT_EXPORTED",
+  "exit 3",
+].join("\n");
+
+/** Copy the picked export into peregrine_home (skipped when the copy there is already current). */
+export const FINETUNE_COPY_SCRIPT = [
+  "set -eu",
+  'src="/tl/rantai_merged/${TAG}/${SRC_FILE}"',
+  'dst="/home/nonroot/models/${LOCAL_FILE}"',
+  "mkdir -p /home/nonroot/models",
+  'if [ ! -s "$dst" ] || [ "$(stat -c %s "$src")" != "$(stat -c %s "$dst")" ] || [ "$src" -nt "$dst" ]; then',
+  '  cp "$src" "${dst}.part"',
+  '  mv "${dst}.part" "$dst"',
+  "fi",
+  "chown -R 65532:65532 /home/nonroot",
+].join("\n");
+
+/** Parse the probe's output line `FILE <name> <bytes>`. */
+export function parseFineTuneProbe(logs: string): { file: string; sizeBytes: number } | null {
+  const m = /FILE (rantai-[a-z0-9._-]+\.gguf) (\d+)/.exec(logs);
+  if (!m) return null;
+  const sizeBytes = Number(m[2]);
+  return Number.isFinite(sizeBytes) && sizeBytes > 0 ? { file: m[1], sizeBytes } : null;
+}
+
+/** Pick the exported GGUF for a fine-tune and return its name + size, or a clear 404 / 422. */
+async function probeFineTuneExport(tag: string, tlVolume: string): Promise<{ file: string; sizeBytes: number }> {
+  const name = `rantai-peregrine-probe-${Date.now().toString(36)}`;
+  const { code, logs } = await runHelperContainer(name, FINETUNE_PROBE_SCRIPT, [`TAG=${tag}`], [`${tlVolume}:/tl:ro`], 60_000);
+  if (code === 3) {
+    throw new DeployerError(
+      `${tag} has no GGUF export yet. Export it first (Fine-tune → Export to GGUF; q4_k_m suits the CPU best), then serve it on Peregrine.`,
+      404
+    );
+  }
+  if (code === 4) {
+    throw new DeployerError(
+      `${tag} is a vision-language fine-tune. Peregrine serves text only and cannot use its vision projector; serve it with vLLM or llama.cpp instead.`,
+      422
+    );
+  }
+  const found = code === 0 ? parseFineTuneProbe(logs) : null;
+  if (!found) throw new DeployerError(`Could not read the export of ${tag} (exit ${code}): ${logs.trim().slice(-200)}`, 502);
+  return found;
+}
+
+async function copyFineTuneIntoVolume(req: ParsedPeregrineDeployRequest, homeVolume: string, tlVolume: string): Promise<void> {
+  const { code, logs } = await runHelperContainer(
+    COPY_CONTAINER,
+    FINETUNE_COPY_SCRIPT,
+    [`TAG=${req.fineTuneTag}`, `SRC_FILE=${req.sourceFile}`, `LOCAL_FILE=${req.localFileName}`],
+    [`${tlVolume}:/tl:ro`, `${homeVolume}:/home/nonroot`],
+    900_000
+  );
+  if (code !== 0) throw new Error(`Copying the export failed (exit ${code})${logs.trim() ? `: ${logs.trim().slice(-240)}` : ""}`);
+}
+
 async function fetchGgufIntoVolume(req: ParsedPeregrineDeployRequest, volumeName: string): Promise<void> {
   await dockerRemove(FETCH_CONTAINER).catch(() => {});
 
@@ -361,9 +508,14 @@ async function runPeregrineDeployBackground(
     const volumeName = homeMount?.Name || DEFAULT_VOLUME;
     const networkName = Object.keys(existingJson?.NetworkSettings?.Networks ?? {})[0] || DEFAULT_NETWORK;
 
-    // 1. Download GGUF (skipped automatically if already cached on the volume)
-    state = { ...state, phase: "fetching", message: `Downloading ${req.localFileName} from ${req.hfRepo}…` };
-    await fetchGgufIntoVolume(req, volumeName);
+    // 1. Download the GGUF, or copy a fine-tune's export (both skipped when already current on the volume)
+    if (req.source === "finetune") {
+      state = { ...state, phase: "fetching", message: `Copying ${req.sourceFile} from the fine-tune exports…` };
+      await copyFineTuneIntoVolume(req, volumeName, DEFAULT_TL_VOLUME);
+    } else {
+      state = { ...state, phase: "fetching", message: `Downloading ${req.localFileName} from ${req.hfRepo}…` };
+      await fetchGgufIntoVolume(req, volumeName);
+    }
 
     // 2. Recreate Peregrine container with rollback safety
     state = { ...state, phase: "recreating", message: `Starting Peregrine with ${req.alias} (${req.threads} threads)…` };
@@ -471,7 +623,14 @@ export async function startPeregrineDeploy(raw: unknown): Promise<PeregrineDeplo
     throw new DeployerError("Docker socket is not mounted in the deployer container.", 503);
   }
   const req = parsePeregrineDeployRequest(raw);
-  const fileSizeBytes = await resolveHfFileSize(req);
+  let fileSizeBytes: number;
+  if (req.source === "finetune") {
+    const found = await probeFineTuneExport(req.fineTuneTag as string, DEFAULT_TL_VOLUME);
+    req.sourceFile = found.file;
+    fileSizeBytes = found.sizeBytes;
+  } else {
+    fileSizeBytes = await resolveHfFileSize(req);
+  }
   const capacity = await getHostCapacity();
   const { estimatedRamBytes, violations } = evaluatePeregrineDeployGuardrails(capacity, req, fileSizeBytes);
   if (violations.length > 0) {
@@ -481,13 +640,18 @@ export async function startPeregrineDeploy(raw: unknown): Promise<PeregrineDeplo
   acquireEngineOp(`deploy:peregrine:${req.alias}`);
   state = {
     phase: "fetching",
-    message: `Preparing ${req.localFileName} from ${req.hfRepo}…`,
+    message:
+      req.source === "finetune"
+        ? `Preparing ${req.sourceFile} (fine-tune ${req.fineTuneTag})…`
+        : `Preparing ${req.localFileName} from ${req.hfRepo}…`,
     error: null,
     startedAt: new Date().toISOString(),
     finishedAt: null,
     target: {
+      source: req.source,
+      fineTuneTag: req.fineTuneTag,
       hfRepo: req.hfRepo,
-      hfFile: req.hfFile,
+      hfFile: req.source === "finetune" ? (req.sourceFile ?? "") : req.hfFile,
       alias: req.alias,
       threads: req.threads,
       ctx: req.ctx,
