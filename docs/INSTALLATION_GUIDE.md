@@ -52,7 +52,7 @@ flowchart TB
 | `rantai-gateway` | opsional | 11435 | Pintu berkunci ke Ollama untuk klien luar |
 | `duo-deployer` (profil `duo`) | opsional | tidak ada | Mengganti model System 1/System 2 dari tab Duo |
 | `vllm4b`, `rantai-gateway-vllm` (profil `vllm4b`) | opsional | 11436 | vLLM kedua dengan adapter |
-| `decision`, `rantai-gateway-decision` (profil `decision`) | opsional | 11439 | Model keputusan System One; **di-build dari source** |
+| `decision`, `rantai-gateway-decision` (profil `decision`) | opsional | 11439 | Model keputusan System One; image dari GHCR (`ghcr.io/rantai-dev/peregrine`) |
 | `rantai-gateway-sglang` (profil `sglang`) | opsional | 11440 | Pintu berkunci ke server SGLang yang dijalankan terpisah; **di-build dari source** |
 | `peregrine`, `rantai-gateway-peregrine` (profil `peregrine`) | opsional | 11441 (gateway saja) | Engine GGUF di CPU (Peregrine) dan pintu berkuncinya untuk klien luar; **di-build dari source** |
 | Rantai-Aql (repo lain) | opsional | 8096 | Gateway Nafs-Aql + `aql-s1`/`aql-s2` untuk halaman Duo |

@@ -336,7 +336,8 @@ Angka kumulatif dihitung sejak engine start, termasuk lalu lintas yang tidak lew
 Engine keempat (`PEREGRINE_BASE_URL`): [RantAI-dev/peregrine](https://github.com/RantAI-dev/peregrine),
 engine CPU murni Rust untuk GGUF. Di GB10 ia jalan di core ARM, jadi tidak memakai memori GPU
 (tapi tetap memakai RAM unified). Layanan compose `peregrine` (profile `peregrine`, tanpa port
-host karena tidak punya auth) membangun image dari tag repo dan dibatasi `PEREGRINE_THREADS` /
+host karena tidak punya auth) menarik image multi-arch `ghcr.io/rantai-dev/peregrine` (bisa diganti
+lewat `PEREGRINE_IMAGE`) dan dibatasi `PEREGRINE_THREADS` /
 `PEREGRINE_CPUS`. Image-nya distroless tanpa `curl`, jadi `-m hf:…` gagal di dalam kontainer
 ("curl is required to fetch hf: models"); karena itu `peregrine-fetch` mengunduh
 `PEREGRINE_HF_FILE` dari `PEREGRINE_HF_REPO` ke volume `peregrine_home` lebih dulu (sekali saja),

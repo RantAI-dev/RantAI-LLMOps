@@ -444,8 +444,9 @@ services:
   # RantAI-dev/peregrine, a pure-Rust CPU engine. Reached internally as
   # `peregrine:8201` (the frontend's PEREGRINE_BASE_URL). NO host port: it has no
   # auth. Behind a profile:  docker compose --profile peregrine up -d peregrine
-  #   • No published image yet: compose builds it from the tagged repo (Rust
-  #     release build, ~10 minutes on the GB10 the first time).
+  #   • Pulled from GHCR (ghcr.io/rantai-dev/peregrine, multi-arch: the GB10 gets the
+  #     arm64 build). PEREGRINE_IMAGE pins another tag, or a locally built image
+  #     (docker build https://github.com/RantAI-dev/peregrine.git#vX.Y.Z -t <name>).
   #   • The image is distroless, without the curl that `-m hf:…` needs, so
   #     `peregrine-fetch` downloads PEREGRINE_HF_FILE from PEREGRINE_HF_REPO into the
   #     volume first (once; a file already there is kept) and Peregrine serves that
@@ -485,9 +486,7 @@ services:
       - llmops
 
   peregrine:
-    build:
-      context: https://github.com/RantAI-dev/peregrine.git#${PEREGRINE_REF:-v0.4.1}
-    image: ${PEREGRINE_IMAGE:-rantai-peregrine:v0.4.1}
+    image: ${PEREGRINE_IMAGE:-ghcr.io/rantai-dev/peregrine:0.4.2}
     container_name: rantai-peregrine
     profiles: ["peregrine"]
     depends_on:
@@ -649,6 +648,8 @@ services:
       - DEPLOYER_MIN_FREE_MEM_GIB=${DEPLOYER_MIN_FREE_MEM_GIB:-8}
       - DEPLOYER_MAX_PEREGRINE_CPUS=${DEPLOYER_MAX_PEREGRINE_CPUS:-8}
       - DEPLOYER_MIN_FREE_DISK_GIB=${DEPLOYER_MIN_FREE_DISK_GIB:-20}
+      # Set to move Peregrine onto another image at its next deploy (empty = keep the running one).
+      - PEREGRINE_IMAGE=${PEREGRINE_IMAGE:-}
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
     restart: unless-stopped

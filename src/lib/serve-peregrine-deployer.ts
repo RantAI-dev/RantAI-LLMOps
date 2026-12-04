@@ -29,6 +29,7 @@ import {
   dockerAvailable,
   dockerCreate,
   dockerInspect,
+  dockerInspectImage,
   dockerLogs,
   dockerPull,
   dockerRemove,
@@ -69,7 +70,13 @@ const DEFAULT_TL_VOLUME = process.env.PEREGRINE_TL_VOLUME ?? "rantai-llmops_tl_d
 const FINETUNE_TAG_RE = /^rantai-[a-z0-9][a-z0-9._-]{0,79}$/;
 /** Export quants in the order Peregrine on a CPU prefers them (smallest that keeps quality first). */
 export const FINETUNE_QUANT_PREFERENCE = ["q4_k_m", "q5_k_m", "q8_0", "f16", "bf16"] as const;
-const DEFAULT_PEREGRINE_IMAGE = process.env.PEREGRINE_IMAGE ?? "rantai-peregrine:v0.4.1";
+/** The released image (multi-arch). An explicit PEREGRINE_IMAGE pins it and moves a running Peregrine onto it at the next deploy. */
+export const DEFAULT_PEREGRINE_IMAGE = "ghcr.io/rantai-dev/peregrine:0.4.2";
+
+/** The image a deploy runs: the PEREGRINE_IMAGE pin, else the current container's image, else the release. */
+export function pickPeregrineImage(pinned: string | undefined, current: string | undefined): string {
+  return pinned?.trim() || current || DEFAULT_PEREGRINE_IMAGE;
+}
 const DEFAULT_NETWORK = process.env.PEREGRINE_NETWORK ?? "rantai-llmops_llmops";
 const DEFAULT_VOLUME = process.env.PEREGRINE_HOME_VOLUME ?? "rantai-llmops_peregrine_home";
 const PEREGRINE_HEALTH_URL = process.env.PEREGRINE_HEALTH_URL ?? "http://peregrine:8201/health";
@@ -503,7 +510,7 @@ async function runPeregrineDeployBackground(
         })
       : null;
 
-    const image = existingJson?.Config?.Image || DEFAULT_PEREGRINE_IMAGE;
+    const image = pickPeregrineImage(process.env.PEREGRINE_IMAGE, existingJson?.Config?.Image);
     const homeMount = existingJson?.Mounts?.find((m) => m.Type === "volume" && m.Destination === "/home/nonroot");
     const volumeName = homeMount?.Name || DEFAULT_VOLUME;
     const networkName = Object.keys(existingJson?.NetworkSettings?.Networks ?? {})[0] || DEFAULT_NETWORK;
@@ -515,6 +522,13 @@ async function runPeregrineDeployBackground(
     } else {
       state = { ...state, phase: "fetching", message: `Downloading ${req.localFileName} from ${req.hfRepo}…` };
       await fetchGgufIntoVolume(req, volumeName);
+    }
+
+    // Pull the image the first time (a new release, or a box that never ran Peregrine).
+    if ((await dockerInspectImage(image)).status !== 200) {
+      state = { ...state, phase: "fetching", message: `Pulling ${image} (first time only)…` };
+      const pulled = await dockerPull(image);
+      if (pulled.status >= 400) throw new Error(`Could not pull ${image} (Docker ${pulled.status})`);
     }
 
     // 2. Recreate Peregrine container with rollback safety

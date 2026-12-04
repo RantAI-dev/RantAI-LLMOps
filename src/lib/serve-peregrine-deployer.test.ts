@@ -10,6 +10,7 @@ const docker = vi.hoisted(() => ({
   dockerAvailable: vi.fn(() => true),
   dockerCreate: vi.fn(),
   dockerInspect: vi.fn(),
+  dockerInspectImage: vi.fn(),
   dockerLogs: vi.fn(),
   dockerPull: vi.fn(),
   dockerRemove: vi.fn(),
@@ -40,6 +41,7 @@ import {
   parsePeregrineCmd,
   parseFineTuneProbe,
   parsePeregrineDeployRequest,
+  pickPeregrineImage,
   startPeregrineDeploy,
 } from "@/lib/serve-peregrine-deployer";
 
@@ -85,6 +87,12 @@ function makeCapacity(overrides: {
 }
 
 describe("serve-peregrine-deployer pure helpers", () => {
+  it("picks the PEREGRINE_IMAGE pin, else the running image, else the release", () => {
+    expect(pickPeregrineImage("ghcr.io/rantai-dev/peregrine:0.5.0", "rantai-peregrine:v0.4.1")).toBe("ghcr.io/rantai-dev/peregrine:0.5.0");
+    expect(pickPeregrineImage("  ", "rantai-peregrine:v0.4.1")).toBe("rantai-peregrine:v0.4.1");
+    expect(pickPeregrineImage(undefined, undefined)).toBe("ghcr.io/rantai-dev/peregrine:0.4.2");
+  });
+
   it("parses Peregrine container Cmd flags", () => {
     expect(
       parsePeregrineCmd(
@@ -213,6 +221,8 @@ describe("startPeregrineDeploy workflow", () => {
     docker.dockerCreate.mockResolvedValue({ status: 201, text: "", json: { Id: "new-id" } });
     docker.dockerStart.mockResolvedValue({ status: 204, text: "", json: null });
     docker.dockerWait.mockResolvedValue({ status: 200, text: "", json: { StatusCode: 0 } });
+    docker.dockerInspectImage.mockResolvedValue({ status: 200, text: "", json: {} });
+    docker.dockerPull.mockResolvedValue({ status: 200, text: "", json: null });
     docker.dockerInspect.mockResolvedValue({
       status: 200,
       text: "",
@@ -286,6 +296,22 @@ describe("startPeregrineDeploy workflow", () => {
     expect((helpers[1][1] as { Env: string[] }).Env).toContain("SRC_FILE=rantai-ask-ab12cd34.q4_k_m.gguf");
     const peregrine = docker.dockerCreate.mock.calls.find(([name]) => name === "rantai-peregrine");
     expect(JSON.stringify(peregrine?.[1])).toContain("/home/nonroot/models/rantai-ask-ab12cd34.gguf");
+  });
+
+  it("pulls a pinned image that is not on the box yet and runs Peregrine on it", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("ok", { status: 200 })));
+    vi.stubEnv("PEREGRINE_IMAGE", "ghcr.io/rantai-dev/peregrine:9.9.9");
+    docker.dockerInspectImage.mockResolvedValue({ status: 404, text: "", json: null });
+    try {
+      await startPeregrineDeploy({ hfRepo: "Qwen/Qwen2.5-0.5B-Instruct-GGUF", hfFile: "qwen2.5-0.5b-instruct-q4_k_m.gguf", threads: 4, fileSizeBytes: 0.4 * GIB });
+      await new Promise((r) => setTimeout(r, 50));
+      expect((await getPeregrineDeployStatus()).phase).toBe("ready");
+      expect(docker.dockerPull).toHaveBeenCalledWith("ghcr.io/rantai-dev/peregrine:9.9.9");
+      const peregrine = docker.dockerCreate.mock.calls.find(([name]) => name === "rantai-peregrine");
+      expect((peregrine?.[1] as { Image: string }).Image).toBe("ghcr.io/rantai-dev/peregrine:9.9.9");
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("refuses a fine-tune with no export (404) before touching Peregrine", async () => {
