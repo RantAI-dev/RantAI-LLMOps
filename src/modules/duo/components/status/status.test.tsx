@@ -92,7 +92,8 @@ describe("DuoStatus", () => {
     expect(screen.queryByRole("button", { name: /switch/i })).not.toBeInTheDocument();
     // recent activity
     expect(await screen.findByText("Recent activity")).toBeInTheDocument();
-    expect(screen.getByText("System 2 took over")).toBeInTheDocument();
+    // The heading shows before the answers load; wait for them (slow under a full parallel run).
+    expect(await screen.findByText("System 2 took over")).toBeInTheDocument();
     expect(screen.getAllByText("Checked").length).toBeGreaterThan(0);
   });
 

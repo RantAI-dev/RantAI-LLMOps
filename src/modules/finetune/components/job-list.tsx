@@ -158,7 +158,7 @@ export function JobList({
               <VisionExport jobId={job.id} />
             ) : null}
             {!job.kind && !active && ["COMPLETE", "COMPLETED"].includes(job.status.toUpperCase()) ? (
-              <PeregrineServe jobId={job.id} />
+              <PeregrineServe jobId={job.id} baseModel={job.model} />
             ) : null}
             <TrainingMonitor jobId={job.id} active={active} />
           </div>

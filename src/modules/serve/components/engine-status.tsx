@@ -176,7 +176,7 @@ function EngineCard({
         </div>
       ) : engine.id === "peregrine" && peregrineStatus?.phase === "error" && peregrineStatus.error ? (
         <p className="mt-2.5 rounded-md bg-destructive/10 px-2.5 py-1.5 text-[11px] leading-4 text-destructive">
-          Last switch failed (rolled back): {peregrineStatus.error}
+          The last switch failed and Peregrine kept its earlier model: {peregrineStatus.error}
         </p>
       ) : gpuDeploying ? (
         <div className="mt-2.5 flex items-center gap-2 rounded-md bg-primary/10 px-2.5 py-1.5 text-[11px] text-primary">

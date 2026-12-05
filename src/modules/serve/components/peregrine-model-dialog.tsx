@@ -170,18 +170,24 @@ export function PeregrineModelDialog({ open, onOpenChange, capacity, currentStat
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>Switch Peregrine model (GGUF)</DialogTitle>
+          <DialogTitle>Switch Peregrine model</DialogTitle>
           <DialogDescription>
-            Pick a GGUF file from Hugging Face. <span className="font-mono text-ink">rantai-deployer</span> verifies
-            host guardrails, downloads to the shared volume (cached), and swaps{" "}
-            <span className="font-mono text-ink">rantai-peregrine</span> with automatic rollback on error.
+            Peregrine runs one model at a time on the CPU, from a GGUF file on Hugging Face. The file is downloaded
+            once, the host is checked for room first, and if the new model does not start Peregrine goes back to
+            the one it ran before.
+            {currentStatus?.current.alias ? (
+              <>
+                {" "}It runs <span className="font-mono text-ink">{currentStatus.current.alias}</span> now; chats and API
+                calls that use that name stop working after the switch.
+              </>
+            ) : null}
           </DialogDescription>
         </DialogHeader>
 
         <div className="max-h-[65vh] space-y-3.5 overflow-y-auto pr-1 text-[12px]">
           {/* Search HF GGUF repos */}
           <div>
-            <label className="mb-1 block font-medium text-ink">1. Hugging Face GGUF repository</label>
+            <label className="mb-1 block font-medium text-ink">1. Model (a Hugging Face repository with GGUF files)</label>
             <div className="flex gap-2">
               <input
                 type="text"
@@ -245,8 +251,11 @@ export function PeregrineModelDialog({ open, onOpenChange, capacity, currentStat
           {selectedRepo ? (
             <div>
               <label className="mb-1 block font-medium text-ink">
-                2. GGUF quant file <span className="font-mono font-normal text-ink-soft">({selectedRepo})</span>
+                2. Size and quality <span className="font-mono font-normal text-ink-soft">({selectedRepo})</span>
               </label>
+              <p className="mb-1 text-[11px] text-ink-soft">
+                Lower numbers (Q4) are smaller and faster; higher (Q8) are closer to the original. Q4_K_M is a good default.
+              </p>
               {loadingQuants ? (
                 <div className="flex items-center gap-2 rounded-lg border border-border bg-surface-2/60 px-3 py-2 text-ink-soft">
                   <Loader2 className="size-3.5 animate-spin" aria-hidden />
@@ -276,6 +285,7 @@ export function PeregrineModelDialog({ open, onOpenChange, capacity, currentStat
                         <span className="truncate font-mono">{q.file}</span>
                         <span className={cn("shrink-0 tabular-nums", active ? "text-primary-foreground/90" : "text-ink-soft")}>
                           {q.quant}
+                          {q.quant === "Q4_K_M" ? " · recommended" : ""}
                           {q.sizeBytes ? ` · ${formatGiB(q.sizeBytes)}` : ""}
                         </span>
                       </button>
@@ -290,7 +300,9 @@ export function PeregrineModelDialog({ open, onOpenChange, capacity, currentStat
           {selectedQuant ? (
             <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
               <div className="col-span-2">
-                <label className="mb-1 block text-[11px] font-medium text-ink-soft">Served alias</label>
+                <label className="mb-1 block text-[11px] font-medium text-ink-soft" title="The name clients put in the model field">
+                  Model name for clients
+                </label>
                 <input
                   type="text"
                   value={alias}
@@ -299,7 +311,9 @@ export function PeregrineModelDialog({ open, onOpenChange, capacity, currentStat
                 />
               </div>
               <div>
-                <label className="mb-1 block text-[11px] font-medium text-ink-soft">Threads (≤ {maxCpus})</label>
+                <label className="mb-1 block text-[11px] font-medium text-ink-soft" title="More cores answer faster but leave fewer for the rest of the box">
+                  CPU cores (≤ {maxCpus})
+                </label>
                 <input
                   type="number"
                   min={1}
@@ -310,7 +324,9 @@ export function PeregrineModelDialog({ open, onOpenChange, capacity, currentStat
                 />
               </div>
               <div>
-                <label className="mb-1 block text-[11px] font-medium text-ink-soft">Slots</label>
+                <label className="mb-1 block text-[11px] font-medium text-ink-soft" title="How many requests are answered at the same time; each one takes more memory">
+                  Parallel requests
+                </label>
                 <input
                   type="number"
                   min={1}
@@ -321,7 +337,9 @@ export function PeregrineModelDialog({ open, onOpenChange, capacity, currentStat
                 />
               </div>
               <div className="col-span-2 sm:col-span-4">
-                <label className="mb-1 block text-[11px] font-medium text-ink-soft">Context length (tokens)</label>
+                <label className="mb-1 block text-[11px] font-medium text-ink-soft">
+                  Longest conversation (tokens) <span className="font-normal">— longer takes more memory</span>
+                </label>
                 <div className="flex flex-wrap gap-1.5">
                   {CTX_OPTIONS.map((v) => (
                     <button
@@ -357,26 +375,26 @@ export function PeregrineModelDialog({ open, onOpenChange, capacity, currentStat
                 {memoryFits && diskFits && cpuFits ? (
                   <>
                     <CheckCircle2 className="size-4 text-success" aria-hidden />
-                    <span>Preflight guardrail check passed</span>
+                    <span>Fits on this host</span>
                   </>
                 ) : (
                   <>
                     <AlertTriangle className="size-4" aria-hidden />
-                    <span>Blocked by host guardrail</span>
+                    <span>Does not fit on this host</span>
                   </>
                 )}
               </div>
               <ul className="mt-1.5 space-y-0.5 text-[11px] tabular-nums">
                 <li>
-                  RAM needed: <strong>~{formatGiB(estimatedRamBytes)}</strong> · allocatable after swap:{" "}
+                  Memory needed: <strong>~{formatGiB(estimatedRamBytes)}</strong> · available after the switch:{" "}
                   <strong>{formatGiB(effectiveAllocatable ?? 0)}</strong> (buffer {capacity.guardrails.minFreeMemoryGiB} GiB)
                 </li>
                 <li>
-                  Disk download: <strong>{fileSizeBytes ? formatGiB(fileSizeBytes) : "size checked on deploy"}</strong> ·
+                  Download: <strong>{fileSizeBytes ? formatGiB(fileSizeBytes) : "size checked on deploy"}</strong> ·
                   free now: <strong>{formatGiB(capacity.disk.freeBytes)}</strong> (min {capacity.guardrails.minFreeDiskGiB} GiB)
                 </li>
                 <li>
-                  CPU threads: <strong>{threads}</strong> / max <strong>{maxCpus}</strong> cores
+                  CPU cores: <strong>{threads}</strong> of at most <strong>{maxCpus}</strong>
                 </li>
               </ul>
             </div>
@@ -395,7 +413,7 @@ export function PeregrineModelDialog({ open, onOpenChange, capacity, currentStat
           </Button>
           <Button variant="default" size="sm" disabled={!canDeploy} onClick={() => void handleDeploy()}>
             {submitting ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : null}
-            Deploy model
+            {currentStatus?.current.alias ? "Switch model" : "Start model"}
           </Button>
         </DialogFooter>
       </DialogContent>
