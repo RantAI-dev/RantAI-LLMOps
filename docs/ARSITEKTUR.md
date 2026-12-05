@@ -363,7 +363,10 @@ dengan kernel NEON + i8mm. Perbedaannya dengan engine lain:
    dengan tipe pilihan, default `q4_k_m`, dan mencoba lagi), model vision → 422 (Peregrine teks
    saja). File yang dipilih (urutan `q4_k_m`, `q5_k_m`, `q8_0`, `f16`, `bf16`) disalin ke
    `peregrine_home/models/<tag>.gguf`, lalu Peregrine diganti dengan pola swap + rollback yang
-   sama dengan model HF. Alias = tag, jadi model itu muncul di Playground sebagai `rantai-…`.
+   sama dengan model HF. Alias = tag, jadi model itu muncul di Interact sebagai `rantai-…`.
+   Setiap ganti model (HF maupun fine-tune) baru dianggap siap setelah `/health` OK **dan** satu
+   chat 1-token dijawab (429/503 saat pemanasan ditunggu); model yang termuat tapi tidak bisa chat,
+   misalnya model embedding BERT, di-rollback ke model sebelumnya dengan pesan yang jelas.
 6. **Gateway.** `rantai-gateway-peregrine` (profil `peregrine`, port host 11441) adalah gateway.py
    dengan `GATEWAY_ENGINE=peregrine`: API key wajib, dan nama yang tidak ada di `/v1/models`
    Peregrine dijawab 404 tanpa diteruskan.

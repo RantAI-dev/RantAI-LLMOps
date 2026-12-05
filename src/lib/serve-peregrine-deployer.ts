@@ -14,7 +14,7 @@
  *        cached; sets uid 65532 ownership for Peregrine's distroless image).
  *      - Stops the previous `rantai-peregrine`, renames it to
  *        `rantai-peregrine-prev`, creates & starts the new container with
- *        explicit `NanoCpus` + `Memory` limits, and waits for `/health`.
+ *        explicit `NanoCpus` + `Memory` limits, and waits for `/health` and one chat answer (an embedding model loads but cannot chat: rolled back).
  *      - Automatically rolls back to `rantai-peregrine-prev` if startup fails.
  *
  * A second source, `{ fineTuneTag }`, serves a fine-tune that was exported to GGUF
@@ -80,6 +80,7 @@ export function pickPeregrineImage(pinned: string | undefined, current: string |
 const DEFAULT_NETWORK = process.env.PEREGRINE_NETWORK ?? "rantai-llmops_llmops";
 const DEFAULT_VOLUME = process.env.PEREGRINE_HOME_VOLUME ?? "rantai-llmops_peregrine_home";
 const PEREGRINE_HEALTH_URL = process.env.PEREGRINE_HEALTH_URL ?? "http://peregrine:8201/health";
+const PEREGRINE_CHAT_URL = PEREGRINE_HEALTH_URL.replace(/\/health$/, "/v1/chat/completions");
 
 export type ParsedPeregrineDeployRequest = {
   source: "hf" | "finetune";
@@ -491,6 +492,56 @@ async function waitForPeregrineHealth(timeoutMs = 90_000): Promise<boolean> {
   return false;
 }
 
+/**
+ * One-token chat with the new model. /health only says the file loaded: an embedding model (BERT) or a
+ * model whose chat template breaks passes it but cannot answer, and LLMOps uses Peregrine for chat.
+ * Returns null when it answers, else why not (Peregrine's own message when it gives one).
+ */
+export async function peregrineChatProblem(
+  alias: string,
+  url = PEREGRINE_CHAT_URL,
+  busyWaitMs = 60_000,
+  retryMs = 2000
+): Promise<string | null> {
+  // Right after a restart Peregrine can answer 429/503 (busy, still warming up): wait for it, it is not a failure.
+  const deadline = Date.now() + busyWaitMs;
+  for (;;) {
+    const problem = await chatOnce(alias, url);
+    if (problem !== "busy") return problem;
+    if (Date.now() >= deadline) return "Peregrine stayed busy";
+    await new Promise((r) => setTimeout(r, retryMs));
+  }
+}
+
+async function chatOnce(alias: string, url: string): Promise<string | null> {
+  try {
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: alias,
+        messages: [{ role: "user", content: "Hi" }],
+        max_tokens: 1,
+        chat_template_kwargs: { enable_thinking: false },
+      }),
+      signal: AbortSignal.timeout(120_000),
+      cache: "no-store",
+    });
+    if (res.ok) return null;
+    if (res.status === 429 || res.status === 503) return "busy";
+    const text = await res.text().catch(() => "");
+    let message = text.slice(0, 240);
+    try {
+      message = (JSON.parse(text) as { error?: { message?: string } }).error?.message ?? message;
+    } catch {
+      /* not JSON */
+    }
+    return message || `HTTP ${res.status}`;
+  } catch (err) {
+    return err instanceof Error ? err.message : "no answer";
+  }
+}
+
 async function runPeregrineDeployBackground(
   req: ParsedPeregrineDeployRequest,
   estimatedRamBytes: number
@@ -592,6 +643,11 @@ async function runPeregrineDeployBackground(
         const logs = await dockerLogs(containerName, 20).catch(() => null);
         const tail = (logs?.text ?? "").replace(/[\x00-\x1f]+/g, " ").trim().slice(-240);
         throw new Error(`Peregrine did not become healthy within 90s${tail ? `: ${tail}` : ""}`);
+      }
+      state = { ...state, message: `Checking that ${req.alias} answers a chat…` };
+      const problem = await peregrineChatProblem(req.alias);
+      if (problem) {
+        throw new Error(`${req.alias} loaded but cannot answer a chat (${problem}), so Peregrine kept its earlier model.`);
       }
     } catch (swapErr) {
       // Automatic rollback to previous container

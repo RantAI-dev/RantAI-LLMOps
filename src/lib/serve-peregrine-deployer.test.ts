@@ -41,6 +41,7 @@ import {
   parsePeregrineCmd,
   parseFineTuneProbe,
   parsePeregrineDeployRequest,
+  peregrineChatProblem,
   pickPeregrineImage,
   startPeregrineDeploy,
 } from "@/lib/serve-peregrine-deployer";
@@ -312,6 +313,33 @@ describe("startPeregrineDeploy workflow", () => {
     } finally {
       vi.unstubAllEnvs();
     }
+  });
+
+  it("waits out a busy Peregrine (429) before judging the chat check", async () => {
+    let calls = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => (++calls < 3 ? new Response("busy", { status: 429 }) : Response.json({ choices: [] })))
+    );
+    expect(await peregrineChatProblem("m", "http://peregrine:8201/v1/chat/completions", 1000, 1)).toBeNull();
+    expect(calls).toBe(3);
+  });
+
+  it("rolls back when the new model loads but cannot answer a chat (an embedding model)", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        String(url).endsWith("/v1/chat/completions")
+          ? Response.json({ error: { message: "bert is an embedding model and cannot generate text" } }, { status: 400 })
+          : new Response("ok", { status: 200 })
+      )
+    );
+    await startPeregrineDeploy({ hfRepo: "ChristianAzinn/bge-small-en-v1.5-gguf", hfFile: "bge-small-en-v1.5.Q4_K_M.gguf", threads: 2, fileSizeBytes: 0.03 * GIB });
+    await new Promise((r) => setTimeout(r, 50));
+    const s = await getPeregrineDeployStatus();
+    expect(s.phase).toBe("error");
+    expect(s.error).toMatch(/cannot answer a chat \(bert is an embedding model/);
+    expect(docker.dockerRename).toHaveBeenLastCalledWith("rantai-peregrine-prev", "rantai-peregrine");
   });
 
   it("refuses a fine-tune with no export (404) before touching Peregrine", async () => {
