@@ -184,7 +184,7 @@ export function PeregrineModelDialog({ open, onOpenChange, capacity, currentStat
           </DialogDescription>
         </DialogHeader>
 
-        <div className="max-h-[72vh] space-y-3.5 overflow-y-auto pr-1 text-[12px]">
+        <div className="max-h-[calc(100dvh-15rem)] space-y-3.5 overflow-y-auto pr-1 text-[12px]">
           {/* Search HF GGUF repos */}
           <div>
             <label className="mb-1 block font-medium text-ink">1. Model (a Hugging Face repository with GGUF files)</label>
