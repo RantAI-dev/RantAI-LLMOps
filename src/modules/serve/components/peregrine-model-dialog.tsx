@@ -184,7 +184,7 @@ export function PeregrineModelDialog({ open, onOpenChange, capacity, currentStat
           </DialogDescription>
         </DialogHeader>
 
-        <div className="max-h-[65vh] space-y-3.5 overflow-y-auto pr-1 text-[12px]">
+        <div className="max-h-[72vh] space-y-3.5 overflow-y-auto pr-1 text-[12px]">
           {/* Search HF GGUF repos */}
           <div>
             <label className="mb-1 block font-medium text-ink">1. Model (a Hugging Face repository with GGUF files)</label>
@@ -267,7 +267,10 @@ export function PeregrineModelDialog({ open, onOpenChange, capacity, currentStat
                 </p>
               ) : (
                 <div className="grid max-h-36 grid-cols-1 gap-1 overflow-y-auto rounded-lg border border-border bg-background p-1.5">
-                  {quants.map((q) => {
+                  {/* The recommended size first, so the preselected one is in view without scrolling the list. */}
+                  {[...quants]
+                    .sort((a, b) => Number(b.quant === "Q4_K_M") - Number(a.quant === "Q4_K_M"))
+                    .map((q) => {
                     const active = selectedQuant?.file === q.file;
                     return (
                       <button

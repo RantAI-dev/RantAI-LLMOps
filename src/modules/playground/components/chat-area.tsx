@@ -24,12 +24,15 @@ export function ChatArea({
   messages,
   setMessages,
   presetModel = "",
+  presetEngine = "",
   onPresetApplied,
 }: {
   messages: ChatMessage[];
   setMessages: SetMessages;
   /** A model id to preselect (from `/interact?model=`), owned by the parent. */
   presetModel?: string;
+  /** The engine serving `presetModel` (from `/interact?engine=`); Ollama when empty. */
+  presetEngine?: string;
   onPresetApplied?: () => void;
 }) {
   const [input, setInput] = useState("");
@@ -98,12 +101,23 @@ export function ChatArea({
   // (deferred to dodge the cascading-render lint) and tell the parent to clear it.
   useEffect(() => {
     if (!presetModel) return;
+    if (presetEngine && presetEngine !== "ollama") {
+      // Another engine: wait until the engine list has it, then pick it and its served model.
+      const info = liveEngines.find((e) => e.id === presetEngine);
+      if (!info) return;
+      const t = setTimeout(() => {
+        setEngine(info);
+        setVllmModel(presetModel);
+        onPresetApplied?.();
+      }, 0);
+      return () => clearTimeout(t);
+    }
     const t = setTimeout(() => {
       setModel(presetModel);
       onPresetApplied?.();
     }, 0);
     return () => clearTimeout(t);
-  }, [presetModel, onPresetApplied]);
+  }, [presetModel, presetEngine, liveEngines, onPresetApplied]);
 
   async function send() {
     const text = input.trim();

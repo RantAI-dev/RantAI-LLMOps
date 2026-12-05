@@ -25,6 +25,13 @@ vi.mock("@/modules/serve/hooks/use-engines", () => ({
           { id: "llava:7b", name: "llava:7b", isGguf: true, vision: true },
         ],
       },
+      {
+        id: "peregrine",
+        label: "Peregrine",
+        configured: true,
+        available: true,
+        models: [{ id: "rantai-ask-f7c2ce1d", name: "rantai-ask-f7c2ce1d" }],
+      },
     ],
     loading: false,
     reload: () => {},
@@ -198,5 +205,25 @@ describe("MessageContentView", () => {
     expect(screen.getByText("lihat")).toBeInTheDocument();
     expect(screen.getByText("sebuah kotak")).toBeInTheDocument();
     expect(screen.getByAltText("Attached image")).toBeInTheDocument();
+  });
+});
+
+describe("ChatArea preset from /interact?engine=&model=", () => {
+  it("opens on the preset engine and its served model (a fine-tune running on Peregrine)", async () => {
+    const onPresetApplied = vi.fn();
+    render(
+      <ChatArea
+        messages={[]}
+        setMessages={vi.fn()}
+        presetModel="rantai-ask-f7c2ce1d"
+        presetEngine="peregrine"
+        onPresetApplied={onPresetApplied}
+      />
+    );
+    await waitFor(() => expect(onPresetApplied).toHaveBeenCalled());
+    await userEvent.type(screen.getByPlaceholderText("Ask anything…"), "halo");
+    await userEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(chatBodies).toHaveLength(1));
+    expect(chatBodies[0]).toMatchObject({ engine: "peregrine", model: "rantai-ask-f7c2ce1d" });
   });
 });

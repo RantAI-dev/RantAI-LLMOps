@@ -64,7 +64,10 @@ describe("PeregrineServe", () => {
     reply = { configured: true, status: status({}, MINE) };
     render(<PeregrineServe jobId={JOB} />);
     expect(await screen.findByText("Running on CPU")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Interact" })).toHaveAttribute("href", "/interact");
+    expect(screen.getByRole("link", { name: "Chat with it in Interact" })).toHaveAttribute(
+      "href",
+      `/interact?engine=peregrine&model=${MINE}`
+    );
   });
 
   it("waits while Peregrine switches to another model", async () => {

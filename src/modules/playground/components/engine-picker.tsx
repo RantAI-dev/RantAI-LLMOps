@@ -44,7 +44,7 @@ export function EnginePicker({
             )}
           >
             {e.label}
-            {dead ? " ·off" : ""}
+            {dead ? " (offline)" : ""}
           </button>
         );
       })}

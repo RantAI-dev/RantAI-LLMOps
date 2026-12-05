@@ -205,7 +205,7 @@ export type TrainingJob = {
   dataset?: string;
   adaptorName?: string;
   /** "decision" for a decision-model job (listed with fine-tunes, but never exportable as a chat adapter). */
-  kind?: "decision" | "vision";
+  kind?: "decision" | "vision" | "tts";
 };
 
 /**
@@ -1072,6 +1072,12 @@ export function isVisionJob(j: { job_data?: { subtype?: string; run?: string } }
   return typeof d.run === "string" && d.run.includes("unsloth-vision-train");
 }
 
+/** A text-to-speech fine-tune (Orpheus/CSM): its output is audio tokens, so it is not a chat model to serve. */
+export function isTtsJob(j: { job_data?: { run?: string } }): boolean {
+  const run = j.job_data?.run;
+  return typeof run === "string" && run.includes("unsloth-text-to-speech-train");
+}
+
 /**
  * Ollama tag for a fine-tune. Includes a short job-id suffix so two runs whose
  * names slugify to the same value don't collide — without it, the second export
@@ -1316,7 +1322,13 @@ function normalizeJob(j: TlJob): TrainingJob {
     model: d.parameters?.model_name ?? d.model_name,
     dataset: d.parameters?.dataset ?? d.dataset,
     adaptorName: d.task_name ?? d.template_name,
-    ...(isDecisionJob(j) ? { kind: "decision" as const } : isVisionJob(j) ? { kind: "vision" as const } : {}),
+    ...(isDecisionJob(j)
+      ? { kind: "decision" as const }
+      : isVisionJob(j)
+        ? { kind: "vision" as const }
+        : isTtsJob(j)
+          ? { kind: "tts" as const }
+          : {}),
   };
 }
 

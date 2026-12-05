@@ -5,6 +5,7 @@ import {
   buildFormattingTemplate,
   buildVisionParameters,
   isTrainJob,
+  isTtsJob,
   isVisionJob,
   VISION_RUN,
   VISION_SETUP,
@@ -261,6 +262,14 @@ describe("buildVisionParameters", () => {
     expect(VISION_SETUP).toContain('"transformers==5.17.0"');
     expect(VISION_SETUP).toContain("pillow s3fs");
     expect(VISION_RUN).toBe("python unsloth-vision-train/train.py");
+  });
+});
+
+describe("isTtsJob", () => {
+  it("spots the text-to-speech trainer", () => {
+    expect(isTtsJob({ job_data: { run: "python unsloth-text-to-speech-train/train.py" } })).toBe(true);
+    expect(isTtsJob({ job_data: { run: "python unsloth-llm-train/train.py" } })).toBe(false);
+    expect(isTtsJob({})).toBe(false);
   });
 });
 

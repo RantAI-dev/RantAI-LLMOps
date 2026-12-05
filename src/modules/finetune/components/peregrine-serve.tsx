@@ -164,7 +164,11 @@ export function PeregrineServe({ jobId, baseModel }: { jobId: string; baseModel?
               <TriangleAlert className="mt-0.5 size-3.5 shrink-0 text-warning" aria-hidden />
               <span>
                 Peregrine runs one model at a time. This replaces <code className="rounded bg-surface-2 px-1">{current.alias}</code>,
-                so chats and API calls that use it stop working until it is switched back (on the Deployments page).
+                so chats and API calls that use it stop working until it is switched back on the{" "}
+                <Link href="/serve" className="font-medium text-primary hover:underline">
+                  Deployments
+                </Link>{" "}
+                page.
               </span>
             </p>
           ) : null}
@@ -188,8 +192,9 @@ export function PeregrineServe({ jobId, baseModel }: { jobId: string; baseModel?
           </fieldset>
           <p className="text-ink-soft">
             {size ? `File ${formatSize(size)}. ` : ""}
-            The first time, the model is converted for the CPU{minutes ? ` (${minutes})` : ""}; keep this page open
-            until that is done. A model converted before is reused as it is, whatever quality is picked here.
+            The first time, the model is converted for the CPU{minutes ? ` (${minutes})` : ""}: keep this page open
+            while it converts. The switch after that goes on even if you leave. If this fine-tune was converted
+            before, that file is used and the quality above does not apply.
           </p>
           <div className="flex gap-2">
             <Button type="button" size="sm" onClick={() => void run()}>
@@ -218,11 +223,14 @@ export function PeregrineServe({ jobId, baseModel }: { jobId: string; baseModel?
 
       {serving && current ? (
         <p className="text-ink">
-          Pick <code className="rounded bg-surface-2 px-1">{current.alias}</code> under Peregrine in{" "}
-          <Link href="/interact" className="font-medium text-primary hover:underline">
-            Interact
-          </Link>
-          , or call it through the Peregrine gateway.
+          <Link
+            href={`/interact?engine=peregrine&model=${encodeURIComponent(current.alias ?? "")}`}
+            className="font-medium text-primary hover:underline"
+          >
+            Chat with it in Interact
+          </Link>{" "}
+          (Peregrine, <code className="rounded bg-surface-2 px-1">{current.alias}</code>), or call that name through the
+          Peregrine gateway.
         </p>
       ) : null}
     </div>

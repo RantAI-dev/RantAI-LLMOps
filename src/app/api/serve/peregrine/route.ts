@@ -76,7 +76,7 @@ export async function POST(req: NextRequest) {
     }
     if (job.kind) {
       return Response.json(
-        { error: `A ${job.kind} fine-tune cannot be served on Peregrine; only text chat models can.` },
+        { error: `A ${job.kind === "tts" ? "text-to-speech" : job.kind} fine-tune cannot be served on Peregrine; only text chat models can.` },
         { status: 422 }
       );
     }

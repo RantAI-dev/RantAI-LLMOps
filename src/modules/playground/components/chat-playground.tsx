@@ -24,7 +24,12 @@ export function ChatPlayground() {
   // empty session isn't kept). `presetModel` lives here (not in the per-session
   // ChatArea, which remounts) and is cleared once the new chat's ChatArea applies it.
   const [presetModel, setPresetModel] = useState("");
-  const clearPreset = useCallback(() => setPresetModel(""), []);
+  // `&engine=peregrine` (from a fine-tune's "Run on CPU"): the engine that serves that model.
+  const [presetEngine, setPresetEngine] = useState("");
+  const clearPreset = useCallback(() => {
+    setPresetModel("");
+    setPresetEngine("");
+  }, []);
   const preselectHandled = useRef(false);
   useEffect(() => {
     if (!loaded || preselectHandled.current) return;
@@ -35,7 +40,9 @@ export function ChatPlayground() {
     const t = setTimeout(() => {
       newChat();
       setPresetModel(m);
+      setPresetEngine(params.get("engine") ?? "");
       params.delete("model");
+      params.delete("engine");
       const qs = params.toString();
       window.history.replaceState(null, "", window.location.pathname + (qs ? `?${qs}` : ""));
     }, 0);
@@ -63,6 +70,7 @@ export function ChatPlayground() {
           messages={activeSession.messages}
           setMessages={setActiveMessages}
           presetModel={presetModel}
+          presetEngine={presetEngine}
           onPresetApplied={clearPreset}
         />
       ) : null}
