@@ -1,7 +1,7 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Toaster } from "sonner";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { QualityPage, qualitySummary } from "@/modules/duo/components/quality/quality-page";
 import { plain } from "@/modules/duo/components/quality/shared";
@@ -294,3 +294,7 @@ describe("QualityPage", () => {
     expect(screen.getByText("no stored measurement")).toBeInTheDocument();
   });
 });
+
+// Sonner removes a closing toast on a ~200 ms timer; let those fire before the DOM is torn down, or the
+// run ends with "window is not defined" from a stray timer (flaky in CI).
+afterAll(() => new Promise<void>((resolve) => setTimeout(resolve, 500)));

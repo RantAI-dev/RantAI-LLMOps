@@ -1,7 +1,7 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Toaster } from "sonner";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { LearningPage, readiness } from "@/modules/duo/components/learning/learning-page";
 import { ReviewQueue } from "@/modules/duo/components/learning/review-queue";
@@ -187,3 +187,7 @@ describe("ReviewQueue", () => {
     expect(posts()).toHaveLength(2);
   });
 });
+
+// Sonner removes a closing toast on a ~200 ms timer; let those fire before the DOM is torn down, or the
+// run ends with "window is not defined" from a stray timer (flaky in CI).
+afterAll(() => new Promise<void>((resolve) => setTimeout(resolve, 500)));
