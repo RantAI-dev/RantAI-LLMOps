@@ -70,7 +70,9 @@ const nextConfig: NextConfig = {
       to("/compute", "/deploy?tab=hardware"),
       to("/hub", "/models?tab=huggingface"),
       to("/generations", "/evals?tab=side-by-side"),
-      to("/workflows", "/finetune?tab=pipeline"),
+      // Removed Dec 2026: Notes and the Fine-tune "Full pipeline" tab (old Workflows) were barely used.
+      to("/workflows", "/finetune"),
+      to("/notes", "/dashboard"),
     ];
   },
   async headers() {

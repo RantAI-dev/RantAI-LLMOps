@@ -8,13 +8,11 @@ import { FinetuneForm } from "@/modules/finetune/components/finetune-form";
 import { JobList } from "@/modules/finetune/components/job-list";
 import { SweepPanel } from "@/modules/finetune/components/sweep-panel";
 import { useFinetune } from "@/modules/finetune/hooks/use-finetune";
-import { WorkflowsPage } from "@/modules/workflows";
 
 const TABS = [
   { id: "single", label: "Single run" },
   { id: "sweep", label: "Sweep" },
   { id: "compare", label: "Compare" },
-  { id: "pipeline", label: "Full pipeline" },
 ] as const;
 type Tab = (typeof TABS)[number]["id"];
 
@@ -33,8 +31,7 @@ export function FinetunePage() {
   } = useFinetune();
   const [tab, setTab] = useUrlTab<Tab>(
     TABS.map((t) => t.id),
-    "single",
-    { workflows: "pipeline" }
+    "single"
   );
 
   return (
@@ -68,10 +65,8 @@ export function FinetunePage() {
             </>
           ) : tab === "sweep" ? (
             <SweepPanel options={options} />
-          ) : tab === "compare" ? (
-            <CompareRuns />
           ) : (
-            <WorkflowsPage embedded />
+            <CompareRuns />
           )}
 
           <div>

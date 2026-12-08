@@ -1,11 +1,9 @@
 /**
- * DEMO fixtures for the file-store- and engine-backed features (Workflows,
- * Prompts, Compute GPU, Serve/Deployments, Evals history, Conversations, Models).
+ * DEMO fixtures for the file-store- and engine-backed features (Prompts, Compute GPU, Serve/Deployments, Evals history, Conversations, Models).
  * Shapes mirror the exported types of each source module, so the real routes/UI
  * render them unchanged. All type imports are type-only (no runtime cycle).
  */
 import { daysAgo, hoursAgo, minutesAgo } from "@/lib/demo";
-import type { WorkflowRun } from "@/lib/workflow-run-store";
 import type { Prompt, PromptSummary } from "@/modules/prompts/types";
 import type { GpuMetric } from "@/lib/gpu-metrics";
 import type { ClassEvalRunSummary } from "@/lib/classification-eval-store";
@@ -13,50 +11,6 @@ import type { EvalRunSummary } from "@/lib/eval-run-store";
 import type { GatewayStore } from "@/lib/gateway-store";
 import type { EngineInfo } from "@/lib/inference-engines";
 import type { OllamaModel } from "@/lib/ollama";
-
-const isoMin = (n: number) => new Date(minutesAgo(n)).toISOString();
-
-// ---------------- Workflows ----------------
-export function demoWorkflowRuns(): WorkflowRun[] {
-  const stages = (s: string) => [
-    { key: "train", label: "Train", status: s === "failed" ? "error" : "done" },
-    { key: "eval", label: "Evaluate", status: s === "failed" ? "skipped" : "done" },
-    { key: "export", label: "Export", status: s === "success" ? "done" : "skipped" },
-  ];
-  const mk = (
-    id: string,
-    adaptor: string,
-    base: string,
-    dataset: string,
-    startedMin: number,
-    overall: "success" | "partial" | "failed",
-    score: number | null,
-  ): WorkflowRun => ({
-    id,
-    startedAt: isoMin(startedMin),
-    finishedAt: isoMin(startedMin - 52),
-    baseModel: base,
-    dataset,
-    adaptorName: adaptor,
-    epochs: 1,
-    benchmark: "arc_easy",
-    coverage: 0.1,
-    stages: stages(overall) as WorkflowRun["stages"],
-    score,
-    ggufReady: overall === "success",
-    loadModelId: overall === "success" ? `rantai-${adaptor}` : null,
-    trainJobId: `${id}-train`,
-    overall,
-    requestedStages: { eval: true, export: overall === "success" },
-    cached: false,
-  });
-  return [
-    mk("wf-1", "ask-4b", "aisingapore/Gemma-SEA-LION-v4-4B-VL", "buku-korpus/ask/v2", 180, "success", 0.98),
-    mk("wf-2", "practice-4b", "aisingapore/Gemma-SEA-LION-v4-4B-VL", "buku-korpus/practice/v1", 600, "partial", 0.86),
-    mk("wf-3", "amal-classifier-v4", "unsloth/Qwen2.5-3B-Instruct", "amal-malware-v4", 2600, "success", 0.989),
-    mk("wf-4", "learn-8b", "aisingapore/Llama-SEA-LION-v3.5-8B-R", "buku-korpus/learn/v5", 3400, "failed", null),
-  ];
-}
 
 // ---------------- Prompts (registry) ----------------
 const PV = (version: number, text: string, min: number, note?: string) => ({

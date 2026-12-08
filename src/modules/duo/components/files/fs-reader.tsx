@@ -32,7 +32,7 @@ import {
   type FsRead,
 } from "@/modules/duo/components/files/fs-lib";
 import { gw, GwError, useGw } from "@/modules/duo/lib/gw";
-import { MarkdownPreview } from "@/modules/notes/markdown-preview";
+import { MarkdownPreview } from "@/components/ui/markdown-preview";
 
 const KIND_LABEL: Record<string, string> = {
   root: "Everything",

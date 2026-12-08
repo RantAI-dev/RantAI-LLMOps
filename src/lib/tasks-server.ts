@@ -7,7 +7,7 @@
  * status, progress, model, and timing. Job logs come from `/jobs/{id}/output`.
  */
 import { tlFetch, unwrapList } from "@/lib/tl-fetch";
-import { FINETUNE_EXPERIMENT, NOTE_PREFIX } from "@/lib/tl-constants";
+import { FINETUNE_EXPERIMENT } from "@/lib/tl-constants";
 import { readJobLog, saveJobLog } from "@/lib/job-log-store";
 
 const EXPERIMENT = FINETUNE_EXPERIMENT;
@@ -153,9 +153,7 @@ export async function allExperimentIds(): Promise<string[]> {
   // A failed experiment list used to degrade to just the default experiment,
   // which quietly narrowed the fan-out instead of reporting the outage.
   const experiments = await listTlExperiments();
-  // Note experiments (`note-*`) hold Notes markdown, never jobs — skip them so
-  // the per-experiment job fan-out doesn't waste a request on each note.
-  const ids = experiments.map((e) => e.id).filter((id) => !id.startsWith(NOTE_PREFIX));
+  const ids = experiments.map((e) => e.id);
   return [...new Set([EXPERIMENT, ...ids])];
 }
 

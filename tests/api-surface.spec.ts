@@ -35,7 +35,6 @@ const READ_ROUTES = [
   "/api/hub/models",
   "/api/models",
   "/api/models/catalog",
-  "/api/notes",
   "/api/prompts",
   "/api/serve/gateway",
   "/api/serve/info",
@@ -43,7 +42,6 @@ const READ_ROUTES = [
   "/api/settings",
   "/api/tasks/list",
   "/api/traces",
-  "/api/workflows/runs",
 ];
 
 /** POST routes and the field each one must insist on. */
@@ -64,7 +62,6 @@ const GATED = [
   ...READ_ROUTES,
   "/api/tasks/does-not-exist/output",
   "/api/prompts/does-not-exist",
-  "/api/notes/does-not-exist",
   "/api/chat-images/" + "0".repeat(64),
   "/api/evals/vlm/does-not-exist",
   "/api/evals/vlm/sets/does-not-exist",
@@ -167,13 +164,6 @@ test.describe("Destructive routes refuse unknown ids", () => {
     expect(res.status()).toBeLessThan(500);
   });
 
-  test("a note id outside the notes namespace is refused", async ({ request }) => {
-    // The handler guards the namespace rather than existence: an id without the
-    // note prefix is 404, which is what stops it reading a real job experiment.
-    const res = await request.get(`${BASE}/api/notes/definitely-no-such-note-xyz`);
-    expect(res.status()).toBe(404);
-  });
-
   test("a prompt id that does not exist reads as 404", async ({ request }) => {
     const res = await request.get(`${BASE}/api/prompts/definitely-no-such-prompt-xyz`);
     expect(res.status()).toBe(404);
@@ -202,38 +192,6 @@ test.describe("Chat images", () => {
   });
 });
 
-test.describe("Notes round-trip", () => {
-  test("create, read, update and delete", async ({ request }) => {
-    const title = `api-${Date.now().toString(36)}`;
-    const created = await request.post(`${BASE}/api/notes`, { data: { title } });
-    expect(created.status(), await created.text()).toBe(200);
-    const id = (await created.json())?.note?.id;
-    expect(id, "create returned no id").toBeTruthy();
-
-    const read = await request.get(`${BASE}/api/notes/${encodeURIComponent(id)}`);
-    expect(read.status()).toBe(200);
-
-    // The body field is `content`, and saving must round-trip.
-    const saved = await request.put(`${BASE}/api/notes/${encodeURIComponent(id)}`, {
-      data: { content: "# diubah oleh uji API" },
-    });
-    expect(saved.status()).toBeLessThan(400);
-    expect(await (await request.get(`${BASE}/api/notes/${encodeURIComponent(id)}`)).text()).toMatch(
-      /diubah oleh uji API/,
-    );
-
-    const removed = await request.delete(`${BASE}/api/notes/${encodeURIComponent(id)}`);
-    expect(removed.status()).toBeLessThan(300);
-
-    // GET only namespaces the id; a deleted note reads back as empty content
-    // rather than 404, so assert the content is gone and it left the list.
-    const gone = await request.get(`${BASE}/api/notes/${encodeURIComponent(id)}`);
-    expect(await gone.text()).not.toMatch(/diubah oleh uji API/);
-    const list = await (await request.get(`${BASE}/api/notes`)).text();
-    expect(list).not.toContain(id);
-  });
-});
-
 test.describe("Prompt versions", () => {
   test("a new version is recorded and listed", async ({ request }) => {
     const name = `api-${Date.now().toString(36)}-prompt`;
@@ -244,24 +202,27 @@ test.describe("Prompt versions", () => {
     const id = (await created.json())?.prompt?.id;
     expect(id, "create returned no prompt id").toBeTruthy();
 
-    // /versions is POST-only: it ADDS a version. Empty text must be refused.
-    const blank = await request.post(`${BASE}/api/prompts/${encodeURIComponent(id)}/versions`, {
-      data: { text: "   " },
-    });
-    expect(blank.status()).toBe(400);
+    try {
+      // /versions is POST-only: it ADDS a version. Empty text must be refused.
+      const blank = await request.post(`${BASE}/api/prompts/${encodeURIComponent(id)}/versions`, {
+        data: { text: "   " },
+      });
+      expect(blank.status()).toBe(400);
 
-    const v2 = await request.post(`${BASE}/api/prompts/${encodeURIComponent(id)}/versions`, {
-      data: { text: "Versi kedua.", note: "dari uji API" },
-    });
-    expect(v2.status(), await v2.text()).toBeLessThan(300);
+      const v2 = await request.post(`${BASE}/api/prompts/${encodeURIComponent(id)}/versions`, {
+        data: { text: "Versi kedua.", note: "dari uji API" },
+      });
+      expect(v2.status(), await v2.text()).toBeLessThan(300);
 
-    // The prompt now carries both versions.
-    const read = await request.get(`${BASE}/api/prompts/${encodeURIComponent(id)}`);
-    expect(read.status()).toBe(200);
-    const detail = await read.text();
-    expect(detail).toMatch(/Versi kedua/);
-
-    await request.delete(`${BASE}/api/prompts/${encodeURIComponent(id)}`);
+      // The prompt now carries both versions.
+      const read = await request.get(`${BASE}/api/prompts/${encodeURIComponent(id)}`);
+      expect(read.status()).toBe(200);
+      const detail = await read.text();
+      expect(detail).toMatch(/Versi kedua/);
+    } finally {
+      // Delete even when an assertion above failed, so no test prompt is left on the box.
+      await request.delete(`${BASE}/api/prompts/${encodeURIComponent(id)}`);
+    }
   });
 });
 

@@ -2,9 +2,9 @@
  * Demo interceptor for every `tlFetch()` call (src/lib/tl-fetch.ts). In DEMO_MODE
  * there is no Transformer Lab backend, so this returns a canned `Response` in the
  * exact shape each caller's parser expects, matched by TL path. One coherent set
- * of experiments + jobs here drives Fine-tune, Evals, Tasks and Notes at once.
+ * of experiments + jobs here drives Fine-tune, Evals and Jobs at once.
  */
-import { demoJson, livingLoss, livingProgress, hoursAgo, minutesAgo } from "@/lib/demo";
+import { demoJson, livingLoss, livingProgress, minutesAgo } from "@/lib/demo";
 
 const iso = (ms: number) => new Date(ms).toISOString();
 
@@ -278,13 +278,6 @@ function evalSamplesCsv() {
   };
 }
 
-const NOTE_BODIES: Record<string, string> = {
-  "note-panduan":
-    "# Panduan Onboarding\n\nSelamat datang di **RantAI LLMOps**. Alur kerja: Fine-tune → Evals → Deploy.\n\n- Fine-tune adapter LoRA di atas base SEA-LION\n- Validasi via Evals (grounding + retention)\n- Deploy ke vLLM lewat Deployments\n",
-  "note-arsitektur":
-    "# Arsitektur\n\nLLMOps menyajikan vLLM (base + adapter). Orkestrasi (RAG, intent, follow-up) ada di sisi aplikasi.\n\n```\nklien → app → vLLM (base/ask/learn/practice)\n```\n",
-};
-
 export function demoTlResponse(pathAndQuery: string, init?: { method?: string }): Response {
   const method = (init?.method ?? "GET").toUpperCase();
   const [path, qs = ""] = pathAndQuery.split("?");
@@ -318,26 +311,20 @@ export function demoTlResponse(pathAndQuery: string, init?: { method?: string })
   if (path.endsWith("/output")) {
     return demoJson({ output: trainerLog() });
   }
-  // Notes markdown (raw JSON string).
-  const noteMatch = path.match(/^\/experiment\/([^/]+)\/notes$/);
-  if (noteMatch) return demoJson(NOTE_BODIES[noteMatch[1]] ?? "# Catatan\n\n(demo)\n");
-
   // Single job: /experiment/{exp}/jobs/{id}
   const single = path.match(/^\/experiment\/[^/]+\/jobs\/([^/]+)$/);
   if (single && !path.endsWith("/list")) {
     const job = allJobs().find((j) => String(j.id) === single[1]) ?? allJobs()[0];
     return demoJson(job);
   }
-  // Jobs list (per experiment). Only rantai-ft has jobs; note-* have none.
+  // Jobs list (per experiment). Only rantai-ft has jobs.
   if (/^\/experiment\/[^/]+\/jobs\/list/.test(path)) {
     return demoJson(path.startsWith("/experiment/rantai-ft/") ? allJobs() : []);
   }
-  // Experiments list — drives Fine-tune/Evals/Tasks + Notes (note-* ids).
+  // Experiments list — drives Fine-tune/Evals/Jobs.
   if (path === "/experiment/" || path === "/experiment") {
     return demoJson([
       { id: "rantai-ft", name: "rantai-ft" },
-      { id: "note-panduan", name: "note-panduan" },
-      { id: "note-arsitektur", name: "note-arsitektur" },
     ]);
   }
   if (path === "/model/list") return demoJson(localModels());

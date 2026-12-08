@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { GwErrorState, Loading, Panel, Pill, arr, fmtAgo, str } from "@/modules/duo/components/duo-ui";
 import { domainName } from "@/modules/duo/components/quality/shared";
 import { GwError, gw, useGw } from "@/modules/duo/lib/gw";
-import { MarkdownPreview } from "@/modules/notes/markdown-preview";
+import { MarkdownPreview } from "@/components/ui/markdown-preview";
 
 type Item = Record<string, unknown>;
 type Pending = { approved: boolean; timer: ReturnType<typeof setTimeout> };

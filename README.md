@@ -106,8 +106,8 @@ boundary, not a style preference.
 ```txt
 src/
   app/
-    (app)/          dashboard · finetune · evals · serve · interact · models
-                    datasets · compute · tasks · workflows · generations · hub · notes
+    (app)/          dashboard · models · datasets · finetune · evals · prompts
+                    playground · deploy · jobs · monitoring · settings · duo
     api/            the BFF: one route group per feature, plus adapters/
   modules/<feature>/  components · hooks · lib · services · context · types
   lib/
@@ -270,7 +270,7 @@ cd backend
 ## Demo mode (backend-free, for Vercel)
 
 A fully mocked build for client showcases — every page is populated with realistic
-fixture data (a training job mid-run, traces, evals, prompts, workflows,
+fixture data (a training job mid-run, traces, evals, prompts,
 deployments…) and the Playground streams a canned reply. **No Transformer Lab /
 vLLM / Ollama backend is required**, so it deploys straight to Vercel.
 

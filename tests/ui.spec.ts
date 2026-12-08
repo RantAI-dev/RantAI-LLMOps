@@ -40,10 +40,10 @@ test.describe("LLMOps UI", () => {
 
     const paths = [
       "/dashboard", "/monitoring", "/jobs", "/playground", "/finetune", "/evals",
-      "/evals?tab=side-by-side", "/prompts", "/finetune?tab=pipeline", "/deploy", "/notes",
+      "/evals?tab=side-by-side", "/prompts", "/deploy",
       "/models?tab=huggingface", "/models", "/datasets", "/deploy?tab=hardware", "/settings",
       // old menu routes still land somewhere real (next.config.ts redirects)
-      "/interact", "/tasks", "/traces", "/serve", "/hub", "/generations", "/workflows", "/compute",
+      "/interact", "/tasks", "/traces", "/serve", "/hub", "/generations", "/workflows", "/compute", "/notes",
     ];
     for (const p of paths) {
       await page.goto(BASE + p, { waitUntil: "domcontentloaded" });

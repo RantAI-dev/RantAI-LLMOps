@@ -34,7 +34,7 @@ describe("searchNav", () => {
     expect(searchNav(groups, "generations").map((r) => r.href)).toEqual(["/evals"]);
     expect(searchNav(groups, "hub").map((r) => r.href)).toEqual(["/models", "/datasets"]);
     expect(searchNav(groups, "interact")[0].href).toBe("/playground");
-    expect(searchNav(groups, "notes")[0].href).toBe("/notes");
+    expect(searchNav(groups, "notes")).toEqual([]);
   });
   it("returns nothing for an empty query", () => {
     expect(searchNav(groups, "  ")).toEqual([]);

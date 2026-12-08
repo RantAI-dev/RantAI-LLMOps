@@ -92,7 +92,7 @@ Satu folder per domain, masing-masing berisi `components/`, `hooks/`, `lib/`, da
 | `traces` | Observabilitas permintaan |
 | `tasks` | Daftar job |
 | `compute` | Provider dan sumber daya |
-| `workflows`, `generations`, `notes`, `settings`, `llm-ops` | Pendukung |
+| `generations`, `settings`, `llm-ops` | Pendukung |
 
 ### BFF
 
@@ -473,7 +473,7 @@ lewat redirect di `next.config.ts`, dan halaman yang punya tab menyimpan tabnya 
 | — | Dashboard | `/dashboard` | Ringkasan |
 | Build | Models | `/models` | Your models + Get from Hugging Face (dulu Model Registry + Hub) |
 | Build | Datasets | `/datasets` | Your datasets + Get from Hugging Face (dulu Dataset + tab Datasets di Hub) |
-| Build | Fine-tune | `/finetune` | Single run, Sweep, Compare, Full pipeline (dulu Workflows) |
+| Build | Fine-tune | `/finetune` | Single run, Sweep, Compare |
 | Build | Evaluate | `/evals` | Benchmarks (run, compare, base vs fine-tune), Grounding, Classification, Side-by-side (dulu Generations), Advanced (Decision, Vision) |
 | Build | Prompts | `/prompts` | Prompt registry |
 | Run | Playground | `/playground` | Chat (dulu Interact, `/interact`) |
@@ -482,7 +482,12 @@ lewat redirect di `next.config.ts`, dan halaman yang punya tab menyimpan tabnya 
 | Monitor | Monitoring | `/monitoring` | Log tiap request chat (dulu Traces) |
 | Apps | Semantic Duo | `/duo` | Aplikasi Nafs-Aql; hilang bila `DUO_ENABLED=false` |
 
-Notes (`/notes`) tidak lagi di sidebar; masih bisa dibuka lewat pencarian di header. Kotak pencarian di
+**Dihapus (8 Desember 2026, v0.58.0):** Notes (`/notes`, isinya cuma satu catatan uji) dan tab Fine-tune
+"Full pipeline" (dulu Workflows, terakhir dipakai 30 Agustus 2026). `/notes` diarahkan ke Dashboard,
+`/workflows` ke Fine-tune. Prompt sisa uji otomatis (`ui-…-prompt`, `api-…-prompt`) dihapus dari box, dan
+uji e2e Prompts sekarang menghapus prompt buatannya sendiri.
+
+Kotak pencarian di
 header sekarang benar-benar berfungsi: mengetik nama menu (juga nama lama seperti "Hub" atau "Interact")
 lalu Enter membuka halamannya.
 
