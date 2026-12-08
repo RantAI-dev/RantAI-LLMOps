@@ -1,6 +1,6 @@
 # Vendored Transformer Lab backend
 
-This folder is a **verbatim copy** of the Transformer Lab API/server, used as the
+This folder is a copy (with the small local patches listed below) of the Transformer Lab API/server, used as the
 backend for nqllmops while we move fast. It is temporary scaffolding.
 
 ## Provenance
@@ -10,6 +10,16 @@ backend for nqllmops while we move fast. It is temporary scaffolding.
 - License: **AGPL-3.0** — see [`LICENSE`](./LICENSE). nqllmops is intended to be
   open source under an AGPL-compatible license; final license consolidation is
   deferred (see plan below).
+
+## Local patches (not upstream v0.40.0)
+Keep this list current: re-apply these when moving to a newer TL.
+- `transformerlab/compute_providers/local.py`: GB10 / CUDA 13 torch install for job venvs (TLAB_FORCE_CUDA13).
+- `transformerlab/galleries/examples/unsloth-llm-train/train.py`: eval loss in the trainer that runs.
+- `docker/gpu/nvidia/*`: GB10 compose + apply-fixes.sh.
+- `transformerlab/services/job_service.py`: missing `await` on `get_artifact_paths()` (upstream dda93c277).
+- `transformerlab/services/local_provider_queue.py`: run local jobs one at a time until the process exits, not only
+  launch (upstream 3c12766ad), plus a RantAI change: serve/interactive jobs pass `wait_for_exit=False`
+  (`compute_provider/launch_template.py`) so a vLLM serve task never blocks later jobs.
 
 ## Plan / status
 - **Now:** use as-is. Do not edit unless strictly necessary — a large refactor and

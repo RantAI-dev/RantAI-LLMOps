@@ -737,6 +737,9 @@ async def launch_template_on_provider(
             cluster_config=cluster_config,
             quota_hold_id=str(quota_hold.id) if quota_hold else None,
             initial_status=JobStatus.INTERACTIVE if request.subtype == "interactive" else JobStatus.LAUNCHING,
+            # RantAI patch: a serve task (vLLM via the TL launcher) runs until stopped; waiting
+            # for it to exit would block every later local job.
+            wait_for_exit=(request.subtype or "").lower() not in ("interactive", "serve"),
         )
 
         return {
