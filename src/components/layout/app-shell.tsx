@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { LogOut, PanelLeftClose, PanelLeftOpen, Search } from "lucide-react";
 
 import { navGroups, searchNav, SETTINGS_NAV, type NavItem } from "@/components/layout/nav";
@@ -27,6 +27,12 @@ export function AppShell({ children, duoEnabled = true }: { children: React.Reac
   const [query, setQuery] = useState("");
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const groups = useMemo(() => navGroups({ duo: duoEnabled }), [duoEnabled]);
+
+  // On a phone-width screen start with the icon rail, so the page keeps most of the width.
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- one-shot read of the viewport on mount
+    if (window.matchMedia("(max-width: 767px)").matches) setIsSidebarOpen(false);
+  }, []);
   const results = useMemo(() => searchNav(groups, query), [groups, query]);
 
   const go = (href: string) => {
