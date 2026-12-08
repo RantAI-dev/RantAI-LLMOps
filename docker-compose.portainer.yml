@@ -49,8 +49,8 @@ services:
     # NOTE: this image is ~41 GB and cannot be built on a GitHub-hosted runner
     # (14 GB disk). Build it on the GPU host itself — see the header.
     #
-    # NOTE (2026-12-08): the GB10 box overrides this with BACKEND_IMAGE=rantai-llmops-backend:fix6, a local
-    # patch layer (docker/backend/Dockerfile.patch) on top of :fix5 carrying the upstream TL fixes listed in
+    # NOTE (2026-12-08): the GB10 box overrides this with BACKEND_IMAGE=rantai-llmops-backend:fix7, a local
+    # patch layer (docker/backend/Dockerfile.patch) (fix6 on fix5, fix7 on fix6) carrying the TL patches listed in
     # backend/README.VENDORED.md. A DB backup was taken first (llmlab.sqlite3.bak-20261208-fix6 in tl_data).
     # PINNED BY DIGEST — DO NOT change back to :latest.
     # The backend carries Transformer Lab, whose DB schema lives in the tl_data

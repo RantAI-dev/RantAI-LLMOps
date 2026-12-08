@@ -20,6 +20,8 @@ Keep this list current: re-apply these when moving to a newer TL.
 - `transformerlab/services/local_provider_queue.py`: run local jobs one at a time until the process exits, not only
   launch (upstream 3c12766ad), plus a RantAI change: serve/interactive jobs pass `wait_for_exit=False`
   (`compute_provider/launch_template.py`) so a vLLM serve task never blocks later jobs.
+- `localprovider_pyproject.toml`: `adlfs>=2024.2.0` floor. Without it uv backtracks to adlfs 0.3.3, whose sdist no
+  longer builds, and every local job (evals, training) fails at `uv pip install` for the job venv.
 
 ## Plan / status
 - **Now:** use as-is. Do not edit unless strictly necessary — a large refactor and

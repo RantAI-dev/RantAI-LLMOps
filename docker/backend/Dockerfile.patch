@@ -8,8 +8,10 @@
 #
 # 2026-12-08 (fix6): upstream TL fixes dda93c277 (await get_artifact_paths) and 3c12766ad (local jobs run
 # one at a time) + RantAI wait_for_exit for serve/interactive jobs. See backend/README.VENDORED.md.
-ARG BASE=rantai-llmops-backend:fix5
+# 2026-12-08 (fix7, BASE=fix6): adlfs floor in localprovider_pyproject.toml so job venvs install again.
+ARG BASE=rantai-llmops-backend:fix6
 FROM ${BASE}
 COPY backend/transformerlab/services/job_service.py /opt/rantai/tl-src/transformerlab/services/job_service.py
 COPY backend/transformerlab/services/local_provider_queue.py /opt/rantai/tl-src/transformerlab/services/local_provider_queue.py
 COPY backend/transformerlab/services/compute_provider/launch_template.py /opt/rantai/tl-src/transformerlab/services/compute_provider/launch_template.py
+COPY backend/localprovider_pyproject.toml /opt/rantai/tl-src/localprovider_pyproject.toml

@@ -41,6 +41,9 @@ dependencies = [
   "google-cloud-storage==2.18.2",
   "azure-storage-blob==12.28.0",
   "cashews==7.5.0",
+  # RantAI: transformerlab 0.1.42 needs adlfs unpinned; without a floor uv backtracks to adlfs 0.3.3,
+  # whose sdist no longer builds with current setuptools, and every local job fails at venv install.
+  "adlfs>=2024.2.0",
   "gradio",
   "openai",
 ]
