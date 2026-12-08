@@ -463,14 +463,30 @@ permintaan.
 
 ## 7. Status fitur
 
-`src/lib/feature-status.ts` mencatat hubungan tiap fitur UI dengan backend nyata.
+### Navigasi (sejak 8 Desember 2026)
 
-| Status | Arti |
-|---|---|
-| `live` | Didukung endpoint backend sungguhan |
-| `simplified` | Sebagian nyata; UI dipangkas agar sesuai kemampuan backend |
-| `mock` | Belum ada dukungan backend — hanya untuk desain dan demo |
-| `planned` | Backend mendukung, UI belum dibangun |
+Sidebar disusun mengikuti urutan kerja (`src/components/layout/nav.ts`). Menu lama tetap bisa dibuka
+lewat redirect di `next.config.ts`, dan halaman yang punya tab menyimpan tabnya di `?tab=`.
+
+| Grup | Menu | Route | Isi (dan menu lama yang dilebur ke dalamnya) |
+|---|---|---|---|
+| — | Dashboard | `/dashboard` | Ringkasan |
+| Build | Models | `/models` | Your models + Get from Hugging Face (dulu Model Registry + Hub) |
+| Build | Datasets | `/datasets` | Your datasets + Get from Hugging Face (dulu Dataset + tab Datasets di Hub) |
+| Build | Fine-tune | `/finetune` | Single run, Sweep, Compare, Full pipeline (dulu Workflows) |
+| Build | Evaluate | `/evals` | Benchmarks (run, compare, base vs fine-tune), Grounding, Classification, Side-by-side (dulu Generations), Advanced (Decision, Vision) |
+| Build | Prompts | `/prompts` | Prompt registry |
+| Run | Playground | `/playground` | Chat (dulu Interact, `/interact`) |
+| Run | Deploy | `/deploy` | Engines, Adapters, API access, Hardware (dulu Deployments `/serve` + Compute) |
+| Monitor | Jobs | `/jobs` | Semua job (dulu Tasks) |
+| Monitor | Monitoring | `/monitoring` | Log tiap request chat (dulu Traces) |
+| Apps | Semantic Duo | `/duo` | Aplikasi Nafs-Aql; hilang bila `DUO_ENABLED=false` |
+
+Notes (`/notes`) tidak lagi di sidebar; masih bisa dibuka lewat pencarian di header. Kotak pencarian di
+header sekarang benar-benar berfungsi: mengetik nama menu (juga nama lama seperti "Hub" atau "Interact")
+lalu Enter membuka halamannya.
+
+### Status backend tiap halaman
 
 Per 24 September 2026: **semua entri `live`** — tidak ada lagi yang `mock`.
 Enam kartu berisi angka nol yang dulu tersisa di dalam halaman sudah dihapus
@@ -496,15 +512,15 @@ nyalakan untuk jangka terbatas, beri tahu pemilik data, dan jangan dipakai untuk
 
 | Halaman | Endpoint |
 |---|---|
-| Tasks | `/api/tasks/list`, `/api/tasks/{id}/output` |
+| Jobs | `/api/tasks/list`, `/api/tasks/{id}/output` |
 | Datasets | `/api/datasets/list`, `/preview`, `/upload` (termasuk unduh Hugging Face) |
-| Model Registry | `/api/models/catalog` — juga sumber pemilih model untuk deploy vLLM |
-| Deployments | `/api/serve/info`, `/api/serve/vllm`, `/api/adapters`, `/api/serve/gateway` |
-| Interact | `/api/chat` |
+| Models | `/api/models/catalog` — juga sumber pemilih model untuk deploy vLLM |
+| Deploy | `/api/serve/info`, `/api/serve/vllm`, `/api/adapters`, `/api/serve/gateway`, `/api/compute/*` |
+| Playground | `/api/chat` |
 | Fine-tune | `/api/finetune/*` |
-| Evals | `/api/evals/*` |
-| Prompt Registry | `/api/prompts/*` |
-| Traces | `/api/traces` |
+| Evaluate | `/api/evals/*` |
+| Prompts | `/api/prompts/*` |
+| Monitoring | `/api/traces` |
 
 **"Unreachable" bukan tanda mock.** Itu hasil probe jujur: mesinnya memang mati
 atau belum dikonfigurasi (`VLLM_BASE_URL` kosong). Begitu pula "Total Models 0"
@@ -741,6 +757,6 @@ Prompt set ChartQA harus meminta jawaban pendek, kalau tidak model menjawab kali
 | `trainers/unsloth-llm-train/train.py` | Trainer, dengan deviasi didaftar di docstring |
 | `trainers/unsloth-vision-train/train.py` | Trainer vision (VLM), lihat bagian 10 |
 | `docs/RENCANA-VLM.md` | Rencana, keputusan dan hasil uji VLM |
-| `src/lib/feature-status.ts` | Status tiap fitur terhadap backend |
+| `src/components/layout/nav.ts` | Susunan menu sidebar dan pencarian halaman |
 | `src/lib/inference.ts` | Konfigurasi koneksi engine |
 | `docker-compose.portainer.yml` | Definisi layanan, termasuk adapter yang dipatri |

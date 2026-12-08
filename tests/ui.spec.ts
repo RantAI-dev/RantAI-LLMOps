@@ -39,9 +39,11 @@ test.describe("LLMOps UI", () => {
 
 
     const paths = [
-      "/dashboard", "/traces", "/tasks", "/interact", "/finetune", "/evals",
-      "/generations", "/prompts", "/workflows", "/serve", "/notes",
-      "/hub", "/models", "/datasets", "/compute", "/settings",
+      "/dashboard", "/monitoring", "/jobs", "/playground", "/finetune", "/evals",
+      "/evals?tab=side-by-side", "/prompts", "/finetune?tab=pipeline", "/deploy", "/notes",
+      "/models?tab=huggingface", "/models", "/datasets", "/deploy?tab=hardware", "/settings",
+      // old menu routes still land somewhere real (next.config.ts redirects)
+      "/interact", "/tasks", "/traces", "/serve", "/hub", "/generations", "/workflows", "/compute",
     ];
     for (const p of paths) {
       await page.goto(BASE + p, { waitUntil: "domcontentloaded" });
@@ -57,7 +59,7 @@ test.describe("LLMOps UI", () => {
   });
 
   test("Tasks shows real jobs", async ({ page }) => {
-    await page.goto(`${BASE}/tasks`, { waitUntil: "domcontentloaded" });
+    await page.goto(`${BASE}/jobs`, { waitUntil: "domcontentloaded" });
     // A real job name from the box, not an empty state.
     await expect(page.locator("body")).toContainText(/COMPLETE|FAILED|RUNNING/i, { timeout: 20_000 });
   });
@@ -68,7 +70,7 @@ test.describe("LLMOps UI", () => {
   });
 
   test("Deployments shows both engines as active", async ({ page }) => {
-    await page.goto(`${BASE}/serve`, { waitUntil: "domcontentloaded" });
+    await page.goto(`${BASE}/deploy`, { waitUntil: "domcontentloaded" });
     await expect(page.locator("body")).toContainText(/Ollama/i, { timeout: 20_000 });
     await expect(page.locator("body")).toContainText(/vLLM/i);
     // The superseded adapter must not be offered any more.
@@ -76,7 +78,7 @@ test.describe("LLMOps UI", () => {
   });
 
   test("Interact answers without picking a model", async ({ page }) => {
-    await page.goto(`${BASE}/interact`, { waitUntil: "domcontentloaded" });
+    await page.goto(`${BASE}/playground`, { waitUntil: "domcontentloaded" });
     const box = page.locator("textarea, input[type='text']").last();
     await box.fill("Sebut satu kata.");
     await box.press("Enter");
@@ -85,7 +87,7 @@ test.describe("LLMOps UI", () => {
   });
 
   test("no 'Transformer Lab' branding leaks into the UI", async ({ page }) => {
-    for (const p of ["/dashboard", "/datasets", "/finetune", "/evals", "/compute", "/serve"]) {
+    for (const p of ["/dashboard", "/datasets", "/finetune", "/evals", "/deploy?tab=hardware", "/deploy"]) {
       await page.goto(BASE + p, { waitUntil: "domcontentloaded" });
       await expect(page.locator("body"), `on ${p}`).not.toContainText(/Transformer ?Lab/i);
     }

@@ -57,7 +57,7 @@ export function SweepPanel({ options }: { options: FinetuneOptions }) {
           <InfoTip label="About hyperparameter sweeps">
             Trains several training-setting combinations automatically — each combination becomes an
             adapter. They run <strong>one at a time</strong>, so it can take a while. Compare the
-            results by using <strong>Export</strong>, then chatting in Generations.
+            results by using <strong>Export</strong>, then comparing in Evaluate → Side-by-side.
           </InfoTip>
         </div>
 
@@ -196,7 +196,7 @@ export function SweepPanel({ options }: { options: FinetuneOptions }) {
             <p className="mt-2 text-[12px] text-ink-soft">
               {trained.length} adapter(s) trained. Open <strong>Fine-tune → Fine-tuned tab</strong>{" "}
               (or the model picker) to <strong>Export</strong> the ones you like, then compare them in
-              Generations.
+              Evaluate → Side-by-side.
             </p>
           ) : null}
         </div>

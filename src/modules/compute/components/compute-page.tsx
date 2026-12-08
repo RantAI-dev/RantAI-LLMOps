@@ -27,7 +27,8 @@ const providerStatusStyles: Record<ProviderStatus, string> = {
   Disabled: "bg-surface-2 text-ink-faint-strong",
 };
 
-export function ComputePage() {
+/** Compute providers + live GPU meters. Shown as the Hardware tab of Deploy (`embedded`: no page title). */
+export function ComputePage({ embedded = false }: { embedded?: boolean } = {}) {
   const [providers, setProviders] = useState<ComputeProvider[]>(seedComputeProviders);
   // `always: true` — the BFF reads the real provider list with a server-side key,
   // independent of the app-auth mock flag.
@@ -55,15 +56,20 @@ export function ComputePage() {
 
   return (
     <div className="min-w-0 w-full space-y-4">
-      <div className="flex flex-col gap-4 border-b border-border pb-4 sm:flex-row sm:items-start sm:justify-between">
-        <div>
-          <h1 className={cn("text-primary", taskUi.title)}>Compute</h1>
-          <p className={cn("mt-1 max-w-2xl", taskUi.subheading)}>
-            Where training & inference jobs run. On this self-host that&apos;s your
-            local machine + its GPU.
-          </p>
+      {embedded ? (
+        <p className={cn("max-w-2xl", taskUi.subheading)}>
+          Where training and inference jobs run. On this self-hosted box that is the local machine and its GPU.
+        </p>
+      ) : (
+        <div className="flex flex-col gap-4 border-b border-border pb-4 sm:flex-row sm:items-start sm:justify-between">
+          <div>
+            <h1 className={cn("text-primary", taskUi.title)}>Compute</h1>
+            <p className={cn("mt-1 max-w-2xl", taskUi.subheading)}>
+              Where training and inference jobs run. On this self-hosted box that is the local machine and its GPU.
+            </p>
+          </div>
         </div>
-      </div>
+      )}
 
       <div className="grid grid-cols-2 gap-3 sm:max-w-md">
         {cards.map((card) => (

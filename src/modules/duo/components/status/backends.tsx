@@ -36,7 +36,7 @@ function RoleRow({ h, name, spare = false }: { h: Rec; name: string; spare?: boo
         {inFlight !== null && max !== null ? `${inFlight} of ${max} answer slots busy` : "Slots unknown"}
         {typeof h.latency_ms === "number" ? ` · answered the health check in ${fmtMs(h.latency_ms)}` : ""}
         {str(h.weights, "") ? ` · weights ${str(h.weights)}` : ""}
-        {str(h.url, "") ? ` · ${str(h.url)}` : ""}
+        {str(h.url, "") ? ` · internal address ${str(h.url)}` : ""}
       </p>
       {!ok && !off && str(h.error, "") ? <p className="pl-4 text-xs text-danger">{str(h.error)}</p> : null}
     </div>

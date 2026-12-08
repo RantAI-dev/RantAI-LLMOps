@@ -112,7 +112,7 @@ test.describe("Ollama is down", () => {
       expect(await chat.text()).toMatch(/^\{/);
 
       // The page still renders, with the engine shown as unreachable.
-      await page.goto(`${BASE}/serve`, { waitUntil: "domcontentloaded" });
+      await page.goto(`${BASE}/deploy`, { waitUntil: "domcontentloaded" });
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible({ timeout: 25_000 });
       await expect(page.locator("body")).not.toContainText(/Application error|Unhandled Runtime/i);
       await expect(page.locator("body")).toContainText(/unreachable|offline|not reachable/i, {

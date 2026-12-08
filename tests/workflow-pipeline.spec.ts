@@ -28,7 +28,7 @@ test.describe("Workflows — one-click pipeline", () => {
   test("a run trains, then evals — the chain carries on by itself", async ({ page, request }) => {
     const tag = `pipe-${Date.now().toString(36)}`;
 
-    await page.goto(`${BASE}/workflows`, { waitUntil: "domcontentloaded" });
+    await page.goto(`${BASE}/finetune?tab=pipeline`, { waitUntil: "domcontentloaded" });
     const run = page.getByRole("button", { name: /Run pipeline/i }).first();
     await expect(run).toBeVisible({ timeout: 45_000 });
 

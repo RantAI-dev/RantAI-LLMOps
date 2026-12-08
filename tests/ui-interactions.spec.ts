@@ -147,17 +147,17 @@ test.describe("Datasets", () => {
   test("Browse Hugging Face navigates to the Hub", async ({ page }) => {
     await page.goto(`${BASE}/datasets`, { waitUntil: "networkidle" });
     // Two such buttons exist (header + empty state); take the header one.
-    const browse = page.getByRole("button", { name: /browse hugging face/i }).first();
+    const browse = page.getByRole("button", { name: /get from hugging face/i }).first();
     await expect(browse).toBeVisible({ timeout: 25_000 });
     await browse.click();
-    await expect(page).toHaveURL(/\/hub/, { timeout: 20_000 });
+    await expect(page).toHaveURL(/tab=huggingface/, { timeout: 20_000 });
   });
 });
 
 test.describe("Hub", () => {
   // Searches Hugging Face but never clicks Download — that would pull gigabytes.
   test("search returns results without downloading", async ({ page }) => {
-    await page.goto(`${BASE}/hub`, { waitUntil: "networkidle" });
+    await page.goto(`${BASE}/models?tab=huggingface`, { waitUntil: "networkidle" });
     const search = page.getByRole("textbox", { name: /search hugging face models/i }).first();
     await expect(search).toBeVisible({ timeout: 25_000 });
     await search.fill("qwen2.5-0.5b");
@@ -199,7 +199,7 @@ test.describe("Evals", () => {
 
 test.describe("Workflows", () => {
   test("Run stays disabled without a name", async ({ page }) => {
-    await page.goto(`${BASE}/workflows`, { waitUntil: "networkidle" });
+    await page.goto(`${BASE}/finetune?tab=pipeline`, { waitUntil: "networkidle" });
     await expect(page.getByPlaceholder("e.g. rugby-pipeline")).toBeVisible({ timeout: 25_000 });
     await expect(page.getByRole("button", { name: /run pipeline/i }).first()).toBeDisabled();
   });
@@ -207,7 +207,7 @@ test.describe("Workflows", () => {
 
 test.describe("Deployments", () => {
   test("create a gateway key from the UI", async ({ page }) => {
-    await page.goto(`${BASE}/serve`, { waitUntil: "networkidle" });
+    await page.goto(`${BASE}/deploy`, { waitUntil: "networkidle" });
     const keyName = `${STAMP}-key`;
     await page.getByPlaceholder(/key name/i).fill(keyName);
     await page.getByRole("button", { name: /create key/i }).click();

@@ -99,7 +99,7 @@ export function TracesPage() {
           icon: Timer,
           iconWrapClassName: "bg-warning-soft",
           iconClassName: "text-warning-gold",
-          sub: `ttft ~${stats.avgTtftMs} ms`,
+          sub: `first token ~${stats.avgTtftMs} ms`,
         },
         {
           label: "Avg tok/s",
@@ -116,7 +116,7 @@ export function TracesPage() {
     <div className="min-w-0 flex-1 space-y-4">
       <div className="flex items-start justify-between gap-3 border-b border-border pb-3">
         <div>
-          <h1 className={cn("text-primary", ui.title)}>Traces</h1>
+          <h1 className={cn("text-primary", ui.title)}>Monitoring</h1>
           <p className={cn("mt-1", ui.subheading)}>
             Per-request record of every chat inference — model, engine, tokens, and latency.
           </p>
@@ -213,7 +213,7 @@ export function TracesPage() {
         <p className="px-1 py-10 text-sm text-ink-soft">Loading traces…</p>
       ) : traces.length === 0 ? (
         <p className="rounded-xl border border-dashed border-border px-4 py-10 text-center text-sm text-ink-soft">
-          No requests logged yet. Try a chat in <strong>Interact</strong> — each request will appear
+          No requests logged yet. Try a chat in <strong>Playground</strong> — each request will appear
           here.
         </p>
       ) : (
@@ -227,7 +227,7 @@ export function TracesPage() {
                 <TableHead>Status</TableHead>
                 <TableHead className="text-right">Tokens</TableHead>
                 <TableHead className="text-right">tok/s</TableHead>
-                <TableHead className="text-right">TTFT</TableHead>
+                <TableHead className="text-right">First token</TableHead>
                 <TableHead className="text-right">Duration</TableHead>
                 <TableHead>Finish</TableHead>
               </TableRow>

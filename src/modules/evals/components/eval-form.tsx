@@ -48,7 +48,7 @@ export function EvalForm({
       {options.models.length === 0 ? (
         <p className="rounded-md bg-surface-2 px-3 py-2 text-[13px] text-ink-soft">
           No models to evaluate yet. Download a <strong>non-GGUF</strong> model (e.g. Qwen2.5-0.5B)
-          from the picker in Interact first.
+          from the picker in Playground first.
         </p>
       ) : null}
 

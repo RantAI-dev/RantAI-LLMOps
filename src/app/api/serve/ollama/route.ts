@@ -19,7 +19,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 /**
- * Live Ollama RAM management on `/serve`:
+ * Live Ollama RAM management on `/deploy`:
  *   GET  -> installed models + models currently resident in RAM/VRAM (`/api/ps`)
  *   POST -> `{ action: "load" | "unload", model: string }`
  *           `load` enforces the host 8 GiB memory-buffer guardrail via `rantai-deployer`

@@ -148,11 +148,11 @@ export function WorkflowHistory({
                 ) : null}
                 {r.ggufReady && r.loadModelId ? (
                   <Link
-                    href={`/interact?model=${encodeURIComponent(r.loadModelId)}`}
+                    href={`/playground?model=${encodeURIComponent(r.loadModelId)}`}
                     className="ml-auto inline-flex items-center gap-1 text-[11px] font-medium text-primary hover:underline"
                     title={`Chat: ${r.loadModelId}`}
                   >
-                    <MessageSquareMore className="size-3.5" /> Chat in Interact
+                    <MessageSquareMore className="size-3.5" /> Chat in Playground
                   </Link>
                 ) : null}
               </div>

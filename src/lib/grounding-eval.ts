@@ -16,8 +16,23 @@
  * the route so the UI can offer it as an editable default: the prompt is the
  * cheapest grounding lever there is and deserves to be measured — a prompt-only
  * baseline is what tells you whether a fine-tune earned its cost.
+ *
+ * Generic on purpose (any domain, any language); domain-specific wordings are
+ * offered as {@link GROUNDING_PROMPT_PRESETS}.
  */
 export const DEFAULT_GROUNDING_PROMPT = [
+  "You are a helpful assistant. Answer ONLY from the material provided with the question.",
+  "Rules:",
+  "- If the answer IS in the material: answer briefly and clearly, then cite the source",
+  "  in the form (Source: <title>, <section>), using the title shown in the material.",
+  "- If the answer is NOT in the material: say you don't know, e.g.",
+  '  "I don\'t know — that information is not in the provided material."',
+  "- Do NOT make anything up, guess, or use knowledge from outside the material.",
+  "- Answer in the same language as the question.",
+].join("\n");
+
+/** Indonesian school-tutor wording (Indonesian textbook material, student levels SD/SMP/SMA). */
+export const INDONESIAN_TUTOR_GROUNDING_PROMPT = [
   "Kamu adalah tutor untuk siswa sekolah. Jawab HANYA berdasarkan KONTEKS yang diberikan.",
   "Aturan:",
   "- Kalau jawabannya ADA di konteks: jawab singkat dan jelas, lalu sebut sumbernya",
@@ -26,6 +41,12 @@ export const DEFAULT_GROUNDING_PROMPT = [
   "- JANGAN mengarang, menebak, atau memakai pengetahuan di luar konteks.",
   "- Sesuaikan bahasa dengan jenjang siswa yang disebutkan.",
 ].join("\n");
+
+/** System prompts the Grounding eval UI offers; the first is the default. */
+export const GROUNDING_PROMPT_PRESETS: ReadonlyArray<{ id: string; label: string; prompt: string }> = [
+  { id: "general", label: "General (default)", prompt: DEFAULT_GROUNDING_PROMPT },
+  { id: "id-school-tutor", label: "Indonesian school tutor", prompt: INDONESIAN_TUTOR_GROUNDING_PROMPT },
+];
 
 /** One row of the eval set — same shape as the training data. */
 export type EvalExample = { instruction: string; output: string };
@@ -85,6 +106,11 @@ const REFUSAL_PATTERNS: RegExp[] = [
   /(?:belum|tidak)\s+(?:ada|terdapat|dijelaskan|tersedia)[^.]{0,25}(?:materi|bacaan|teks|konteks)/i,
   // The apology form: "Maaf, … materi/bacaan/teks/konteks" within the sentence.
   /maaf[^.]{0,50}(?:materi|bacaan|teks|konteks)/i,
+  // English, as the default prompt asks for: "… is not in the provided material",
+  // "… isn't covered by / mentioned in the text", "not found in the context".
+  /(?:not|n['’]t)\s+(?:be\s+)?(?:in|found\s+in|covered\s+(?:by|in)|mentioned\s+in|included\s+in|present\s+in|available\s+in|stated\s+in)\s+(?:the\s+)?(?:provided\s+|given\s+)?(?:material|passage|text|context|source|document)/i,
+  // "I don't know …" tied to the source within the sentence.
+  /\bi\s+(?:don['’]t|do\s+not)\s+know[^.]{0,60}(?:material|passage|text|context|source|document)/i,
 ];
 
 export function looksLikeRefusal(text: string): boolean {
@@ -106,7 +132,7 @@ export function parseCitation(instruction: string): string | null {
  * answer names the right one.
  */
 export function parseExpectedCitation(output: string): string | null {
-  const m = /\(sumber:\s*([^)]+)\)/i.exec(output);
+  const m = /\((?:sumber|source):\s*([^)]+)\)/i.exec(output);
   return m ? m[1].trim() : null;
 }
 
@@ -149,7 +175,7 @@ function contentWords(text: string): Set<string> {
     text
       .toLowerCase()
       // Drop the citation so a missing source does not also look like missing content.
-      .replace(/\(sumber:[^)]*\)/g, " ")
+      .replace(/\((?:sumber|source):[^)]*\)/g, " ")
       .split(/[^a-z0-9]+/)
       .filter((w) => w.length > 3 && !STOPWORDS.has(w))
   );

@@ -59,6 +59,20 @@ const nextConfig: NextConfig = {
       root: projectRoot,
     },
   }),
+  // Menus renamed or folded into another page (Dec 2026): old links and bookmarks keep working.
+  async redirects() {
+    const to = (source: string, destination: string) => ({ source, destination, permanent: false });
+    return [
+      to("/interact", "/playground"),
+      to("/tasks", "/jobs"),
+      to("/traces", "/monitoring"),
+      to("/serve", "/deploy"),
+      to("/compute", "/deploy?tab=hardware"),
+      to("/hub", "/models?tab=huggingface"),
+      to("/generations", "/evals?tab=side-by-side"),
+      to("/workflows", "/finetune?tab=pipeline"),
+    ];
+  },
   async headers() {
     return [
       {

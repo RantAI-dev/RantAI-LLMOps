@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 
+import { SegmentedTabs, useUrlTab } from "@/components/ui/segmented-tabs";
 import { InfoTip } from "@/components/ui/tooltip";
 import { LORA_ENGINES } from "@/lib/engine-catalog";
 import { AdapterManager } from "@/modules/serve/components/adapter-manager";
@@ -10,12 +11,21 @@ import { EngineStatus } from "@/modules/serve/components/engine-status";
 import { GatewayAccess } from "@/modules/serve/components/gateway-access";
 import { HostCapacityPanel } from "@/modules/serve/components/host-capacity";
 import { VllmDeploy } from "@/modules/serve/components/vllm-deploy";
+import { ComputePage } from "@/modules/compute";
 import { useHostCapacity } from "@/modules/serve/hooks/use-host-capacity";
 
+const TABS = [
+  { id: "engines", label: "Engines" },
+  { id: "adapters", label: "Adapters" },
+  { id: "access", label: "API access" },
+  { id: "hardware", label: "Hardware" },
+] as const;
+type Tab = (typeof TABS)[number]["id"];
+
 /**
- * Deployments page. Shows live host capacity & guardrails (when `rantai-deployer`
- * is connected), inference engine status + Start/Stop controls, LoRA adapter
- * management, Decision models, and external Gateway API-key access.
+ * Deploy page, in four tabs: Engines (host capacity + guardrails when `rantai-deployer` is connected, engine
+ * status with Start/Stop/Switch, deploy cards), Adapters (LoRA adapters per engine, Decision models), API
+ * access (gateway keys for external clients) and Hardware (compute providers + GPU meters, formerly Compute).
  */
 export function ServePage() {
   // "Deploy vLLM" is gated off by default: on GB10 the provider path (pip vLLM)
@@ -28,6 +38,10 @@ export function ServePage() {
 
   const { configured, reachable, capacity, error, loading, busyEngine, reload, controlEngine } = useHostCapacity();
   const [exposedGatewayModels, setExposedGatewayModels] = useState<string[]>([]);
+  const [tab, setTab] = useUrlTab<Tab>(
+    TABS.map((t) => t.id),
+    "engines"
+  );
 
   useEffect(() => {
     let active = true;
@@ -46,37 +60,48 @@ export function ServePage() {
   return (
     <div className="mx-auto w-full max-w-3xl space-y-5">
       <div className="flex items-center gap-1.5">
-        <h1 className="text-xl font-semibold text-ink">Deployments</h1>
-        <InfoTip label="About deployments">
-          Manage inference engines, host capacity guardrails, and external client access (e.g. RantAI Agents).
-          Everything exposed externally goes through the API-key gateway — the engines themselves stay closed to the
-          network.
+        <h1 className="text-lg font-semibold text-primary">Deploy</h1>
+        <InfoTip label="About deploy">
+          Put models in service and control who can reach them. Engines serve the models, adapters add your
+          fine-tunes on top of a base model, and external clients (e.g. RantAI Agents) get in only through the
+          API-key gateway: the engines themselves stay closed to the network.
         </InfoTip>
       </div>
 
-      <HostCapacityPanel
-        configured={configured}
-        reachable={reachable}
-        capacity={capacity}
-        error={error}
-        loading={loading}
-        onRefresh={() => void reload()}
-      />
+      <SegmentedTabs label="Deploy sections" tabs={TABS} value={tab} onChange={setTab} />
 
-      <EngineStatus
-        capacity={reachable ? capacity : null}
-        busyEngine={busyEngine}
-        exposedGatewayModels={exposedGatewayModels}
-        onControl={reachable ? controlEngine : undefined}
-        onRefreshCapacity={reload}
-      />
-      {showDeployVllm && <VllmDeploy />}
-      {showDeploySglang && <VllmDeploy engine="sglang" />}
-      {LORA_ENGINES.map((id) => (
-        <AdapterManager key={id} engine={id} />
-      ))}
-      <DecisionDeploy />
-      <GatewayAccess />
+      {tab === "engines" ? (
+        <>
+          <HostCapacityPanel
+            configured={configured}
+            reachable={reachable}
+            capacity={capacity}
+            error={error}
+            loading={loading}
+            onRefresh={() => void reload()}
+          />
+          <EngineStatus
+            capacity={reachable ? capacity : null}
+            busyEngine={busyEngine}
+            exposedGatewayModels={exposedGatewayModels}
+            onControl={reachable ? controlEngine : undefined}
+            onRefreshCapacity={reload}
+          />
+          {showDeployVllm && <VllmDeploy />}
+          {showDeploySglang && <VllmDeploy engine="sglang" />}
+        </>
+      ) : tab === "adapters" ? (
+        <>
+          {LORA_ENGINES.map((id) => (
+            <AdapterManager key={id} engine={id} />
+          ))}
+          <DecisionDeploy />
+        </>
+      ) : tab === "access" ? (
+        <GatewayAccess />
+      ) : (
+        <ComputePage embedded />
+      )}
     </div>
   );
 }

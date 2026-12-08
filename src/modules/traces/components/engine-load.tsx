@@ -45,7 +45,7 @@ function EngineCard({ e }: { e: LiveEngine }) {
             <Stat label="Running" value={fmtInt(m.running)} />
             <Stat label="Waiting" value={fmtInt(m.waiting)} warn={m.waiting > 0} />
             <Stat label="Output tok/s" value={e.outTokS === null ? "…" : e.outTokS.toFixed(1)} />
-            <Stat label="Avg TTFT" value={fmtMs(m.avgTtftMs)} />
+            <Stat label="Avg first token" value={fmtMs(m.avgTtftMs)} />
           </div>
 
           {/* Peregrine reports no KV-cache share: no empty bar for it. */}

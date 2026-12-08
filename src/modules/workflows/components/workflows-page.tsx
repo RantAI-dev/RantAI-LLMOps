@@ -46,7 +46,8 @@ function StageRow({ stage, last }: { stage: Stage; last: boolean }) {
 }
 
 /** Workflows: one-click fine-tune → eval → export GGUF pipeline. */
-export function WorkflowsPage() {
+/** Fine-tune → evaluate → export in one go. Shown as the "Full pipeline" tab of Fine-tune (`embedded`: no page title). */
+export function WorkflowsPage({ embedded = false }: { embedded?: boolean } = {}) {
   const { running, stages, result, error, run, resume, runs, clearRuns } = usePipeline();
   const [opts, setOpts] = useState<FinetuneOptions | null>(null);
   const [benchmarks, setBenchmarks] = useState<Benchmark[]>([]);
@@ -104,16 +105,23 @@ export function WorkflowsPage() {
   };
 
   return (
-    <div className="mx-auto w-full max-w-3xl space-y-5">
-      <div className="flex items-center gap-1.5">
-        <h1 className="flex items-center gap-2 text-lg font-semibold text-primary">
-          <Workflow className="size-5" /> Workflows
-        </h1>
-        <InfoTip label="About Workflows">
-          One-click LLMOps pipeline: fine-tune → evaluate → export GGUF, run automatically in
-          sequence. The result: a fine-tuned model with a benchmark score, ready to chat.
-        </InfoTip>
-      </div>
+    <div className={embedded ? "w-full space-y-5" : "mx-auto w-full max-w-3xl space-y-5"}>
+      {embedded ? (
+        <p className="text-[13px] text-ink-soft">
+          Fine-tune, evaluate and export to GGUF in one go, each step starting when the last one finishes. The
+          result is a fine-tuned model with a benchmark score, ready to chat.
+        </p>
+      ) : (
+        <div className="flex items-center gap-1.5">
+          <h1 className="flex items-center gap-2 text-lg font-semibold text-primary">
+            <Workflow className="size-5" /> Full pipeline
+          </h1>
+          <InfoTip label="About the pipeline">
+            Fine-tune → evaluate → export GGUF, run automatically in sequence. The result: a fine-tuned model with
+            a benchmark score, ready to chat.
+          </InfoTip>
+        </div>
+      )}
 
       <div className="rounded-xl border border-border bg-surface p-4">
         {models.length === 0 ? (
@@ -252,7 +260,7 @@ export function WorkflowsPage() {
               <div className="mt-1 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-[13px] text-emerald-800">
                 ✅ Pipeline done. Model <span className="font-mono">{result.adaptorName}</span>
                 {result.score != null ? ` · score ${(result.score * 100).toFixed(1)}%` : ""}
-                {result.ggufReady ? " · GGUF ready → chat it in Interact (Fine-tuned tab)" : ""}.
+                {result.ggufReady ? " · GGUF ready → chat it in Playground (Fine-tuned tab)" : ""}.
               </div>
             ) : (
               <div className="mt-1 rounded-lg border border-warning-border bg-warning-soft px-3 py-2 text-[13px] text-warning-strong">

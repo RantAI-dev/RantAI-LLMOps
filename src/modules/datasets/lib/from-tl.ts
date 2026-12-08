@@ -11,7 +11,7 @@ import type { Dataset } from "@/modules/datasets/types";
  *
  * REAL fields from TL: id/name, description, on-disk size. TL's list doesn't
  * expose per-row validation, quality scans, version history, or usage analytics
- * (see `feature-status`: dataset.qualityScan/externalSources = "mock"), so those
+ * (no backend source for the quality scan or external sources), so those
  * sub-objects get sensible "ready, unscanned" defaults — the detail drawer's
  * quality/usage panels stay demo-only.
  */

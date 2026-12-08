@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { SegmentedTabs, useUrlTab } from "@/components/ui/segmented-tabs";
 import { ErrorState } from "@/components/ui/error-state";
 import { LoadingState } from "@/components/ui/loading-state";
 import { DatasetCard } from "@/modules/datasets/components/dataset-card";
@@ -14,6 +15,7 @@ import { AddDatasetDialog } from "@/modules/datasets/components/add-dataset-dial
 import { datasetUi } from "@/modules/datasets/constants/dataset-ui";
 import { datasetHref } from "@/modules/datasets/lib/routes";
 import { useDatasets } from "@/modules/datasets/hooks/use-datasets";
+import { HubDatasets } from "@/modules/hub/components/hub-datasets";
 import type { DatasetFilters } from "@/modules/datasets/types";
 import { cn } from "@/lib/utils";
 
@@ -25,8 +27,19 @@ const defaultFilters: DatasetFilters = {
   sort: "updated",
 };
 
+const TABS = [
+  { id: "library", label: "Your datasets" },
+  { id: "huggingface", label: "Get from Hugging Face" },
+] as const;
+type Tab = (typeof TABS)[number]["id"];
+
+/** Datasets: the ones in the workspace (add, preview) and a Hugging Face search to get more. */
 export function DatasetsPage() {
   const { datasets, datasetsLoading, datasetsError, reloadDatasets } = useDatasets();
+  const [tab, setTab] = useUrlTab<Tab>(
+    TABS.map((t) => t.id),
+    "library"
+  );
 
   const router = useRouter();
   const [uploadOpen, setUploadOpen] = useState(false);
@@ -88,7 +101,7 @@ export function DatasetsPage() {
   // time (the trainer does `load_dataset(id)`), browsed via the real Hub, or
   // uploaded here as a real .jsonl/.csv file (registered in TL, then usable in
   // Fine-tune). No mock create wizard.
-  const goToHub = () => router.push("/hub");
+  const goToHub = () => setTab("huggingface");
 
   const showEmpty = datasets.length === 0;
   const showFilteredEmpty = !showEmpty && filteredDatasets.length === 0;
@@ -97,23 +110,27 @@ export function DatasetsPage() {
     <div className="min-w-0 w-full space-y-4">
       <div className="flex flex-col gap-4 border-b border-hairline pb-4 sm:flex-row sm:items-start sm:justify-between">
         <div>
-          <h1 className={cn("text-primary", datasetUi.title)}>Dataset Library</h1>
+          <h1 className={cn("text-primary", datasetUi.title)}>Datasets</h1>
           <p className={cn("mt-1 max-w-2xl", datasetUi.subheading)}>
-            Datasets on disk in your workspace. Browse Hugging Face in the Hub, or just use a
-            dataset id directly in Fine-tune — the trainer downloads it at runtime.
+            The training and test data in your workspace. Add your own file, get one from Hugging Face, or type a
+            Hugging Face dataset id straight into Fine-tune: the trainer downloads it when the run starts.
           </p>
         </div>
-        <div className="flex shrink-0 flex-col gap-2 sm:flex-row">
-          <Button type="button" variant="outline" onClick={() => setUploadOpen(true)}>
-            <Upload className="size-4" />
-            Add dataset
-          </Button>
-          <Button type="button" onClick={goToHub}>
-            <Download className="size-4" />
-            Browse Hugging Face
-          </Button>
-        </div>
+        {tab === "library" ? (
+          <div className="flex shrink-0 flex-col gap-2 sm:flex-row">
+            <Button type="button" variant="outline" onClick={() => setUploadOpen(true)}>
+              <Upload className="size-4" />
+              Add dataset
+            </Button>
+            <Button type="button" onClick={goToHub}>
+              <Download className="size-4" />
+              Get from Hugging Face
+            </Button>
+          </div>
+        ) : null}
       </div>
+
+      <SegmentedTabs label="Datasets sections" tabs={TABS} value={tab} onChange={setTab} className="sm:max-w-md" />
 
       <AddDatasetDialog
         open={uploadOpen}
@@ -121,6 +138,10 @@ export function DatasetsPage() {
         onAdded={() => reloadDatasets()}
       />
 
+      {tab === "huggingface" ? (
+        <HubDatasets />
+      ) : (
+        <>
       <DatasetSummaryCards datasets={datasets} />
 
       {!datasetsLoading && !datasetsError ? (
@@ -155,6 +176,8 @@ export function DatasetsPage() {
           ))}
         </div>
       )}
+        </>
+      )}
     </div>
   );
 }
@@ -168,7 +191,7 @@ function EmptyState({ onBrowseHub }: { onBrowseHub: () => void }) {
       <h2 className="text-lg font-semibold text-primary">No datasets yet</h2>
       <p className="mt-2 max-w-md text-sm text-ink-soft">
         Datasets appear here once they’re on the workspace disk — e.g. after a fine-tune pulls
-        one from Hugging Face. Browse the Hub to find one, or use a dataset id directly in Fine-tune.
+        one from Hugging Face. Search the Get from Hugging Face tab, or use a dataset id directly in Fine-tune.
       </p>
       <div className="mt-6">
         <Button type="button" onClick={onBrowseHub}>

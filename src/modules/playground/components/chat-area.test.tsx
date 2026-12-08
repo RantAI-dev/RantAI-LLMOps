@@ -208,7 +208,7 @@ describe("MessageContentView", () => {
   });
 });
 
-describe("ChatArea preset from /interact?engine=&model=", () => {
+describe("ChatArea preset from /playground?engine=&model=", () => {
   it("opens on the preset engine and its served model (a fine-tune running on Peregrine)", async () => {
     const onPresetApplied = vi.fn();
     render(

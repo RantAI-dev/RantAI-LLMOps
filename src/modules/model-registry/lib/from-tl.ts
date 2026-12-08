@@ -6,7 +6,7 @@ import type { RegistryModel } from "@/modules/model-registry/types";
  *
  * REAL fields come from TL: id, name, format, size, on-disk path, quantization.
  * The deployment / usage / evaluation / audit sub-objects have NO TL backend
- * (see `feature-status`: model.deployment/usage/evaluation = "mock"), so they
+ * (no backend source for per-model deployment, usage or evaluation), so they
  * stay zeroed defaults — the detail drawer's analytics remain demo-only.
  */
 

@@ -429,7 +429,7 @@ export function FinetuneForm({
       {modelOptions.length === 0 && !loading ? (
         <p className="rounded-md bg-surface-2 px-3 py-2 text-[13px] text-ink-soft">
           No trainable base model yet. Download a <strong>non-GGUF</strong> model{" "}
-          (e.g. Qwen2.5-0.5B / Llama-3.2-1B) via the picker in Interact first.
+          (e.g. Qwen2.5-0.5B / Llama-3.2-1B) via the picker in Playground first.
         </p>
       ) : null}
 

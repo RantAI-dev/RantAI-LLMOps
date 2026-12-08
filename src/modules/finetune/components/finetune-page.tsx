@@ -1,17 +1,22 @@
 "use client";
 
-import { useState } from "react";
-
 import { LoadingState } from "@/components/ui/loading-state";
+import { SegmentedTabs, useUrlTab } from "@/components/ui/segmented-tabs";
 import { InfoTip } from "@/components/ui/tooltip";
-import { cn } from "@/lib/utils";
 import { CompareRuns } from "@/modules/finetune/components/compare-runs";
 import { FinetuneForm } from "@/modules/finetune/components/finetune-form";
 import { JobList } from "@/modules/finetune/components/job-list";
 import { SweepPanel } from "@/modules/finetune/components/sweep-panel";
 import { useFinetune } from "@/modules/finetune/hooks/use-finetune";
+import { WorkflowsPage } from "@/modules/workflows";
 
-type Tab = "single" | "sweep" | "compare";
+const TABS = [
+  { id: "single", label: "Single run" },
+  { id: "sweep", label: "Sweep" },
+  { id: "compare", label: "Compare" },
+  { id: "pipeline", label: "Full pipeline" },
+] as const;
+type Tab = (typeof TABS)[number]["id"];
 
 /** Fine-tune workspace: configure + start a LoRA run, then watch jobs live. */
 export function FinetunePage() {
@@ -26,7 +31,11 @@ export function FinetunePage() {
     deleteDataset,
     deleteJob,
   } = useFinetune();
-  const [tab, setTab] = useState<Tab>("single");
+  const [tab, setTab] = useUrlTab<Tab>(
+    TABS.map((t) => t.id),
+    "single",
+    { workflows: "pipeline" }
+  );
 
   return (
     <div className="mx-auto w-full max-w-3xl space-y-5">
@@ -43,27 +52,7 @@ export function FinetunePage() {
         <LoadingState label="Loading fine-tune workspace…" />
       ) : (
         <>
-          <div className="flex gap-1 rounded-lg border border-border bg-surface-2 p-1">
-            {(
-              [
-                ["single", "Single run"],
-                ["sweep", "Sweep"],
-                ["compare", "Compare"],
-              ] as const
-            ).map(([id, lbl]) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() => setTab(id)}
-                className={cn(
-                  "flex-1 rounded-md px-3 py-1.5 text-[13px] font-medium transition",
-                  tab === id ? "bg-surface text-primary shadow-sm" : "text-ink-soft hover:text-ink"
-                )}
-              >
-                {lbl}
-              </button>
-            ))}
-          </div>
+          <SegmentedTabs label="Fine-tune modes" tabs={TABS} value={tab} onChange={setTab} />
 
           {tab === "single" ? (
             <>
@@ -79,8 +68,10 @@ export function FinetunePage() {
             </>
           ) : tab === "sweep" ? (
             <SweepPanel options={options} />
-          ) : (
+          ) : tab === "compare" ? (
             <CompareRuns />
+          ) : (
+            <WorkflowsPage embedded />
           )}
 
           <div>

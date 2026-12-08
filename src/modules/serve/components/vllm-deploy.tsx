@@ -152,12 +152,16 @@ export function VllmDeploy({ engine = "vllm" }: { engine?: keyof typeof ENGINES 
             )}
           </div>
           <div className="text-[12px] text-ink-soft">
-            Served at <span className="font-mono text-ink">{data?.servedUrl}</span> · GPU {dep.gpuUtil} · ctx{" "}
-            {dep.maxModelLen}
+            GPU {dep.gpuUtil} · ctx {dep.maxModelLen}
             {dep.quant ? ` · ${dep.quant}` : ""}
             {dep.limitMmImages ? ` · ≤ ${dep.limitMmImages} images` : ""}
             {dep.maxImagePixels ? ` · ≤ ${dep.maxImagePixels.toLocaleString("en-US")} px/image` : ""}
           </div>
+          {data?.servedUrl ? (
+            <div className="text-[11px] text-ink-faint">
+              Internal address <span className="font-mono">{data.servedUrl}</span>
+            </div>
+          ) : null}
           <Button variant="outline" size="sm" onClick={doStop} disabled={busy}>
             {busy ? <Loader2 className="size-4 animate-spin" /> : <Square className="size-4" />}
             Stop deployment

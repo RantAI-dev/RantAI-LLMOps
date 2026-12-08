@@ -1,0 +1,110 @@
+import {
+  Activity,
+  Boxes,
+  Brain,
+  Database,
+  FlaskConical,
+  House,
+  ListTodo,
+  MessageSquareMore,
+  Radio,
+  ScrollText,
+  NotebookPen,
+  Settings,
+  Sparkles,
+  type LucideIcon,
+} from "lucide-react";
+
+export type NavItem = {
+  label: string;
+  href: string;
+  icon: LucideIcon;
+  /** Extra words the header search matches (old menu names, the tabs inside the page). */
+  keywords?: string[];
+};
+
+export type NavGroup = { id: string; label: string | null; items: NavItem[] };
+
+/**
+ * The sidebar, in the order of the work: get a model and data, train, evaluate, try it, put it in service,
+ * then watch it. Older menus live on as tabs (Hub → Models/Datasets, Generations → Evaluate, Workflows →
+ * Fine-tune, Compute → Deploy) and their routes redirect there (next.config.ts).
+ */
+export function navGroups({ duo }: { duo: boolean }): NavGroup[] {
+  const groups: NavGroup[] = [
+    { id: "home", label: null, items: [{ label: "Dashboard", href: "/dashboard", icon: House }] },
+    {
+      id: "build",
+      label: "Build",
+      items: [
+        { label: "Models", href: "/models", icon: Boxes, keywords: ["hub", "hugging face", "registry", "download"] },
+        { label: "Datasets", href: "/datasets", icon: Database, keywords: ["hub", "hugging face", "upload", "data"] },
+        {
+          label: "Fine-tune",
+          href: "/finetune",
+          icon: Sparkles,
+          keywords: ["train", "lora", "sweep", "pipeline", "workflows"],
+        },
+        {
+          label: "Evaluate",
+          href: "/evals",
+          icon: FlaskConical,
+          keywords: ["evals", "benchmark", "grounding", "classification", "generations", "side-by-side", "compare"],
+        },
+        { label: "Prompts", href: "/prompts", icon: ScrollText, keywords: ["system prompt", "template"] },
+      ],
+    },
+    {
+      id: "run",
+      label: "Run",
+      items: [
+        { label: "Playground", href: "/playground", icon: MessageSquareMore, keywords: ["chat", "interact"] },
+        {
+          label: "Deploy",
+          href: "/deploy",
+          icon: Radio,
+          keywords: ["deployments", "serve", "engines", "adapters", "api keys", "gateway", "compute", "gpu", "hardware"],
+        },
+      ],
+    },
+    {
+      id: "monitor",
+      label: "Monitor",
+      items: [
+        { label: "Jobs", href: "/jobs", icon: ListTodo, keywords: ["tasks", "logs", "training runs"] },
+        { label: "Monitoring", href: "/monitoring", icon: Activity, keywords: ["traces", "requests", "latency", "usage"] },
+      ],
+    },
+  ];
+  if (duo) {
+    groups.push({
+      id: "apps",
+      label: "Apps",
+      items: [
+        {
+          label: "Semantic Duo",
+          href: "/duo",
+          icon: Brain,
+          keywords: ["duo", "system 1", "system 2", "rooms", "knowledge"],
+        },
+      ],
+    });
+  }
+  return groups;
+}
+
+/** App-wide settings, pinned to the bottom of the sidebar. */
+export const SETTINGS_NAV: NavItem = { label: "Settings", href: "/settings", icon: Settings, keywords: ["token"] };
+
+/** Pages kept out of the sidebar but still reachable from the header search. */
+const SEARCH_ONLY: NavItem[] = [{ label: "Notes", href: "/notes", icon: NotebookPen, keywords: ["notes", "markdown"] }];
+
+/** Pages matching a header search: by name first, then by keyword. */
+export function searchNav(groups: NavGroup[], query: string): NavItem[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return [];
+  const all = [...groups.flatMap((g) => g.items), SETTINGS_NAV, ...SEARCH_ONLY];
+  const byName = all.filter((i) => i.label.toLowerCase().includes(q));
+  const byKeyword = all.filter((i) => !byName.includes(i) && i.keywords?.some((k) => k.includes(q)));
+  return [...byName, ...byKeyword];
+}

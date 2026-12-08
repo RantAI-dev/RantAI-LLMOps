@@ -176,7 +176,7 @@ export function GatewayAccess() {
               </InfoTip>
             </div>
             {models.length === 0 ? (
-              <p className="text-[13px] text-ink-soft">No models downloaded yet. Download one in the Hub first.</p>
+              <p className="text-[13px] text-ink-soft">No models downloaded yet. Get one in Models → Get from Hugging Face first.</p>
             ) : (
               <div className="space-y-1.5">
                 {models.map((m) => {

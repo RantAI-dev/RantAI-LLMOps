@@ -37,8 +37,12 @@ const PHASE_LABEL: Record<string, string> = {
   "fine-tuned": "Fine-tuned answering",
 };
 
-/** Output comparison: same prompts → base vs fine-tuned model, side by side. */
-export function GenerationsPage() {
+/**
+ * Output comparison: same prompts → base vs fine-tuned model, side by side.
+ * `embedded` renders it inside another page (a tab): no own title header, full width.
+ */
+export function GenerationsPage({ embedded = false }: { embedded?: boolean } = {}) {
+  const wrapperClass = embedded ? "w-full space-y-5" : "mx-auto w-full max-w-4xl space-y-5";
   const { running, progress, rows, error, runCompare } = useGenerations();
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [baseId, setBaseId] = useState("");
@@ -49,13 +53,34 @@ export function GenerationsPage() {
   // Persisted comparison runs + which one is currently being viewed (null = latest live result).
   const [history, setHistory] = useState<GenHistoryEntry[]>([]);
   const [viewId, setViewId] = useState<string | null>(null);
+  const [historyError, setHistoryError] = useState<string | null>(null);
 
   useEffect(() => {
-    // Load persisted runs once on mount. Client-only (localStorage) so it stays
-    // hydration-safe: server + first client render show none, then this fills them in.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setHistory(loadGenHistory());
+    // Load saved runs once on mount (from the server; moves any old browser-only runs there once).
+    let cancelled = false;
+    loadGenHistory()
+      .then((entries) => {
+        if (!cancelled) setHistory(entries);
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) setHistoryError(err instanceof Error ? err.message : "Could not load saved comparisons");
+      });
+    return () => {
+      cancelled = true;
+    };
   }, []);
+
+  // Apply a history change from the server; report a failure instead of losing it silently.
+  const updateHistory = async (op: () => Promise<GenHistoryEntry[]>, failMsg: string) => {
+    try {
+      setHistory(await op());
+      setHistoryError(null);
+      return true;
+    } catch (err) {
+      setHistoryError(`${failMsg}: ${err instanceof Error ? err.message : String(err)}`);
+      return false;
+    }
+  };
 
   useEffect(() => {
     // Prefill from a prompt handed off by the Prompt Registry ("Use in Generations").
@@ -139,7 +164,10 @@ export function GenerationsPage() {
     const result = await runCompare({ base, ft, prompts, temperature: 0.3 });
     // Persist the finished run so it can be shown later without re-running.
     if (result && result.length > 0) {
-      setHistory(saveGenRun({ baseLabel, ftLabel, rows: result }));
+      await updateHistory(
+        () => saveGenRun({ baseLabel, ftLabel, rows: result }),
+        "This comparison could not be saved"
+      );
     }
   };
 
@@ -149,23 +177,30 @@ export function GenerationsPage() {
 
   if (!catalog) {
     return (
-      <div className="mx-auto w-full max-w-4xl">
+      <div className={embedded ? "w-full" : "mx-auto w-full max-w-4xl"}>
         <LoadingState label="Loading models…" />
       </div>
     );
   }
 
   return (
-    <div className="mx-auto w-full max-w-4xl space-y-5">
-      <div className="flex items-center gap-1.5">
-        <h1 className="flex items-center gap-2 text-lg font-semibold text-primary">
-          <Columns2 className="size-5" /> Output comparison
-        </h1>
-        <InfoTip label="About output comparison">
-          Ask the same prompts to the base model and the fine-tuned result, and view the answers
-          side by side. Qualitative evidence of the fine-tune&apos;s effect (not just scores).
-        </InfoTip>
-      </div>
+    <div className={wrapperClass}>
+      {embedded ? (
+        <p className="text-[13px] text-ink-soft">
+          Send the same prompts to the base model and your fine-tune, then read the answers side by
+          side.
+        </p>
+      ) : (
+        <div className="flex items-center gap-1.5">
+          <h1 className="flex items-center gap-2 text-lg font-semibold text-primary">
+            <Columns2 className="size-5" /> Output comparison
+          </h1>
+          <InfoTip label="About output comparison">
+            Ask the same prompts to the base model and the fine-tuned result, and view the answers
+            side by side. Qualitative evidence of the fine-tune&apos;s effect (not just scores).
+          </InfoTip>
+        </div>
+      )}
 
       <div className="rounded-xl border border-border bg-surface p-4">
         {fineTuned.length === 0 ? (
@@ -253,6 +288,12 @@ export function GenerationsPage() {
         )}
       </div>
 
+      {historyError ? (
+        <p className="rounded-md border border-danger-border bg-danger-soft px-3 py-2 text-[13px] text-danger">
+          {historyError}
+        </p>
+      ) : null}
+
       {history.length > 0 ? (
         <div className="rounded-xl border border-border bg-surface p-4">
           <div className="mb-2 flex items-center justify-between">
@@ -262,9 +303,10 @@ export function GenerationsPage() {
             <button
               type="button"
               className="text-[12px] text-ink-soft hover:text-danger"
-              onClick={() => {
-                setHistory(clearGenHistory());
-                setViewId(null);
+              onClick={async () => {
+                // Saved comparisons are shared by everyone using this server now — ask first.
+                if (!window.confirm("Delete all saved comparisons? This removes them for everyone.")) return;
+                if (await updateHistory(clearGenHistory, "Could not clear saved comparisons")) setViewId(null);
               }}
             >
               Clear all
@@ -293,9 +335,9 @@ export function GenerationsPage() {
                   type="button"
                   title="Delete"
                   className="text-ink-soft hover:text-danger"
-                  onClick={() => {
-                    setHistory(deleteGenRun(h.id));
-                    if (viewId === h.id) setViewId(null);
+                  onClick={async () => {
+                    const ok = await updateHistory(() => deleteGenRun(h.id), "Could not delete the comparison");
+                    if (ok && viewId === h.id) setViewId(null);
                   }}
                 >
                   <Trash2 className="size-3.5" />

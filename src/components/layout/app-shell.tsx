@@ -2,33 +2,11 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { useState, type ComponentType } from "react";
-import {
-  Activity,
-  Bell,
-  Boxes,
-  Brain,
-  BrainCog,
-  Columns2,
-  Compass,
-  Database,
-  FlaskConical,
-  House,
-  ListTodo,
-  LogOut,
-  MessageSquareMore,
-  NotebookPen,
-  PanelLeftClose,
-  PanelLeftOpen,
-  Radio,
-  ScrollText,
-  Search,
-  Settings,
-  Sparkles,
-  Workflow,
-} from "lucide-react";
+import { usePathname, useRouter } from "next/navigation";
+import { useMemo, useState } from "react";
+import { LogOut, PanelLeftClose, PanelLeftOpen, Search } from "lucide-react";
 
+import { navGroups, searchNav, SETTINGS_NAV, type NavItem } from "@/components/layout/nav";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
@@ -40,46 +18,21 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { useAuth } from "@/modules/auth";
-import { isNavMock } from "@/lib/feature-status";
 import { cn } from "@/lib/utils";
 
-type NavItem = {
-  label: string;
-  href: string;
-  icon: ComponentType<{ className?: string }>;
-};
-
-/** Main app navigation — Dashboard first, then operations. */
-const mainNav: NavItem[] = [
-  { label: "Dashboard", href: "/dashboard", icon: House },
-  { label: "Traces", href: "/traces", icon: Activity },
-  { label: "Tasks", href: "/tasks", icon: ListTodo },
-  { label: "Interact", href: "/interact", icon: MessageSquareMore },
-  { label: "Semantic Duo", href: "/duo", icon: Brain },
-  { label: "Fine-tune", href: "/finetune", icon: Sparkles },
-  { label: "Evals", href: "/evals", icon: FlaskConical },
-  { label: "Generations", href: "/generations", icon: Columns2 },
-  { label: "Prompts", href: "/prompts", icon: ScrollText },
-  { label: "Workflows", href: "/workflows", icon: Workflow },
-  { label: "Deployments", href: "/serve", icon: Radio },
-  { label: "Notes", href: "/notes", icon: NotebookPen },
-];
-
-const workspaceNav: NavItem[] = [
-  { label: "Hub", href: "/hub", icon: Compass },
-  { label: "Model Registry", href: "/models", icon: Boxes },
-  { label: "Dataset", href: "/datasets", icon: Database },
-  { label: "Compute", href: "/compute", icon: BrainCog },
-];
-
-/** App-wide settings — pinned to the sidebar bottom, above the account menu. */
-const bottomNav: NavItem[] = [{ label: "Settings", href: "/settings", icon: Settings }];
-
-export function AppShell({ children }: { children: React.ReactNode }) {
+export function AppShell({ children, duoEnabled = true }: { children: React.ReactNode; duoEnabled?: boolean }) {
   const { user, logout } = useAuth();
   const pathname = usePathname();
+  const router = useRouter();
   const [query, setQuery] = useState("");
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
+  const groups = useMemo(() => navGroups({ duo: duoEnabled }), [duoEnabled]);
+  const results = useMemo(() => searchNav(groups, query), [groups, query]);
+
+  const go = (href: string) => {
+    setQuery("");
+    router.push(href);
+  };
 
   const initials =
     (user?.name ?? "U").replace(/[^a-zA-Z0-9]/g, "").slice(0, 2).toUpperCase() || "U";
@@ -116,16 +69,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <item.icon className="size-4 shrink-0" aria-hidden />
             {isSidebarOpen ? (
               <span className="min-w-0 flex-1 truncate">{item.label}</span>
-            ) : null}
-            {isNavMock(item.label) ? (
-              <span
-                className={cn(
-                  "size-1.5 shrink-0 rounded-full bg-red-500",
-                  isSidebarOpen ? "" : "absolute top-1 right-1"
-                )}
-                title="Not connected to the backend yet (mock)"
-                aria-hidden
-              />
             ) : null}
           </Link>
         );
@@ -171,24 +114,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </Link>
           </div>
 
-          <div className={cn("flex-1 space-y-6 py-3", isSidebarOpen ? "px-2" : "px-3")}>
-            <nav aria-label="Main">
-              {isSidebarOpen ? (
-                <p className="px-2 py-1 text-sm leading-5 font-medium text-sidebar-muted">Main</p>
-              ) : null}
-              {renderNav(mainNav)}
-            </nav>
-
-            <nav aria-label="Workspace">
-              {isSidebarOpen ? (
-                <p className="px-2 py-1 text-sm leading-5 font-medium text-sidebar-muted">Workspace</p>
-              ) : null}
-              {renderNav(workspaceNav)}
-            </nav>
+          <div className={cn("min-h-0 flex-1 space-y-4 overflow-y-auto py-3 scrollbar-thin", isSidebarOpen ? "px-2" : "px-3")}>
+            {groups.map((g) => (
+              <nav key={g.id} aria-label={g.label ?? "Home"}>
+                {isSidebarOpen && g.label ? (
+                  <p className="px-2 py-1 text-sm leading-5 font-medium text-sidebar-muted">{g.label}</p>
+                ) : null}
+                {renderNav(g.items)}
+              </nav>
+            ))}
           </div>
 
           <div className={cn("border-t border-sidebar-border py-2", isSidebarOpen ? "px-2" : "px-3")}>
-            <nav aria-label="Settings">{renderNav(bottomNav)}</nav>
+            <nav aria-label="Settings">{renderNav([SETTINGS_NAV])}</nav>
           </div>
 
           <div className={cn("p-2", isSidebarOpen ? "" : "px-3")}>
@@ -249,21 +187,47 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   <Input
                     value={query}
                     onChange={(event) => setQuery(event.target.value)}
-                    placeholder="Search..."
-                    aria-label="Search"
+                    onBlur={() => setQuery("")}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter" && results[0]) go(results[0].href);
+                      if (event.key === "Escape") setQuery("");
+                    }}
+                    placeholder="Go to a page…"
+                    aria-label="Go to a page"
+                    role="combobox"
+                    aria-expanded={query.trim() !== ""}
+                    aria-controls="nav-search-results"
                     className="pl-9"
                   />
+                  {query.trim() ? (
+                    <ul
+                      id="nav-search-results"
+                      role="listbox"
+                      className="absolute top-full right-0 left-0 z-50 mt-1 overflow-hidden rounded-lg border border-border bg-popover py-1 shadow-lg"
+                    >
+                      {results.length ? (
+                        results.map((r) => (
+                          <li key={r.href} role="option" aria-selected={false}>
+                            <button
+                              type="button"
+                              onMouseDown={(e) => e.preventDefault()}
+                              onClick={() => go(r.href)}
+                              className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm hover:bg-surface-2"
+                            >
+                              <r.icon className="size-4 shrink-0 text-ink-soft" aria-hidden />
+                              {r.label}
+                            </button>
+                          </li>
+                        ))
+                      ) : (
+                        <li className="px-3 py-1.5 text-sm text-ink-soft">No page matches “{query.trim()}”.</li>
+                      )}
+                    </ul>
+                  ) : null}
                 </div>
               </div>
               <div className="flex items-center gap-1">
                 <ThemeToggle />
-                <button
-                  type="button"
-                  className="grid size-9 place-items-center rounded-md text-foreground hover:bg-surface-2"
-                  aria-label="Notifications"
-                >
-                  <Bell className="size-4" />
-                </button>
               </div>
             </div>
           </header>

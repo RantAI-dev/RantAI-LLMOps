@@ -169,7 +169,7 @@ export function PromptsPage() {
     URL.revokeObjectURL(url);
   }
 
-  function loadInto(target: "/interact" | "/generations", text: string) {
+  function loadInto(target: "/playground" | "/evals?tab=side-by-side", text: string) {
     stashPrompt(text);
     router.push(target);
   }
@@ -431,11 +431,11 @@ export function PromptsPage() {
                   {/* use in another tool */}
                   <div className="flex flex-wrap items-center gap-2 pt-1">
                     <span className="text-[12px] text-ink-soft">Use this version in:</span>
-                    <Button type="button" size="sm" variant="outline" onClick={() => loadInto("/interact", current.text)}>
+                    <Button type="button" size="sm" variant="outline" onClick={() => loadInto("/playground", current.text)}>
                       <MessageSquareMore className="size-3.5" /> Playground
                     </Button>
-                    <Button type="button" size="sm" variant="outline" onClick={() => loadInto("/generations", current.text)}>
-                      <Columns2 className="size-3.5" /> Generations
+                    <Button type="button" size="sm" variant="outline" onClick={() => loadInto("/evals?tab=side-by-side", current.text)}>
+                      <Columns2 className="size-3.5" /> Side-by-side
                     </Button>
                   </div>
 

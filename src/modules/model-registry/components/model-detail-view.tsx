@@ -54,7 +54,7 @@ export function ModelDetailView({
   return (
     <article className="min-w-0 w-full space-y-3">
       <header className="space-y-2 border-b border-border pb-3">
-        <BreadcrumbNav items={[{ label: "Model Registry", onClick: onBack }, { label: model.modelName }]} />
+        <BreadcrumbNav items={[{ label: "Models", onClick: onBack }, { label: model.modelName }]} />
         <div className="flex flex-col gap-2 lg:flex-row lg:items-start lg:justify-between">
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">

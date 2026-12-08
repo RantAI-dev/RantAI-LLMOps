@@ -794,8 +794,8 @@ export function VlmEval() {
         {!enginesLoading && usable.length > 0 && models.length === 0 ? (
           <p className="mt-2 text-[12px] text-ink-soft">
             Nothing to grade yet: serve a vision model in{" "}
-            <a href="/serve" className="font-medium text-primary hover:underline">
-              Deployments
+            <a href="/deploy" className="font-medium text-primary hover:underline">
+              Deploy
             </a>
             .
           </p>

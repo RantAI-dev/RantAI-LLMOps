@@ -674,7 +674,7 @@ export function DecisionEval() {
   if (!configured) {
     return (
       <div className="rounded-xl border border-border bg-surface p-4 text-[13px] text-ink-soft">
-        This workspace has no decision server configured, so there is no System One model to evaluate. See Deployments.
+        This workspace has no decision server configured, so there is no System One model to evaluate. See Deploy → Adapters.
       </div>
     );
   }
@@ -730,8 +730,8 @@ export function DecisionEval() {
         {served?.length === 0 ? (
           <p className="mt-2 text-[12px] text-ink-soft">
             Nothing to grade yet: deploy a finished decision job in{" "}
-            <a href="/serve" className="font-medium text-primary hover:underline">
-              Deployments
+            <a href="/deploy?tab=adapters" className="font-medium text-primary hover:underline">
+              Deploy
             </a>
             .
           </p>

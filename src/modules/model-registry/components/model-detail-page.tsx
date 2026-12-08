@@ -50,7 +50,7 @@ export function ModelDetailPage() {
           This model isn’t in the registry (or was removed).
         </p>
         <Button type="button" className="mt-6" onClick={back}>
-          Back to Model Registry
+          Back to Models
         </Button>
       </div>
     );
@@ -61,15 +61,15 @@ export function ModelDetailPage() {
       <ModelDetailView
         model={model}
         onBack={back}
-        onTest={() => router.push(`/interact?model=${encodeURIComponent(model.id)}`)}
+        onTest={() => router.push(`/playground?model=${encodeURIComponent(model.id)}`)}
         onFineTune={() =>
           router.push(`/finetune?base=${encodeURIComponent(baseSearchQuery(model.id))}`)
         }
         onCompare={() =>
           router.push(
             /^(rantai|nqr)-/.test(model.id)
-              ? `/generations?ft=${encodeURIComponent(model.id)}`
-              : `/generations?base=${encodeURIComponent(model.id)}`
+              ? `/evals?tab=side-by-side&ft=${encodeURIComponent(model.id)}`
+              : `/evals?tab=side-by-side&base=${encodeURIComponent(model.id)}`
           )
         }
         onDelete={() => setDeleteTargetId(model.id)}

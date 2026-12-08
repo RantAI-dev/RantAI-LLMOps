@@ -1,8 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { useState } from "react";
 
 import { LoadingState } from "@/components/ui/loading-state";
+import { SegmentedTabs, useUrlTab } from "@/components/ui/segmented-tabs";
 import { InfoTip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { ClassificationEval } from "@/modules/evals/components/classification-eval";
@@ -14,36 +16,74 @@ import { GroundingEval } from "@/modules/evals/components/grounding-eval";
 import { RetentionView } from "@/modules/evals/components/retention-view";
 import { VlmEval } from "@/modules/evals/components/vlm-eval";
 import { useEvals } from "@/modules/evals/hooks/use-evals";
+import { GenerationsPage } from "@/modules/generations";
 
-type Tab = "single" | "compare" | "retention" | "grounding" | "classification" | "decision" | "vision";
+const TABS = [
+  { id: "benchmarks", label: "Benchmarks" },
+  { id: "grounding", label: "Grounding" },
+  { id: "classification", label: "Classification" },
+  { id: "side-by-side", label: "Side-by-side" },
+  { id: "advanced", label: "Advanced" },
+] as const;
+type Tab = (typeof TABS)[number]["id"];
 
-/** Evals workspace: run a benchmark on a model and read the accuracy. */
+const BENCH_VIEWS = [
+  { id: "run", label: "Run a benchmark" },
+  { id: "compare", label: "Compare runs" },
+  { id: "retention", label: "Base vs fine-tune" },
+] as const;
+type BenchView = (typeof BENCH_VIEWS)[number]["id"];
+
+const ADVANCED_VIEWS = [
+  { id: "decision", label: "Decision model" },
+  { id: "vision", label: "Vision model" },
+] as const;
+type AdvancedView = (typeof ADVANCED_VIEWS)[number]["id"];
+
+/** Older tab ids (links from before Dec 2026, e.g. Deploy's "?tab=decision") and where they live now. */
+const TAB_ALIASES: Record<string, Tab> = {
+  single: "benchmarks",
+  compare: "benchmarks",
+  retention: "benchmarks",
+  decision: "advanced",
+  vision: "advanced",
+  generations: "side-by-side",
+};
+
+/**
+ * Evaluate: five tabs. Benchmarks (standard tests: run one, compare runs, base vs fine-tune), Grounding (answers
+ * only from the material, refuses, cites), Classification (labelled cases), Side-by-side (the same prompts to the
+ * base and the fine-tune, read the answers; formerly Generations) and Advanced (Decision and Vision models, only
+ * needed for those kinds of fine-tune).
+ */
 export function EvalsPage() {
   const {
     options, jobs, loading, submitting, preparing, merge, error, submit,
     comparing, compareProgress, submitCompare,
   } = useEvals();
-  const [tab, setTab] = useState<Tab>("single");
-
-  // Deployments links here with ?tab=decision&model=...
-  useEffect(() => {
-    const wanted = new URLSearchParams(window.location.search).get("tab");
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- one-shot sync from the URL on mount
-    if (wanted === "decision" || wanted === "vision") setTab(wanted);
-  }, []);
+  const params = useSearchParams();
+  const legacy = params.get("tab") ?? "";
+  const [tab, setTab] = useUrlTab<Tab>(
+    TABS.map((t) => t.id),
+    "benchmarks",
+    TAB_ALIASES
+  );
+  const [benchView, setBenchView] = useState<BenchView>(
+    legacy === "compare" || legacy === "retention" ? legacy : "run"
+  );
+  const [advancedView, setAdvancedView] = useState<AdvancedView>(legacy === "vision" ? "vision" : "decision");
 
   return (
-    <div className="mx-auto w-full max-w-3xl space-y-5">
+    <div className={cn("mx-auto w-full space-y-5", tab === "side-by-side" ? "max-w-4xl" : "max-w-3xl")}>
       <div className="flex items-center gap-1.5">
-        <h1 className="text-lg font-semibold text-primary">Evals</h1>
-        <InfoTip label="About evals">
-          Measure model quality with standard benchmarks (EleutherAI LM-Eval-Harness), directly in
-          the workspace. Compare the base against your <strong>fine-tune</strong> to see the effect.
-          The <strong>Grounding</strong> tab measures something different: whether the model answers
-          only from the material provided, refuses when the answer is not there, and cites its source.
-          The <strong>Decision</strong> tab grades a System One model on a labelled test set: accuracy
-          and whether its stated confidence can be trusted. The <strong>Vision</strong> tab grades a
-          vision-language model on your own images and answers.
+        <h1 className="text-lg font-semibold text-primary">Evaluate</h1>
+        <InfoTip label="About evaluating">
+          Measure model quality, and compare the base against your <strong>fine-tune</strong> to see the effect.
+          <strong> Benchmarks</strong> runs standard tests (EleutherAI LM-Eval-Harness). <strong>Grounding</strong>{" "}
+          checks that the model answers only from the material provided, refuses when the answer is not there, and
+          cites its source. <strong>Classification</strong> scores answers against labelled cases.{" "}
+          <strong>Side-by-side</strong> sends the same prompts to two models so you can read the answers.{" "}
+          <strong>Advanced</strong> grades Decision and Vision fine-tunes.
         </InfoTip>
       </div>
 
@@ -51,37 +91,30 @@ export function EvalsPage() {
         <LoadingState label="Loading evals workspace…" />
       ) : (
         <>
-          <div className="flex gap-1 overflow-x-auto rounded-lg border border-border bg-surface-2 p-1">
-            {(
-              [
-                ["single", "Single run"],
-                ["compare", "Compare"],
-                ["retention", "Retention"],
-                ["grounding", "Grounding"],
-                ["classification", "Classification"],
-                ["decision", "Decision"],
-                ["vision", "Vision"],
-              ] as const
-            ).map(([id, lbl]) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() => setTab(id)}
-                className={cn(
-                  "flex-1 whitespace-nowrap rounded-md px-3 py-1.5 text-[13px] font-medium transition",
-                  tab === id ? "bg-surface text-primary shadow-sm" : "text-ink-soft hover:text-ink"
-                )}
-              >
-                {lbl}
-              </button>
-            ))}
-          </div>
+          <SegmentedTabs label="Evaluation types" tabs={TABS} value={tab} onChange={setTab} />
+          {tab === "benchmarks" ? (
+            <SegmentedTabs
+              label="Benchmark views"
+              tabs={BENCH_VIEWS}
+              value={benchView}
+              onChange={setBenchView}
+              className="w-fit border-transparent bg-transparent p-0"
+            />
+          ) : tab === "advanced" ? (
+            <SegmentedTabs
+              label="Advanced evaluations"
+              tabs={ADVANCED_VIEWS}
+              value={advancedView}
+              onChange={setAdvancedView}
+              className="w-fit border-transparent bg-transparent p-0"
+            />
+          ) : null}
 
           {/* Single run: kick off a test, then the run log — each run its own
               rich card. Compare: its own scoreboard. Grounding: self-contained.
               The run history lives only under Single run; a run IS a single
               model on a single benchmark, which is what its history records. */}
-          {tab === "single" ? (
+          {tab === "benchmarks" && benchView === "run" ? (
             <>
               <EvalForm options={options} submitting={submitting} error={error} onSubmit={submit} />
               {preparing ? (
@@ -106,7 +139,7 @@ export function EvalsPage() {
                 <EvalJobList jobs={jobs} />
               </div>
             </>
-          ) : tab === "compare" ? (
+          ) : tab === "benchmarks" && benchView === "compare" ? (
             <EvalCompare
               options={options}
               jobs={jobs}
@@ -114,15 +147,15 @@ export function EvalsPage() {
               compareProgress={compareProgress}
               onCompare={submitCompare}
             />
-          ) : tab === "retention" ? (
+          ) : tab === "benchmarks" ? (
             <RetentionView
               options={options}
               jobs={jobs}
-              // Jump to Single run on launch so the new base eval's progress is
+              // Jump to Run a benchmark on launch so the new base eval's progress is
               // visible (Retensi only shows a quiet spinner until the score lands).
               onRunBase={async (body) => {
                 const ok = await submit(body);
-                if (ok) setTab("single");
+                if (ok) setBenchView("run");
                 return ok;
               }}
               submitting={submitting}
@@ -131,7 +164,9 @@ export function EvalsPage() {
             <GroundingEval />
           ) : tab === "classification" ? (
             <ClassificationEval />
-          ) : tab === "decision" ? (
+          ) : tab === "side-by-side" ? (
+            <GenerationsPage embedded />
+          ) : advancedView === "decision" ? (
             <DecisionEval />
           ) : (
             <VlmEval />

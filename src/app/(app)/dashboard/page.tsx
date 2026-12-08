@@ -318,7 +318,7 @@ export default function Page() {
             </div>
             {data.inference.total === 0 ? (
               <p className="rounded-xl border border-dashed border-border px-4 py-6 text-center text-sm text-ink-soft">
-                No chat requests yet. Try a chat in <strong>Interact</strong> — usage statistics will
+                No chat requests yet. Try a chat in <strong>Playground</strong> — usage statistics will
                 appear here.
               </p>
             ) : (

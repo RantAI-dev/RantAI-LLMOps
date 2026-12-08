@@ -36,13 +36,13 @@ test.describe("Model Registry", () => {
     const browse = page.getByRole("button", { name: /hugging face|browse|import/i }).first();
     if (!(await browse.isVisible().catch(() => false))) test.skip();
     await browse.click();
-    await expect(page).toHaveURL(/\/hub/, { timeout: 20_000 });
+    await expect(page).toHaveURL(/tab=huggingface/, { timeout: 20_000 });
   });
 });
 
 test.describe("Compute", () => {
   test("lists providers and live GPU metrics", async ({ page }) => {
-    await page.goto(`${BASE}/compute`, { waitUntil: "networkidle" });
+    await page.goto(`${BASE}/deploy?tab=hardware`, { waitUntil: "networkidle" });
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible({ timeout: 25_000 });
     // The GPU meters come from nvidia-smi through /api/compute/gpu-metrics.
     await expect(page.locator("body")).toContainText(/gpu|provider|local/i, { timeout: 25_000 });
@@ -51,7 +51,7 @@ test.describe("Compute", () => {
 
 test.describe("Traces", () => {
   test("Refresh reloads the log", async ({ page }) => {
-    await page.goto(`${BASE}/traces`, { waitUntil: "networkidle" });
+    await page.goto(`${BASE}/monitoring`, { waitUntil: "networkidle" });
     const refresh = page.getByRole("button", { name: /^refresh$/i });
     await expect(refresh).toBeVisible({ timeout: 25_000 });
     await refresh.click();
@@ -60,7 +60,7 @@ test.describe("Traces", () => {
   });
 
   test("the model search and the three filters apply", async ({ page }) => {
-    await page.goto(`${BASE}/traces`, { waitUntil: "networkidle" });
+    await page.goto(`${BASE}/monitoring`, { waitUntil: "networkidle" });
 
     const search = page.getByPlaceholder(/search model/i);
     await expect(search).toBeVisible({ timeout: 25_000 });
@@ -82,7 +82,7 @@ test.describe("Traces", () => {
   });
 
   test("the row-count selector changes how many are loaded", async ({ page }) => {
-    await page.goto(`${BASE}/traces`, { waitUntil: "networkidle" });
+    await page.goto(`${BASE}/monitoring`, { waitUntil: "networkidle" });
     const rows = page.getByLabel(/rows to load/i);
     await expect(rows).toBeVisible({ timeout: 25_000 });
     const values = await rows.locator("option").evaluateAll((os) =>
@@ -96,7 +96,7 @@ test.describe("Traces", () => {
 test.describe("Generations", () => {
   // Running a batch would occupy the inference engine; stop at the guard.
   test("Compare stays disabled until prompts are entered", async ({ page }) => {
-    await page.goto(`${BASE}/generations`, { waitUntil: "networkidle" });
+    await page.goto(`${BASE}/evals?tab=side-by-side`, { waitUntil: "networkidle" });
     const prompts = page.getByPlaceholder(/first prompt/i);
     await expect(prompts).toBeVisible({ timeout: 25_000 });
 
@@ -184,7 +184,7 @@ test.describe("Datasets — filters, sort and delete", () => {
 
 test.describe("Tasks — filters", () => {
   test("a status filter narrows the job list", async ({ page }) => {
-    await page.goto(`${BASE}/tasks`, { waitUntil: "networkidle" });
+    await page.goto(`${BASE}/jobs`, { waitUntil: "networkidle" });
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible({ timeout: 25_000 });
     const search = page.getByRole("textbox", { name: /search/i }).last();
     if (await search.isVisible().catch(() => false)) {
@@ -196,7 +196,7 @@ test.describe("Tasks — filters", () => {
   });
 
   test("a job row opens its detail", async ({ page }) => {
-    await page.goto(`${BASE}/tasks`, { waitUntil: "networkidle" });
+    await page.goto(`${BASE}/jobs`, { waitUntil: "networkidle" });
     const firstJob = page.getByText(/COMPLETE|FAILED/i).first();
     await expect(firstJob).toBeVisible({ timeout: 25_000 });
     await firstJob.click();

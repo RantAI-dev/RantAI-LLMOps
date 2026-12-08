@@ -29,9 +29,9 @@ export function ChatArea({
 }: {
   messages: ChatMessage[];
   setMessages: SetMessages;
-  /** A model id to preselect (from `/interact?model=`), owned by the parent. */
+  /** A model id to preselect (from `/playground?model=`), owned by the parent. */
   presetModel?: string;
-  /** The engine serving `presetModel` (from `/interact?engine=`); Ollama when empty. */
+  /** The engine serving `presetModel` (from `/playground?engine=`); Ollama when empty. */
   presetEngine?: string;
   onPresetApplied?: () => void;
 }) {
@@ -96,7 +96,7 @@ export function ChatArea({
     return () => clearTimeout(timer);
   }, []);
 
-  // Apply a model preselected by the parent (from `/interact?model=`). Held in the
+  // Apply a model preselected by the parent (from `/playground?model=`). Held in the
   // parent so a session-switch remount here doesn't drop it; we consume it once
   // (deferred to dodge the cascading-render lint) and tell the parent to clear it.
   useEffect(() => {
@@ -243,7 +243,7 @@ export function ChatArea({
                   </div>
                   {m.role === "assistant" && m.metrics ? (
                     <p className="px-1 text-[11px] tabular-nums text-ink-faint-strong">
-                      {m.metrics.tokens} tokens · {m.metrics.tokS} tok/s · ttft {m.metrics.ttftMs} ms ·{" "}
+                      {m.metrics.tokens} tokens · {m.metrics.tokS} tok/s · first token {m.metrics.ttftMs} ms ·{" "}
                       {fmtDuration(m.metrics.totalMs)}
                       {m.metrics.finishReason === "length" ? (
                         <span className="ml-1 font-medium text-warning">· ⚠️ terpotong (kena limit token)</span>

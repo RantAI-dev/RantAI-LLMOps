@@ -11,6 +11,7 @@ import { S3EvalSetLoader } from "@/modules/evals/components/s3-eval-set-loader";
 import type { EvalRun, EvalRunSummary } from "@/lib/eval-run-store";
 import {
   DEFAULT_GROUNDING_PROMPT,
+  GROUNDING_PROMPT_PRESETS,
   type GroundingReport,
   type ScoredCase,
 } from "@/lib/grounding-eval";
@@ -507,6 +508,27 @@ export function GroundingEval() {
             placeholder='{"instruction":"[Buku IPA Kelas 3, Bab 2: ...]\n...\n\nPertanyaan siswa: ...","output":"..."}'
             className="w-full rounded-md border border-input bg-background p-2 font-mono text-[11px] leading-4 outline-none focus:border-primary"
           />
+        </label>
+
+        <label className="mt-3 block max-w-[16rem]">
+          <span className="mb-1 block text-[13px] font-medium text-ink">Prompt preset</span>
+          <select
+            value={GROUNDING_PROMPT_PRESETS.find((p) => p.prompt === systemPrompt)?.id ?? "custom"}
+            onChange={(e) => {
+              const preset = GROUNDING_PROMPT_PRESETS.find((p) => p.id === e.target.value);
+              if (preset) setSystemPrompt(preset.prompt);
+            }}
+            className="h-9 w-full rounded-md border border-input bg-background px-2 text-[13px]"
+          >
+            {GROUNDING_PROMPT_PRESETS.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.label}
+              </option>
+            ))}
+            <option value="custom" disabled>
+              Custom (edited below)
+            </option>
+          </select>
         </label>
 
         <label className="mt-3 block">

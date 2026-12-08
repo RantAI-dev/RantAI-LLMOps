@@ -68,7 +68,7 @@ export function ModelPicker({
 
   const goToHub = () => {
     setOpen(false);
-    router.push("/hub");
+    router.push("/models?tab=huggingface");
   };
 
   return (

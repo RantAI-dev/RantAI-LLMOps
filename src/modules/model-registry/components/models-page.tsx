@@ -5,12 +5,14 @@ import { useRouter } from "next/navigation";
 import { Download } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { SegmentedTabs, useUrlTab } from "@/components/ui/segmented-tabs";
 import { ErrorState } from "@/components/ui/error-state";
 import { LoadingState } from "@/components/ui/loading-state";
 import { DeleteModelDialog } from "@/modules/model-registry/components/delete-model-dialog";
 import { ModelFiltersBar } from "@/modules/model-registry/components/model-filters";
 import { ModelSummaryCards } from "@/modules/model-registry/components/model-summary-cards";
 import { ModelTable } from "@/modules/model-registry/components/model-table";
+import { HubModels } from "@/modules/hub/components/hub-models";
 import { modelRegistryUi } from "@/modules/model-registry/constants/model-registry-ui";
 import { baseSearchQuery, filterModels } from "@/modules/model-registry/lib/utils";
 import { useModelRegistry } from "@/modules/model-registry/hooks/use-model-registry";
@@ -37,6 +39,13 @@ function useDebouncedValue<T>(value: T, delayMs: number): T {
   return debounced;
 }
 
+const TABS = [
+  { id: "downloaded", label: "Your models" },
+  { id: "huggingface", label: "Get from Hugging Face" },
+] as const;
+type Tab = (typeof TABS)[number]["id"];
+
+/** Models: the ones on this host (catalog, test, fine-tune, compare, delete) and a Hugging Face search to get more. */
 export function ModelsPage() {
   const {
     models,
@@ -49,24 +58,26 @@ export function ModelsPage() {
     reloadModels,
   } = useModelRegistry();
   const router = useRouter();
+  const [tab, setTab] = useUrlTab<Tab>(
+    TABS.map((t) => t.id),
+    "downloaded"
+  );
   const openModel = (id: string) => router.push(detailHref("/models", id));
   // Real destinations, each carrying the model so the target page preselects it
   // (no placeholder toasts). Test -> chat playground; Compare -> Generations
-  // (base or fine-tuned slot); Fine-tune -> opens the HF base search prefilled
+  // (the Side-by-side tab of Evaluate, base or fine-tuned slot); Fine-tune -> opens the HF base search prefilled
   // (a GGUF can't be a training base itself, so we jump-start the search).
-  const testModel = (id: string) => router.push(`/interact?model=${encodeURIComponent(id)}`);
+  const testModel = (id: string) => router.push(`/playground?model=${encodeURIComponent(id)}`);
   const compareModel = (id: string) =>
     router.push(
       /^(rantai|nqr)-/.test(id)
-        ? `/generations?ft=${encodeURIComponent(id)}`
-        : `/generations?base=${encodeURIComponent(id)}`
+        ? `/evals?tab=side-by-side&ft=${encodeURIComponent(id)}`
+        : `/evals?tab=side-by-side&base=${encodeURIComponent(id)}`
     );
   const fineTuneModel = (id: string) =>
     router.push(`/finetune?base=${encodeURIComponent(baseSearchQuery(id))}`);
-  // Downloading from Hugging Face lives in the dedicated Hub (real `ollama pull
-  // hf.co/…` with quant + progress), so the registry's Import button points there
-  // instead of the old preview flow.
-  const goToHub = () => router.push("/hub");
+  // Downloading from Hugging Face (real `ollama pull hf.co/…` with quant + progress) is the second tab.
+  const goToHub = () => setTab("huggingface");
 
   const deleteTarget = deleteTargetId
     ? models.find((m) => m.id === deleteTargetId) ?? null
@@ -78,19 +89,27 @@ export function ModelsPage() {
     <div className="min-w-0 w-full space-y-4">
       <div className="flex flex-col gap-4 border-b border-border pb-4 sm:flex-row sm:items-start sm:justify-between">
         <div>
-          <h1 className={cn("text-primary", modelRegistryUi.title)}>Model Registry</h1>
+          <h1 className={cn("text-primary", modelRegistryUi.title)}>Models</h1>
           <p className={cn("mt-1 max-w-2xl", modelRegistryUi.subheading)}>
-            Manage, import, test, and deploy AI models across your LLM Ops platform.
+            The models on this host: open one to test it, fine-tune it or compare it. Get more from Hugging Face.
           </p>
         </div>
-        <div className="flex shrink-0 flex-wrap gap-2">
-          <Button type="button" onClick={goToHub}>
-            <Download className="size-4" />
-            Import from Hugging Face
-          </Button>
-        </div>
+        {tab === "downloaded" ? (
+          <div className="flex shrink-0 flex-wrap gap-2">
+            <Button type="button" onClick={goToHub}>
+              <Download className="size-4" />
+              Get from Hugging Face
+            </Button>
+          </div>
+        ) : null}
       </div>
 
+      <SegmentedTabs label="Models sections" tabs={TABS} value={tab} onChange={setTab} className="sm:max-w-md" />
+
+      {tab === "huggingface" ? (
+        <HubModels />
+      ) : (
+        <>
       <ModelSummaryCards stats={summaryStats} />
 
       {modelsLoading ? (
@@ -108,6 +127,9 @@ export function ModelsPage() {
           onCompare={compareModel}
           onDelete={setDeleteTargetId}
         />
+      )}
+
+        </>
       )}
 
       <DeleteModelDialog
@@ -179,7 +201,7 @@ function EmptyState({ onImport }: { onImport: () => void }) {
     <div className="rounded-lg border border-dashed border-border p-10 text-center">
       <h3 className="text-base font-semibold text-primary">No models yet</h3>
       <p className="mx-auto mt-2 max-w-md text-sm text-ink-soft">
-        Download a model from Hugging Face (via the Hub) to start building your LLM workflow.
+        Get a model from Hugging Face to start building your LLM workflow.
       </p>
       <div className="mt-4 flex flex-wrap justify-center gap-2">
         <Button type="button" onClick={onImport}>

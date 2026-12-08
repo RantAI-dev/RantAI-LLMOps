@@ -123,8 +123,8 @@ function EngineCard({
 
       {engine.configured ? (
         <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[12px]">
-          <dt className="text-ink-soft">Endpoint</dt>
-          <dd className="truncate font-mono text-ink" title={engine.v1BaseUrl}>
+          <dt className="text-ink-soft">Internal address</dt>
+          <dd className="truncate font-mono text-[11px] text-ink-soft" title={engine.v1BaseUrl}>
             {engine.v1BaseUrl}
           </dd>
           <dt className="text-ink-soft">Model</dt>

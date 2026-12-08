@@ -132,7 +132,7 @@ export function PeregrineServe({ jobId, baseModel }: { jobId: string; baseModel?
             <Cpu className="size-3.5 shrink-0" aria-hidden />
             Run on CPU (Peregrine)
           </p>
-          <p className="text-ink-soft">Use this fine-tune without the GPU, in Interact and through the API.</p>
+          <p className="text-ink-soft">Use this fine-tune without the GPU, in Playground and through the API.</p>
         </div>
         {serving ? (
           <span className="inline-flex items-center gap-1 rounded-full bg-success-soft px-2 py-0.5 text-[11px] font-medium text-success">
@@ -165,8 +165,8 @@ export function PeregrineServe({ jobId, baseModel }: { jobId: string; baseModel?
               <span>
                 Peregrine runs one model at a time. This replaces <code className="rounded bg-surface-2 px-1">{current.alias}</code>,
                 so chats and API calls that use it stop working until it is switched back on the{" "}
-                <Link href="/serve" className="font-medium text-primary hover:underline">
-                  Deployments
+                <Link href="/deploy" className="font-medium text-primary hover:underline">
+                  Deploy
                 </Link>{" "}
                 page.
               </span>
@@ -224,10 +224,10 @@ export function PeregrineServe({ jobId, baseModel }: { jobId: string; baseModel?
       {serving && current ? (
         <p className="text-ink">
           <Link
-            href={`/interact?engine=peregrine&model=${encodeURIComponent(current.alias ?? "")}`}
+            href={`/playground?engine=peregrine&model=${encodeURIComponent(current.alias ?? "")}`}
             className="font-medium text-primary hover:underline"
           >
-            Chat with it in Interact
+            Chat with it in Playground
           </Link>{" "}
           (Peregrine, <code className="rounded bg-surface-2 px-1">{current.alias}</code>), or call that name through the
           Peregrine gateway.

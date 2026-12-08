@@ -36,8 +36,8 @@ export function TasksPage() {
   const searchParams = useSearchParams();
   const openTaskId = searchParams.get("task");
   const selectedTask = openTaskId ? tasks.find((t) => t.id === openTaskId) ?? null : null;
-  const openTask = (id: string) => router.push(`/tasks?task=${encodeURIComponent(id)}`);
-  const closeTask = () => router.push("/tasks");
+  const openTask = (id: string) => router.push(`/jobs?task=${encodeURIComponent(id)}`);
+  const closeTask = () => router.push("/jobs");
 
   const showEmpty = tasks.length === 0;
   const showFilteredEmpty = !showEmpty && filteredTasks.length === 0;
@@ -46,9 +46,9 @@ export function TasksPage() {
     <div className="min-w-0 w-full space-y-4">
       <div className="flex flex-col gap-4 border-b border-border pb-4 sm:flex-row sm:items-start sm:justify-between">
         <div>
-          <h1 className={cn("text-primary", taskUi.title)}>Tasks</h1>
+          <h1 className={cn("text-primary", taskUi.title)}>Jobs</h1>
           <p className={cn("mt-1 max-w-2xl", taskUi.subheading)}>
-            Manage AI jobs, training runs, evaluations, inference tasks, and model operations.
+            Every training, evaluation and export job on this host: its status, progress and logs.
           </p>
         </div>
         {/* Real jobs are launched from Fine-tune / Evals (compute-provider), not a

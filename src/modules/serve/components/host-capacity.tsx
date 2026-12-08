@@ -22,11 +22,24 @@ function pct(part: number, total: number): number {
 }
 
 /**
- * Host capacity & guardrail summary card on `/serve`.
+ * Host capacity & guardrail summary card on `/deploy`.
  * Only shown when `rantai-deployer` is configured (DEPLOYER_URL / DUO_DEPLOYER_URL).
  */
 export function HostCapacityPanel({ configured, reachable, capacity, error, loading, onRefresh }: Props) {
-  if (loading || !configured) return null;
+  // Hold the panel's place while the first reading loads, so the engine cards below do not jump down.
+  if (loading) {
+    return (
+      <div className="min-h-[200px] rounded-xl border border-border bg-surface p-4" aria-busy="true">
+        <div className="flex items-center gap-1.5">
+          <ShieldCheck className="size-4 text-primary" aria-hidden />
+          <h2 className="text-sm font-semibold text-ink">Host capacity & guardrails</h2>
+        </div>
+        <p className="mt-2 text-[12px] text-ink-soft">Reading the host&apos;s memory, CPU and disk…</p>
+        <div className="mt-3 h-3 w-full animate-pulse rounded-full bg-surface-2" />
+      </div>
+    );
+  }
+  if (!configured) return null;
 
   if (!reachable || !capacity) {
     return (

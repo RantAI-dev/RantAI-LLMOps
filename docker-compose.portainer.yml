@@ -562,6 +562,8 @@ services:
       # Duo (System 1 + System 2): a Rantai-Aql gateway (RantAI-dev/Rantai-Aql, deploy/gb10) and one of its
       # bearer tokens. Leave DUO_GATEWAY_URL empty and the Duo page says it is not configured.
       - DUO_GATEWAY_URL=${DUO_GATEWAY_URL:-}
+      # Set to false on a host without the Duo gateway: the Semantic Duo menu and pages go away.
+      - DUO_ENABLED=${DUO_ENABLED:-true}
       - DUO_GATEWAY_TOKEN=${DUO_GATEWAY_TOKEN:-}
       # Unified RantAI deployer (holds the Docker socket on the internal network; frontend never mounts docker.sock).
       # Handles host capacity + Start/Stop for the 4 inference engines AND Semantic Duo model swaps.

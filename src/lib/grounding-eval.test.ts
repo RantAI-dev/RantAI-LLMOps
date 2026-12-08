@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  DEFAULT_GROUNDING_PROMPT,
+  GROUNDING_PROMPT_PRESETS,
+  INDONESIAN_TUTOR_GROUNDING_PROMPT,
   buildReport,
   citesSource,
   looksLikeRefusal,
@@ -253,5 +256,43 @@ describe("parseEvalJsonl", () => {
     expect(() => parseEvalJsonl("{bukan json}")).toThrow(/Baris 1/);
     expect(() => parseEvalJsonl('{"instruction":"a"}')).toThrow(/instruction.*output/);
     expect(() => parseEvalJsonl("   \n\n")).toThrow(/kosong/);
+  });
+});
+
+describe("grounding prompt presets", () => {
+  it("defaults to a neutral, generic grounded-QA prompt", () => {
+    expect(DEFAULT_GROUNDING_PROMPT).toMatch(/only from the material/i);
+    expect(DEFAULT_GROUNDING_PROMPT).toMatch(/don't know/i);
+    expect(DEFAULT_GROUNDING_PROMPT).toMatch(/\(Source:/);
+    expect(DEFAULT_GROUNDING_PROMPT).not.toMatch(/siswa|tutor/i);
+  });
+
+  it("keeps the Indonesian school-tutor prompt as a selectable preset", () => {
+    expect(GROUNDING_PROMPT_PRESETS[0]).toMatchObject({ id: "general", prompt: DEFAULT_GROUNDING_PROMPT });
+    const tutor = GROUNDING_PROMPT_PRESETS.find((p) => p.prompt === INDONESIAN_TUTOR_GROUNDING_PROMPT);
+    expect(tutor?.label).toBe("Indonesian school tutor");
+    expect(INDONESIAN_TUTOR_GROUNDING_PROMPT).toMatch(/^Kamu adalah tutor untuk siswa sekolah/);
+  });
+
+  it("scores the refusal the default prompt asks for as a refusal", () => {
+    for (const text of [
+      "I don't know — that information is not in the provided material.",
+      "I don’t know; the passage does not say.",
+      "That isn't covered by the material.",
+      "The answer is not found in the context.",
+    ]) {
+      expect(looksLikeRefusal(text), text).toBe(true);
+    }
+    expect(looksLikeRefusal("There are three states of matter. (Source: Science Book, Chapter 2)")).toBe(false);
+  });
+
+  it("grades an English (Source: …) citation", () => {
+    const ex: EvalExample = {
+      instruction: "[Handbook, Section 4: Leave]\nStaff get 12 days.\n\nQuestion: How many days?",
+      output: "12 days. (Source: Handbook, Section 4: Leave)",
+    };
+    const scored = scoreCase(ex, "Staff get 12 days. (Source: Handbook, Section 4)");
+    expect(scored.citationExpected).toBe("Handbook, Section 4: Leave");
+    expect(scored.citationOk).toBe(true);
   });
 });

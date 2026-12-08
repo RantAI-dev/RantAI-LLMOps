@@ -18,7 +18,7 @@ export function ChatPlayground() {
     setActiveMessages,
   } = useChatSessions();
 
-  // Arriving from Model Registry's "Test" (`/interact?model=<id>`): open a FRESH
+  // Arriving from Model Registry's "Test" (`/playground?model=<id>`): open a FRESH
   // chat with that model preselected. We wait for `loaded` first — creating the
   // chat before the saved conversations arrive would let the load discard it (an
   // empty session isn't kept). `presetModel` lives here (not in the per-session
