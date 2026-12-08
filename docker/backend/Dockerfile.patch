@@ -1,0 +1,15 @@
+# Small patch layer on top of an existing backend image, for a code-only change to the vendored TL source.
+# The full image (docker/backend/Dockerfile) is ~41 GB and rebuilds the conda env when backend/ changes; for a
+# few .py files that is an hour of risk for nothing. The entrypoint re-syncs /opt/rantai/tl-src into the
+# volume on every start, so files copied there take effect on a plain container recreate.
+#
+#   BASE = the image the box runs now (e.g. rantai-llmops-backend:fix5)
+#   context = repo root; list the changed files below.
+#
+# 2026-12-08 (fix6): upstream TL fixes dda93c277 (await get_artifact_paths) and 3c12766ad (local jobs run
+# one at a time) + RantAI wait_for_exit for serve/interactive jobs. See backend/README.VENDORED.md.
+ARG BASE=rantai-llmops-backend:fix5
+FROM ${BASE}
+COPY backend/transformerlab/services/job_service.py /opt/rantai/tl-src/transformerlab/services/job_service.py
+COPY backend/transformerlab/services/local_provider_queue.py /opt/rantai/tl-src/transformerlab/services/local_provider_queue.py
+COPY backend/transformerlab/services/compute_provider/launch_template.py /opt/rantai/tl-src/transformerlab/services/compute_provider/launch_template.py
