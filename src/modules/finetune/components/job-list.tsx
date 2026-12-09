@@ -1,6 +1,7 @@
 "use client";
 
 import { CheckCircle2, CircleAlert, Loader2, Trash2 } from "lucide-react";
+import Link from "next/link";
 import { useMemo } from "react";
 
 import { useJobOutput } from "@/components/job-log";
@@ -96,7 +97,17 @@ function DecisionResult({ jobId }: { jobId: string }) {
 function AsrResult({ jobId }: { jobId: string }) {
   const output = useJobOutput(jobId, false, true);
   const r = useMemo(() => parseAsrReport(output), [output]);
-  if (!r) return null;
+  const links = (
+    <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[12px]">
+      <Link href={`/deploy?tab=speech&job=${encodeURIComponent(jobId)}`} className="font-medium text-primary hover:underline">
+        Deploy this model
+      </Link>
+      <Link href="/evals?tab=advanced&adv=asr" className="font-medium text-primary hover:underline">
+        Evaluate on your own recordings
+      </Link>
+    </p>
+  );
+  if (!r) return <div className="mt-1">{links}</div>;
   const rows = r.after.rows ?? r.before.rows;
   return (
     <div className="mt-2 rounded-md border border-hairline-2 bg-background p-2.5">
@@ -112,6 +123,7 @@ function AsrResult({ jobId }: { jobId: string }) {
           Only {rows} clips were scored: treat the difference as indicative.
         </p>
       ) : null}
+      {links}
     </div>
   );
 }

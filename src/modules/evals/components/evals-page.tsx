@@ -7,6 +7,7 @@ import { LoadingState } from "@/components/ui/loading-state";
 import { SegmentedTabs, useUrlTab } from "@/components/ui/segmented-tabs";
 import { InfoTip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
+import { AsrEval } from "@/modules/evals/components/asr-eval";
 import { ClassificationEval } from "@/modules/evals/components/classification-eval";
 import { DecisionEval } from "@/modules/evals/components/decision-eval";
 import { EvalCompare } from "@/modules/evals/components/eval-compare";
@@ -37,6 +38,7 @@ type BenchView = (typeof BENCH_VIEWS)[number]["id"];
 const ADVANCED_VIEWS = [
   { id: "decision", label: "Decision model" },
   { id: "vision", label: "Vision model" },
+  { id: "asr", label: "Speech (ASR)" },
 ] as const;
 type AdvancedView = (typeof ADVANCED_VIEWS)[number]["id"];
 
@@ -47,13 +49,14 @@ const TAB_ALIASES: Record<string, Tab> = {
   retention: "benchmarks",
   decision: "advanced",
   vision: "advanced",
+  asr: "advanced",
   generations: "side-by-side",
 };
 
 /**
  * Evaluate: five tabs. Benchmarks (standard tests: run one, compare runs, base vs fine-tune), Grounding (answers
  * only from the material, refuses, cites), Classification (labelled cases), Side-by-side (the same prompts to the
- * base and the fine-tune, read the answers; formerly Generations) and Advanced (Decision and Vision models, only
+ * base and the fine-tune, read the answers; formerly Generations) and Advanced (Decision, Vision and Speech models, only
  * needed for those kinds of fine-tune).
  */
 export function EvalsPage() {
@@ -71,7 +74,9 @@ export function EvalsPage() {
   const [benchView, setBenchView] = useState<BenchView>(
     legacy === "compare" || legacy === "retention" ? legacy : "run"
   );
-  const [advancedView, setAdvancedView] = useState<AdvancedView>(legacy === "vision" ? "vision" : "decision");
+  const [advancedView, setAdvancedView] = useState<AdvancedView>(
+    legacy === "vision" ? "vision" : legacy === "asr" || params.get("adv") === "asr" ? "asr" : "decision"
+  );
 
   return (
     <div className={cn("mx-auto w-full space-y-5", tab === "side-by-side" ? "max-w-4xl" : "max-w-3xl")}>
@@ -83,7 +88,7 @@ export function EvalsPage() {
           checks that the model answers only from the material provided, refuses when the answer is not there, and
           cites its source. <strong>Classification</strong> scores answers against labelled cases.{" "}
           <strong>Side-by-side</strong> sends the same prompts to two models so you can read the answers.{" "}
-          <strong>Advanced</strong> grades Decision and Vision fine-tunes.
+          <strong>Advanced</strong> grades Decision, Vision and Speech (ASR) fine-tunes.
         </InfoTip>
       </div>
 
@@ -168,6 +173,8 @@ export function EvalsPage() {
             <GenerationsPage embedded />
           ) : advancedView === "decision" ? (
             <DecisionEval />
+          ) : advancedView === "asr" ? (
+            <AsrEval />
           ) : (
             <VlmEval />
           )}
