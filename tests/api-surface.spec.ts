@@ -71,6 +71,8 @@ const GATED = [
   "/api/evals/vlm/sets/does-not-exist",
   "/api/evals/vlm/sets/does-not-exist/image?path=images/a.png",
   "/api/evals/asr/does-not-exist",
+  "/api/finetune/does-not-exist/artifacts",
+  "/api/finetune/does-not-exist/artifacts/sample_orpheus_after_training.wav",
   "/api/evals/asr/sets/does-not-exist/audio?path=audio/0001.wav",
   // Semantic Duo: the gateway pass-through and the live room relay
   "/api/duo/gw/v1/kb",

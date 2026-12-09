@@ -11,7 +11,7 @@ const MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._-]*(\/[A-Za-z0-9][A-Za-z0-9._-]*)?$/;
 // Lowercase-ish slug used for Ollama tags / merged dir names.
 const SLUG = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 // Job id: numeric or UUID — alphanumeric + dash only (blocks '/', '.', traversal).
-const JOB_ID = /^[A-Za-z0-9][A-Za-z0-9-]*$/;
+export const JOB_ID = /^[A-Za-z0-9][A-Za-z0-9-]*$/;
 
 export function assertJobId(v: string): void {
   if (!JOB_ID.test(v)) throw new Error(`Invalid job id: ${JSON.stringify(v)}`);

@@ -10,6 +10,7 @@ import type { TrainingJob } from "@/lib/finetune";
 import { isJobActive, isJobFailed } from "@/modules/finetune/hooks/use-finetune";
 import { TrainingMonitor } from "@/modules/finetune/components/training-monitor";
 import { PeregrineServe } from "@/modules/finetune/components/peregrine-serve";
+import { TtsSamples } from "@/modules/finetune/components/tts-samples";
 import { VisionExport } from "@/modules/finetune/components/vision-export";
 import { parseAsrReport } from "@/modules/finetune/lib/parse-asr";
 import { parseDecisionReport, type DecisionMetrics } from "@/modules/finetune/lib/parse-decision";
@@ -201,6 +202,9 @@ export function JobList({
             ) : null}
             {job.kind === "asr" && !active && ["COMPLETE", "COMPLETED"].includes(job.status.toUpperCase()) ? (
               <AsrResult jobId={job.id} />
+            ) : null}
+            {job.kind === "tts" && !active && ["COMPLETE", "COMPLETED"].includes(job.status.toUpperCase()) ? (
+              <TtsSamples jobId={job.id} />
             ) : null}
             {job.kind === "vision" && !active && ["COMPLETE", "COMPLETED"].includes(job.status.toUpperCase()) ? (
               <VisionExport jobId={job.id} />

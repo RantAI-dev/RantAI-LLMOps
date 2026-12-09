@@ -17,7 +17,7 @@
 | Model keputusan (System One) | Fine-tune, serve, eval | ✅ Selesai |
 | **Weight edit** | Model Claude mengedit bobot model langsung, tanpa training | 🎯 **Prioritas 1**, belum dimulai |
 | CPU/Edge (benchmark, mesin edge, perintah pasang) | Tab CPU / Edge di Deploy, lihat §2 | ✅ Rilis v0.59.0, diuji di box 9 Des 2026 (perbaikan RAM benchmark: v0.59.1); belum dicoba di mesin x86 non-GPU sungguhan |
-| Speech (ASR) | Dataset suara, fine-tune Whisper, serving `rantai-asr`, Playground > Speech, Evaluate > Speech (ASR), gerbang suara | 🛠️ Kode selesai di cabang main (rilis v0.60.0 menyusul setelah uji di box); TTS baru pemutar sampel (T1) |
+| Speech (ASR) | Dataset suara, fine-tune Whisper, serving `rantai-asr`, Playground > Speech, Evaluate > Speech (ASR), gerbang suara | 🛠️ Kode selesai di cabang main (rilis v0.60.0 menyusul setelah uji di box); TTS baru pemutar sampel latihan (T1) |
 | VLM, OCR, Platform | Lihat "Setelah Weight edit" | ⏳ Antre |
 
 ---
@@ -338,7 +338,8 @@ lambat diuji.
 | Playground > Speech (mikrofon, unggah) | Kode selesai; diuji dengan server tiruan |
 | Evaluate > Advanced > Speech (ASR), perbandingan dengan interval 95% | Kode selesai, tes hijau |
 | Gerbang suara (profil compose `speech`, port 11442) | Kode dan tes pytest selesai; belum dibuat di box |
-| TTS: serving, eval | Belum; hanya pemutar sampel latihan (T1) yang direncanakan |
+| TTS: pemutar sampel Before/After di daftar job (T1) | Kode selesai, tes hijau; belum dicoba di box |
+| TTS: serving, eval, trainer sendiri (T2-T4) | Belum |
 
 **Titik awal (sudah ada).**
 - Fine-tune **TTS** sudah ada sebagai metode (trainer Unsloth TTS dari galeri Transformer Lab,
