@@ -6,6 +6,8 @@ sisa **butir 2** (perintah satu baris untuk memasang model di mesin lain).
 
 Eksekutor: Claude Sonnet 5.5. Peninjau: Claude Opus 5.5 + pengguna.
 
+**Status (9 Desember 2026):** selesai dan dirilis di v0.59.0, diuji di box (lihat `docs/ROADMAP.md` §2). Perbaikan angka RAM benchmark di v0.59.1: "RAM puncak" di bawah kini "RAM needed (est.)" = ukuran file + memori anonim puncak, karena page cache model yang di-mmap membuat angka container tidak stabil. Belum diuji: perintah pasang di mesin x86 non-GPU sungguhan.
+
 ---
 
 ## 0. Kondisi hari ini (sudah dicek di kode)

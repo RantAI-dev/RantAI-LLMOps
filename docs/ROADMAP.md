@@ -16,7 +16,7 @@
 | Engine inference | Ollama, vLLM (multi-LoRA), SGLang (multi-LoRA) | ✅ Selesai |
 | Model keputusan (System One) | Fine-tune, serve, eval | ✅ Selesai |
 | **Weight edit** | Model Claude mengedit bobot model langsung, tanpa training | 🎯 **Prioritas 1**, belum dimulai |
-| CPU/Edge (benchmark, mesin edge, perintah pasang) | Tab CPU / Edge di Deploy, lihat §2 | 🟡 Kode selesai (v0.59.0), belum diuji di box |
+| CPU/Edge (benchmark, mesin edge, perintah pasang) | Tab CPU / Edge di Deploy, lihat §2 | ✅ Rilis v0.59.0, diuji di box 9 Des 2026 (perbaikan RAM benchmark: v0.59.1); belum dicoba di mesin x86 non-GPU sungguhan |
 | VLM, Speech, OCR, Platform | Lihat "Setelah Weight edit" | ⏳ Antre |
 
 ---
@@ -259,7 +259,7 @@ melayani di 4 core CPU. Selain itu, model keputusan (System One) kecil dan cocok
 1. **Pilihan kuantisasi saat export:** Q4_K_M, Q5_K_M, Q8_0, F16, dengan perkiraan ukuran file dan RAM.
 2. **Target deploy `llama-server`:** paket siap jalan (binari/container + GGUF + config)
    untuk x86 dan ARM64, termasuk perintah satu baris untuk mesin tujuan. Endpoint OpenAI-compatible.
-3. **Benchmark:** tok/s (prefill dan decode), waktu ke token pertama, RAM puncak, dan
+3. **Benchmark:** tok/s (prefill dan decode), waktu ke token pertama, perkiraan RAM yang dibutuhkan, dan
    **penurunan akurasi** dibanding model GPU di eval yang sama. Hasil tampil di Model Registry.
 4. **Model keputusan di CPU:** export dan serving GGUF untuk base lain selain Qwen3.5,
    atau jalur ONNX bila GGUF tidak bisa; ukur latensi per keputusan.
@@ -272,13 +272,34 @@ rinci sisa butir: `docs/RENCANA-CPU-EDGE.md`. Kondisi per butir:
 |---|---|
 | 1. Pilihan kuantisasi saat export | Sudah ada (`q8_0, f16, bf16, q4_k_m, q5_k_m`, tombol "Serve on Peregrine" meminta quant). Perkiraan ukuran/RAM tampil di dialog benchmark. |
 | 2. Target deploy + perintah satu baris | **Sebagian.** Perintah satu baris (binari dan Docker, model HF dan export fine-tune lewat link bertanda tangan 1 jam) sudah ada di tab CPU / Edge. "Paket" tidak dibuat; deploy dorong dari UI tidak ada karena Peregrine tak punya API kontrol dan autentikasi. |
-| 3. Benchmark | **Kode selesai.** tok/s prefill dan decode, TTFT perkiraan, RAM puncak, tier SIMD; riwayat per model/quant; hasil dari mesin lain bisa ditempel. Selisih akurasi dengan menautkan dua run eval yang sudah ada. Catatan: akurasi tampil di tab CPU / Edge, **bukan** di Model Registry. |
+| 3. Benchmark | **Selesai, diuji di box.** tok/s prefill dan decode, TTFT perkiraan, "RAM needed (est.)", tier SIMD; riwayat per model/quant; hasil dari mesin lain bisa ditempel. Selisih akurasi dengan menautkan dua run eval yang sudah ada. Catatan: akurasi tampil di tab CPU / Edge, **bukan** di Model Registry. RAM: lihat "Perbaikan RAM puncak" di bawah. |
 | 4. Model keputusan di CPU | Belum disentuh. |
-| 5. Registrasi mesin edge | **Kode selesai.** Daftar mesin, probe `/health` + `/v1/models`, model yang dilayani, waktu terakhir terlihat. "Versi model terpasang" = nama model dari probe (belum ada riwayat versi). |
+| 5. Registrasi mesin edge | **Selesai, diuji di box.** Daftar mesin, probe `/health` + `/v1/models`, model yang dilayani, waktu terakhir terlihat. "Versi model terpasang" = nama model dari probe (belum ada riwayat versi). |
 
-Butir 2, 3, 5 baru bisa disebut selesai setelah uji di box (`docs/RENCANA-CPU-EDGE.md` §4). Catatan: berkas
+**Hasil uji di box (9 Desember 2026, v0.59.0).** Semua lewat UI/API sungguhan, bukan mock:
+
+| Yang diuji | Hasil |
+|---|---|
+| Benchmark model yang sedang dilayani (qwen3-1.7b) | prefill 291 tok/s, decode 60 tok/s |
+| Benchmark HF Qwen2.5-0.5B-Instruct, Q4_K_M vs Q8_0 | Q4_K_M 732 / 181 tok/s; Q8_0 1148 / 159 tok/s (prefill / decode). Q4 lebih cepat di decode, Q8 di prefill. |
+| Benchmark export fine-tune (q4) | 733 / 171 tok/s |
+| Container bench | Dibersihkan setelah tiap run (`rantai-peregrine-bench` tidak tersisa). Peregrine tetap hidup dan tetap menjawab chat selama bench berjalan (angka bench memang lebih rendah bila ada trafik). |
+| Tautan akurasi end-to-end | Peregrine qwen3-1.7b 100% vs Ollama qwen2.5:3b 90% pada 20 baris sentimen. |
+| Mesin edge | Probe Online (9 ms, model terdaftar); pemblokiran SSRF bekerja. |
+| Unduh bertanda tangan | 401 bila tanda tangan diubah atau kedaluwarsa. 469 MB/s di dalam box; dari luar lewat relay VPN hanya ~70 KB/s (batas jaringan, bukan kode). |
+| Playwright | 11/11 lulus. |
+
+**Belum diuji:** menjalankan perintah pasang di mesin x86 non-GPU sungguhan. Butir 4 tidak disentuh. Catatan: berkas
 `src/lib/feature-status.ts` yang disebut di "Panduan umum" sudah tidak ada di repo, jadi tidak ada penanda
 status fitur untuk diubah.
+
+**Perbaikan RAM puncak (v0.59.1).** Pada model yang sama (qwen3-1.7b Q4_K_M, file 1,1 GB), "RAM puncak" terbaca
+1,29 GB di satu run dan 158 MB di run lain. Sebabnya: model di-`mmap`, dan page cache file dibebankan ke cgroup
+yang pertama menyentuhnya. Bila file sudah ada di cache (dari Peregrine atau bench sebelumnya), container bench
+hanya dikenai memori anonim (`anon` 153 MB, `file` 0 di `docker stats` cgroup v2). Sekarang yang dicatat adalah
+memori anonim puncak (KV cache dan buffer, stabil antar-run), dan kolom tabel menjadi **RAM needed (est.)** =
+ukuran file model + memori anonim puncak. Hasil lama yang hanya punya `peakRamBytes` tetap tampil, diberi tanda
+"measured, legacy". Hasil tempelan dari mesin lain tetap tanpa angka RAM.
 
 **Tahapan.** (a) kuantisasi + benchmark di box (CPU ARM GB10) → (b) paket `llama-server` →
 (c) uji di satu mesin x86 tanpa GPU → (d) model keputusan di CPU → (e) registrasi mesin.
