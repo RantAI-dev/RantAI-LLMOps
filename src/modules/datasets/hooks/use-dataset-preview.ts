@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 
 /** `vision: true` marks an image dataset: its "image" column holds dataset paths (one per line), not data URLs. */
-export type DatasetPreview = { columns: string[]; rows: Array<Record<string, string>>; vision?: boolean };
+/** `speech: true` marks a speech dataset: its "audio" column holds dataset paths (`audio/0001.wav`) played through /api/datasets/speech/<id>/audio. */
+export type DatasetPreview = { columns: string[]; rows: Array<Record<string, string>>; vision?: boolean; speech?: boolean };
 export type PreviewState = "loading" | "ready" | "empty" | "error";
 
 /**

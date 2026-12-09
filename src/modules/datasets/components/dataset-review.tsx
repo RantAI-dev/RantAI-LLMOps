@@ -2,6 +2,7 @@
 
 import { AlertTriangle, CheckCircle2 } from "lucide-react";
 
+import type { SpeechZipResult } from "@/modules/datasets/lib/speech-zip";
 import type { DecisionReview, TextReview, VisionReview } from "@/modules/datasets/lib/review";
 
 const FORMAT_LABEL = { jsonl: "JSONL", csv: "CSV", json: "JSON array", pairs: "prompt | completion lines" } as const;
@@ -219,6 +220,70 @@ export function VisionReviewView({ review, thumbs }: { review: VisionReview; thu
                   </td>
                   <td className="max-w-[12rem] break-words px-2 py-1 text-ink">{row.user}</td>
                   <td className="max-w-[12rem] break-words px-2 py-1 text-ink">{row.assistant}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * What a speech dataset (a ZIP of audio and transcripts) will look like once saved: rows that passed, hours of
+ * audio, the problems found per row (the clips that cannot be decoded, are too short or too long, or are
+ * missing), and the first rows. The clips were already decoded in the browser to get here.
+ */
+export function SpeechReviewView({ result, zipBytes }: { result: SpeechZipResult; zipBytes: number }) {
+  const { report } = result;
+  const minutes = report.totalSeconds / 60;
+  const shown = report.problems.slice(0, 8);
+  return (
+    <div className="space-y-2" aria-live="polite">
+      <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+        <Chip tone={report.blocked ? "bad" : "ok"}>
+          {report.blocked ? <AlertTriangle className="size-3" aria-hidden /> : <CheckCircle2 className="size-3" aria-hidden />}
+          {report.okRows.toLocaleString()} of {report.rows.toLocaleString()} rows usable
+        </Chip>
+        {report.evalRows > 0 ? <Chip>{report.evalRows.toLocaleString()} eval rows</Chip> : null}
+        <Chip>{minutes >= 90 ? `${(minutes / 60).toFixed(1)} h of audio` : `${minutes.toFixed(1)} min of audio`}</Chip>
+        <Chip>{report.sampleRate / 1000} kHz mono WAV</Chip>
+        <Chip>{formatBytes(zipBytes)}</Chip>
+      </div>
+      {report.blockReason ? (
+        <p role="alert" className="rounded-md border border-danger-border bg-danger-soft px-3 py-2 text-[12px] leading-4 text-danger">
+          {report.blockReason}
+        </p>
+      ) : null}
+      {shown.length > 0 ? (
+        <ul className="list-disc pl-4 text-[11px] leading-4 text-ink-soft">
+          {shown.map((p, i) => (
+            <li key={`${p.file}-${p.line}-${i}`}>
+              {p.file} line {p.line}: {p.why}
+            </li>
+          ))}
+          {report.problems.length > shown.length ? <li>and {report.problems.length - shown.length} more</li> : null}
+        </ul>
+      ) : null}
+      {result.sample.length > 0 ? (
+        <div className="max-h-56 overflow-auto rounded-md border border-border">
+          <table className="w-full text-[11px]">
+            <thead className="sticky top-0 bg-surface-2 text-ink-soft">
+              <tr>
+                <th className="px-2 py-1 text-left font-medium">Clip</th>
+                <th className="px-2 py-1 text-right font-medium">Length</th>
+                <th className="px-2 py-1 text-left font-medium">Transcript</th>
+              </tr>
+            </thead>
+            <tbody>
+              {result.sample.map((row, i) => (
+                <tr key={i} className="border-t border-border align-top">
+                  <td className="px-2 py-1">
+                    <code className="break-all text-[10px] text-ink-soft">{row.audio}</code>
+                  </td>
+                  <td className="px-2 py-1 text-right tabular-nums text-ink-soft">{row.durationSec.toFixed(1)} s</td>
+                  <td className="max-w-[16rem] break-words px-2 py-1 text-ink">{row.text}</td>
                 </tr>
               ))}
             </tbody>

@@ -86,7 +86,7 @@ export function destinationFrom(get: (k: string) => string | null | undefined): 
   return { kind: "workspace" };
 }
 
-const s3Base = (dest: Extract<DatasetDestination, { kind: "s3" }>, id: string) =>
+export const s3Base = (dest: Extract<DatasetDestination, { kind: "s3" }>, id: string) =>
   `${dest.prefix ? `${dest.prefix}/` : ""}${id}/`;
 
 /** What to pick in Fine-tune: the workspace id, or the `s3://` prefix holding the files. */
@@ -119,7 +119,7 @@ async function tlJson<T>(res: Response, what: string): Promise<T> {
 }
 
 /** One file into a TL dataset at `relpath`, through the chunked-upload API (the only path that honours relpath). */
-async function tlUploadFile(id: string, relpath: string, bytes: Uint8Array): Promise<void> {
+export async function tlUploadFile(id: string, relpath: string, bytes: Uint8Array): Promise<void> {
   const init = await tlJson<{ upload_id?: string }>(
     await tlFetch(`/upload/init`, {
       method: "POST",
@@ -163,7 +163,7 @@ async function tlUploadFile(id: string, relpath: string, bytes: Uint8Array): Pro
   }
 }
 
-async function tlUploadText(id: string, filename: string, content: string): Promise<void> {
+export async function tlUploadText(id: string, filename: string, content: string): Promise<void> {
   const form = new FormData();
   form.append("files", new Blob([content], { type: "application/jsonl" }), filename);
   const res = await tlFetch(`/data/fileupload?dataset_id=${encodeURIComponent(id)}`, { method: "POST", body: form, timeoutMs: 120_000 });
@@ -402,9 +402,9 @@ export type VisionPreview = {
   rowsInPreview: number;
 };
 
-const PREVIEW_READ_BYTES = 512 * 1024;
+export const PREVIEW_READ_BYTES = 512 * 1024;
 /** The first `max` bytes of a response body as text; the rest of the stream is dropped. */
-async function readHead(res: Response, max: number): Promise<{ text: string; truncated: boolean }> {
+export async function readHead(res: Response, max: number): Promise<{ text: string; truncated: boolean }> {
   if (!res.body) return { text: await res.text(), truncated: false };
   const reader = res.body.getReader();
   const chunks: Uint8Array[] = [];

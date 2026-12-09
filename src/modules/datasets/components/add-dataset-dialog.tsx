@@ -18,7 +18,11 @@ import { Progress } from "@/components/ui/progress";
 import { Textarea } from "@/components/ui/textarea";
 import { MAX_DATASET_BYTES, PREVIEW_BYTES } from "@/lib/dataset-ingest";
 import { DEFAULT_VISION_DATASET_MAX_BYTES } from "@/lib/vision-limits";
-import { DecisionReviewView, TextReviewView, VisionReviewView } from "@/modules/datasets/components/dataset-review";
+import { DecisionReviewView, SpeechReviewView, TextReviewView, VisionReviewView } from "@/modules/datasets/components/dataset-review";
+import { useSpeechZip } from "@/modules/datasets/hooks/use-speech-zip";
+import { SPEECH_PURPOSE_RATE, type SpeechPurpose } from "@/lib/speech-schema";
+import { SpeechClientError, uploadSpeechDataset } from "@/modules/datasets/lib/speech-upload";
+import { renderSpeechClips } from "@/modules/datasets/lib/speech-zip";
 import {
   reviewDecision,
   reviewText,
@@ -30,7 +34,7 @@ import {
 import { VisionClientError, uploadVisionDataset } from "@/modules/datasets/lib/vision-upload";
 import { extractZip, imageDataUrl, listZip, normalizeZipListing, type VisionZipLayout } from "@/modules/datasets/lib/vision-zip";
 
-type Kind = "text" | "decision" | "vision";
+type Kind = "text" | "decision" | "vision" | "speech";
 type Source = "file" | "paste" | "hf";
 type S3Config = { configured: boolean; buckets: string[]; defaultBucket: string; defaultPrefix: string };
 type AddResponse = { id?: string; ref?: string; error?: string; evalSetId?: string; evalSetError?: string };
@@ -223,6 +227,7 @@ function AddDatasetBody({
   const [zipError, setZipError] = useState<string | null>(null);
   const [zip, setZip] = useState<OpenZip | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const [purpose, setPurpose] = useState<SpeechPurpose>("asr");
   const [phase, setPhase] = useState("");
   const [busy, setBusy] = useState(false);
   const [pct, setPct] = useState<number | null>(null);
@@ -265,7 +270,7 @@ function AddDatasetBody({
     // eslint-disable-next-line react-hooks/set-state-in-effect -- clear the previous review before the async re-check
     setReview(null);
     const run = async (): Promise<Exclude<Review, VisionReview> | null> => {
-      if (kind === "vision") return null; // a ZIP is read by the effect below
+      if (kind === "vision" || kind === "speech") return null; // a ZIP is read by its own effect / hook
       let text: string;
       let filename = "";
       let partial = false;
@@ -352,30 +357,37 @@ function AddDatasetBody({
     };
   }, [kind, evalFile]);
 
+  const speechZip = useSpeechZip(file, purpose, kind === "speech");
+
   const chooseFile = (f: File | null) => {
     setFile(f);
     setError(null);
     if (f && !nameTouched.current) setName(slugFromFile(f.name));
   };
 
+  const speech = kind === "speech";
   const vision = kind === "vision";
-  const hf = source === "hf" && !vision;
-  const tooBig = vision
+  // A ZIP picker (image or speech datasets) instead of a text file / paste / Hugging Face source.
+  const zipKind = vision || speech;
+  const hf = source === "hf" && !zipKind;
+  const tooBig = zipKind
     ? !!file && file.size > DEFAULT_VISION_DATASET_MAX_BYTES
     : (file && file.size > MAX_DATASET_BYTES) || (evalFile && evalFile.size > MAX_DATASET_BYTES);
-  const reviewOk = vision
+  const reviewOk = speech
+    ? speechZip.status === "ready" && !speechZip.zip.result.report.blocked
+    : vision
     ? visionReview !== null && !visionReview.blocked && zip !== null
     : review !== null && !review.blocked && !(kind === "decision" && evalFile && (!evalReview || evalReview.blocked));
-  const hasInput = hf ? hfId.trim().length > 0 : vision ? file !== null : source === "file" ? file !== null : pasted.trim().length > 0;
+  const hasInput = hf ? hfId.trim().length > 0 : zipKind ? file !== null : source === "file" ? file !== null : pasted.trim().length > 0;
   const canSubmit =
-    !busy && !readingZip && name.trim().length > 0 && hasInput && !tooBig && (hf || reviewOk) && !(dest === "s3" && !hf && !bucket.trim());
+    !busy && !readingZip && speechZip.status !== "reading" && name.trim().length > 0 && hasInput && !tooBig && (hf || reviewOk) && !(dest === "s3" && !hf && !bucket.trim());
 
   const switchKind = (k: Kind) => {
     setKind(k);
     setError(null);
     // The picked file belongs to one kind (a ZIP is not a JSONL): start the other kind with an empty picker.
-    if ((k === "vision") !== vision) setFile(null);
-    if (k === "vision") {
+    if (((k === "vision" || k === "speech") !== zipKind) || (zipKind && k !== kind)) setFile(null);
+    if (k === "vision" || k === "speech") {
       setSource("file");
       setEvalFile(null);
     }
@@ -429,8 +441,46 @@ function AddDatasetBody({
     }
   };
 
+  const submitSpeech = async () => {
+    if (speechZip.status !== "ready") return;
+    const { bytes, result } = speechZip.zip;
+    const ctl = new AbortController();
+    abortRef.current = ctl;
+    setBusyBoth(true);
+    setError(null);
+    setPct(0);
+    setPhase("Starting…");
+    try {
+      const bySrc = new Map(result.clips.map((c) => [c.relpath, c]));
+      const uploaded = await uploadSpeechDataset({
+        name: name.trim(),
+        purpose,
+        destination: dest === "s3" ? { kind: "s3", bucket: bucket.trim(), prefix: prefix.trim() } : { kind: "workspace" },
+        clips: result.clips.map((c) => ({ relpath: c.relpath, bytes: c.bytes })),
+        renderClips: (paths) => renderSpeechClips(bytes, paths.map((p) => bySrc.get(p)!), purpose),
+        trainText: result.trainJsonl,
+        evalText: result.evalJsonl ?? null,
+        signal: ctl.signal,
+        onProgress: (p) => {
+          setPct(p.pct);
+          setPhase(p.phase === "init" ? "Starting…" : p.phase === "audio" ? `Uploading audio… ${p.pct}%` : "Validating every row against the stored clips…");
+        },
+      });
+      toast.success(`Dataset "${uploaded.id}" added (${(uploaded.rows ?? result.report.trainRows).toLocaleString()} rows, ${((uploaded.totalSeconds ?? result.report.totalSeconds) / 60).toFixed(1)} min of audio).`);
+      onAdded(uploaded.ref, uploaded.id);
+      onClose();
+    } catch (err) {
+      setError(err instanceof SpeechClientError || err instanceof Error ? err.message : "Could not add the dataset");
+      setBusyBoth(false);
+      setPct(null);
+    } finally {
+      abortRef.current = null;
+    }
+  };
+
   const submit = async () => {
     if (!canSubmit) return;
+    if (speech) return submitSpeech();
     if (vision) return submitVision();
     setBusyBoth(true);
     setError(null);
@@ -490,7 +540,13 @@ function AddDatasetBody({
       <DialogHeader>
         <DialogTitle className="text-primary">Add dataset</DialogTitle>
         <DialogDescription>
-          {vision ? (
+          {speech ? (
+            <>
+              A ZIP with <code>train.jsonl</code> (required), <code>eval.jsonl</code> (optional) and an <code>audio/</code> folder. Each row is{" "}
+              <code>{`{"audio": "audio/0001.wav", "text": "…"}`}</code>. Clips (wav, mp3, flac, ogg, m4a or webm) are converted to mono WAV in this
+              browser, then checked, before anything is uploaded.
+            </>
+          ) : vision ? (
             <>
               A ZIP with <code>train.jsonl</code> (required), <code>eval.jsonl</code> (optional) and an <code>images/</code> folder. Each
               row is <code>{`{"messages": [...]}`}</code> with <code>{`{"type": "image", "image": "images/x.jpg"}`}</code> parts. It is checked
@@ -533,11 +589,27 @@ function AddDatasetBody({
               { id: "text", label: "Text (SFT / GRPO)" },
               { id: "decision", label: "Decision (System One)" },
               { id: "vision", label: "Vision (images)" },
+              { id: "speech", label: "Speech (audio + text)" },
             ]}
           />
+          {speech ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-[12px] font-medium text-ink">Purpose</span>
+              <Segmented
+                label="Purpose"
+                value={purpose}
+                onChange={setPurpose}
+                disabled={busy}
+                options={[
+                  { id: "asr", label: `Speech recognition (${SPEECH_PURPOSE_RATE.asr / 1000} kHz)` },
+                  { id: "tts", label: `Text-to-speech (${SPEECH_PURPOSE_RATE.tts / 1000} kHz)` },
+                ]}
+              />
+            </div>
+          ) : null}
         </div>
 
-        {vision ? null : (
+        {zipKind ? null : (
         <Segmented
           label="Source"
           value={source}
@@ -559,14 +631,14 @@ function AddDatasetBody({
             <FileDrop
               id="dataset-file"
               file={file}
-              accept={vision ? ".zip,application/zip" : kind === "decision" ? ".jsonl,.ndjson,.json" : ".jsonl,.ndjson,.json,.csv"}
-              hint={vision ? `.zip · up to ${VISION_MAX_GB} GB` : `${kind === "decision" ? ".jsonl or .json" : ".jsonl, .json or .csv"} · up to ${MAX_MB} MB`}
+              accept={zipKind ? ".zip,application/zip" : kind === "decision" ? ".jsonl,.ndjson,.json" : ".jsonl,.ndjson,.json,.csv"}
+              hint={zipKind ? `.zip · up to ${VISION_MAX_GB} GB` : `${kind === "decision" ? ".jsonl or .json" : ".jsonl, .json or .csv"} · up to ${MAX_MB} MB`}
               disabled={busy}
               onFile={chooseFile}
             />
             {tooBig ? (
               <p role="alert" className="text-[12px] text-danger">
-                That file is over the {vision ? `${VISION_MAX_GB} GB` : `${MAX_MB} MB`} limit.
+                That file is over the {zipKind ? `${VISION_MAX_GB} GB` : `${MAX_MB} MB`} limit.
               </p>
             ) : null}
             {kind === "decision" ? (
@@ -638,6 +710,17 @@ function AddDatasetBody({
           </div>
         )}
 
+        {speech && speechZip.status === "reading" ? (
+          <p className="text-[11px] text-ink-soft">
+            {speechZip.total > 0 ? `Converting audio ${speechZip.done.toLocaleString()} / ${speechZip.total.toLocaleString()}…` : "Reading the ZIP…"}
+          </p>
+        ) : null}
+        {speech && speechZip.status === "error" ? (
+          <p role="alert" className="rounded-md border border-danger-border bg-danger-soft px-3 py-2 text-[12px] leading-4 text-danger">
+            {speechZip.message}
+          </p>
+        ) : null}
+        {speech && speechZip.status === "ready" ? <SpeechReviewView result={speechZip.zip.result} zipBytes={speechZip.zip.zipBytes} /> : null}
         {vision && readingZip ? <p className="text-[11px] text-ink-soft">Reading the ZIP and checking every row…</p> : null}
         {vision && zipError ? (
           <p role="alert" className="rounded-md border border-danger-border bg-danger-soft px-3 py-2 text-[12px] leading-4 text-danger">
@@ -697,7 +780,7 @@ function AddDatasetBody({
           <div role="status" className="space-y-1">
             <Progress value={pct} className="h-1.5" />
             <p className="text-[11px] text-ink-soft">
-              {vision ? phase : pct < 100 ? `Uploading… ${pct}%` : "Validating every row and saving…"}
+              {zipKind ? phase : pct < 100 ? `Uploading… ${pct}%` : "Validating every row and saving…"}
             </p>
           </div>
         ) : null}
@@ -715,7 +798,7 @@ function AddDatasetBody({
       </div>
 
       <DialogFooter>
-        {busy && vision ? (
+        {busy && zipKind ? (
           <Button type="button" variant="outline" onClick={() => abortRef.current?.abort()}>
             Cancel upload
           </Button>

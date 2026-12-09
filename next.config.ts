@@ -30,6 +30,8 @@ const contentSecurityPolicy = [
   scriptSrc,
   connectSrc,
   "font-src 'self' data:",
+  // Audio players: a same-origin file, a recording or a converted clip held in the page (blob:), a data: clip of a dataset preview.
+  "media-src 'self' blob: data:",
   "frame-ancestors 'none'",
   "base-uri 'self'",
   "form-action 'self'",
@@ -39,7 +41,7 @@ const securityHeaders = [
   { key: "X-Frame-Options", value: "DENY" },
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-  { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+  { key: "Permissions-Policy", value: "camera=(), microphone=(self), geolocation=()" },
   { key: "Content-Security-Policy", value: contentSecurityPolicy },
 ];
 

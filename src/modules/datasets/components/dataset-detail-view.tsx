@@ -23,6 +23,7 @@ import {
   searchFieldClassName,
 } from "@/modules/datasets/constants/dataset-ui";
 import { useDatasetPreview } from "@/modules/datasets/hooks/use-dataset-preview";
+import { audioDataUrlOf } from "@/modules/datasets/lib/audio-cell";
 import { formatDate, formatDateTime, formatNumber, sourceLabel } from "@/modules/datasets/lib/utils";
 import type { Dataset, HuggingFaceDatasetSource } from "@/modules/datasets/types";
 import { cn } from "@/lib/utils";
@@ -139,7 +140,7 @@ export function DatasetDetailView({
               Loading dataset rows…
             </p>
           ) : previewState === "ready" ? (
-            <RealPreviewTable datasetId={dataset.id} columns={preview.columns} rows={filteredRows} vision={preview.vision === true} />
+            <RealPreviewTable datasetId={dataset.id} columns={preview.columns} rows={filteredRows} vision={preview.vision === true} speech={preview.speech === true} />
           ) : (
             <p className="rounded-lg border border-dashed border-hairline px-4 py-8 text-center text-[13px] text-ink-soft">
               No preview available for this dataset.
@@ -195,7 +196,17 @@ const isImageCell = (v: string | undefined): boolean => typeof v === "string" &&
  * Face dataset, as Transformer Lab serialises it), or, for an image dataset, the paths in its "image" column,
  * served by /api/datasets/vision/<id>/image. Everything else is text.
  */
-function PreviewCell({ id, column, value, vision }: { id: string; column: string; value: string; vision: boolean }) {
+function PreviewCell({ id, column, value, vision, speech }: { id: string; column: string; value: string; vision: boolean; speech: boolean }) {
+  const dataAudio = audioDataUrlOf(value);
+  if (dataAudio) return <audio controls preload="none" src={dataAudio} className="h-8 w-56" aria-label={column} />;
+  if (speech && column === "audio" && value.startsWith("audio/")) {
+    return (
+      <div className="space-y-0.5">
+        <audio controls preload="none" src={`/api/datasets/speech/${encodeURIComponent(id)}/audio?path=${encodeURIComponent(value)}`} className="h-8 w-56" aria-label={value} />
+        <code className="block break-all text-[10px] text-ink-soft">{value}</code>
+      </div>
+    );
+  }
   if (isImageCell(value)) {
     // eslint-disable-next-line @next/next/no-img-element -- a data: URL cell; next/image cannot optimise it
     return <img src={value} alt={column} loading="lazy" className="max-h-16 max-w-[16rem] rounded border border-hairline bg-white object-contain" />;
@@ -231,11 +242,13 @@ function RealPreviewTable({
   columns,
   rows,
   vision,
+  speech,
 }: {
   datasetId: string;
   columns: string[];
   rows: Array<Record<string, string>>;
   vision: boolean;
+  speech: boolean;
 }) {
   if (rows.length === 0) {
     return (
@@ -260,10 +273,10 @@ function RealPreviewTable({
           {rows.map((row, i) => (
             <TableRow key={i}>
               {columns.map((c) => {
-                const picture = isImageCell(row[c]) || (vision && c === "image");
+                const picture = isImageCell(row[c]) || (vision && c === "image") || audioDataUrlOf(row[c]) !== null || (speech && c === "audio");
                 return (
                   <TableCell key={c} className={picture ? "align-top" : "max-w-[280px] truncate align-top"} title={picture ? undefined : row[c]}>
-                    <PreviewCell id={datasetId} column={c} value={row[c] ?? ""} vision={vision} />
+                    <PreviewCell id={datasetId} column={c} value={row[c] ?? ""} vision={vision} speech={speech} />
                   </TableCell>
                 );
               })}

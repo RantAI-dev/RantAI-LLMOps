@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 
 import { previewTlDataset } from "@/lib/finetune";
+import { previewSpeechDataset } from "@/lib/speech-dataset";
 import { previewVisionDataset } from "@/lib/vision-dataset";
 
 export const runtime = "nodejs";
@@ -22,6 +23,10 @@ export async function GET(req: NextRequest) {
     // (`vision: true`); the detail view shows them through /api/datasets/vision/<id>/image.
     const vision = await previewVisionDataset(id, Math.min(limit, 25)).catch(() => null);
     if (vision) return Response.json(vision);
+    // A speech dataset (train.jsonl + speech.json + audio/) is read here too: rows come back with relative audio
+    // paths (`speech: true`); the detail view plays them through /api/datasets/speech/<id>/audio.
+    const speech = await previewSpeechDataset(id, req.nextUrl.searchParams.has("limit") ? Math.min(limit, 50) : 50).catch(() => null);
+    if (speech) return Response.json(speech);
     // Image cells of other datasets (HF image columns) arrive as `data:image/...;base64,` strings and are kept as they are.
     const preview = await previewTlDataset(id, limit);
     return Response.json(preview);
