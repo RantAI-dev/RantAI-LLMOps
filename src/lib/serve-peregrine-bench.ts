@@ -4,7 +4,11 @@
  * `peregrine bench -m <file> --json` runs in a throwaway container from the same image Peregrine serves from:
  * the model volume is mounted read-only, the container has no network, and its CPU and memory are capped, so
  * the run cannot touch the serving Peregrine's files or reach anything. The bench prints throughput but not
- * memory, so the peak RAM is sampled from `docker stats` while the container lives.
+ * memory, so it is sampled from `docker stats` while the container lives. The model is mmap'd, so its page
+ * cache is charged to whichever cgroup touched it first: the container's total usage swings from ~1.3 GB (cold)
+ * to ~160 MB (file already cached by Peregrine or an earlier run) for the same model. Only the anonymous memory
+ * (KV cache, buffers) is stable, so that is what is reported, and the RAM an edge machine needs is estimated as
+ * the weights file plus that working memory.
  *
  * Flow (same shape as the Peregrine deploy):
  *   1. `parsePeregrineBenchRequest` validates; the single-operation mutex (`acquireEngineOp`) is taken so a
@@ -31,8 +35,10 @@ import {
 import {
   BENCH_LIMITS,
   BenchParseError,
+  anonFromStats,
   memoryFromStats,
   parseBenchOutput,
+  ramNeededBytes,
   quantOfFile,
   type BenchSource,
   type PeregrineBenchStatus,
@@ -229,7 +235,7 @@ type Plan = {
 async function runBenchContainer(
   plan: Plan,
   opts: { pollMs?: number } = {}
-): Promise<{ code: number; logs: string; peakRamBytes: number | null }> {
+): Promise<{ code: number; logs: string; peakRamBytes: number | null; peakAnonBytes: number | null }> {
   const pollMs = opts.pollMs ?? STATS_POLL_MS;
   await dockerRemove(BENCH_CONTAINER).catch(() => {});
   const memLimit = Math.ceil(plan.estimatedRamBytes + 2 * GIB);
@@ -273,6 +279,7 @@ async function runBenchContainer(
     if (started.status >= 400) throw new Error(`Could not start the benchmark container (Docker ${started.status})`);
 
     let peak: number | null = null;
+    let peakAnon: number | null = null;
     let finished = false;
     const waiting = dockerWait(BENCH_CONTAINER, BENCH_TIMEOUT_MS).finally(() => {
       finished = true;
@@ -286,6 +293,8 @@ async function runBenchContainer(
         const sample = await dockerStats(BENCH_CONTAINER);
         const used = sample.status === 200 ? memoryFromStats(sample.json) : null;
         if (used !== null && (peak === null || used > peak)) peak = used;
+        const anon = sample.status === 200 ? anonFromStats(sample.json) : null;
+        if (anon !== null && (peakAnon === null || anon > peakAnon)) peakAnon = anon;
       } catch {
         /* a missed sample is not a failure */
       }
@@ -295,7 +304,7 @@ async function runBenchContainer(
     const waited = await waiting;
     const code = (waited.json as { StatusCode?: number } | null)?.StatusCode ?? 1;
     const logs = await dockerLogs(BENCH_CONTAINER, 400).catch(() => null);
-    return { code, logs: logs?.text ?? "", peakRamBytes: peak };
+    return { code, logs: logs?.text ?? "", peakRamBytes: peak, peakAnonBytes: peakAnon };
   } finally {
     await dockerRemove(BENCH_CONTAINER).catch(() => {});
   }
@@ -325,7 +334,7 @@ async function runBenchBackground(plan: Plan): Promise<void> {
     }
 
     state = { ...state, phase: "running", message: `Benchmarking ${plan.localFile} on ${plan.threads} CPU threads…` };
-    const { code, logs, peakRamBytes } = await runBenchContainer(plan);
+    const { code, logs, peakRamBytes, peakAnonBytes } = await runBenchContainer(plan);
     if (code !== 0) {
       throw new Error(
         code === 137
@@ -352,6 +361,8 @@ async function runBenchBackground(plan: Plan): Promise<void> {
         decodeTokS: parsed.decodeTokS,
         ttftMsApprox: parsed.ttftMsApprox,
         peakRamBytes,
+        peakAnonBytes,
+        ramNeededBytes: ramNeededBytes(plan.fileBytes, peakAnonBytes),
         fileBytes: plan.fileBytes,
         file: plan.localFile,
         quant: plan.quant,

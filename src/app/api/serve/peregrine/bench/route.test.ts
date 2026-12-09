@@ -32,7 +32,7 @@ const done = (over: Partial<PeregrineBenchStatus["result"] & object> = {}): Pere
   finishedAt: "2026-12-09T08:01:00.000Z",
   target: { source: "hf", label: "Qwen/Qwen2.5-0.5B-Instruct-GGUF", hfRepo: "Qwen/Qwen2.5-0.5B-Instruct-GGUF", fineTuneTag: null, file: "q4.gguf", quant: "Q4_K_M", fileBytes: 400, threads: 4, promptTokens: 512, tokens: 128, estimatedRamBytes: 1 },
   result: {
-    prefillTokS: 800, decodeTokS: 40, ttftMsApprox: 640, peakRamBytes: 700_000_000, fileBytes: 400, file: "q4.gguf", quant: "Q4_K_M",
+    prefillTokS: 800, decodeTokS: 40, ttftMsApprox: 640, peakRamBytes: 700_000_000, peakAnonBytes: 150_000_000, ramNeededBytes: 150_000_400, fileBytes: 400, file: "q4.gguf", quant: "Q4_K_M",
     simdTier: "neon", threads: 4, promptTokens: 512, tokens: 128, image: "img",
     startedAt: "2026-12-09T08:00:00.000Z", finishedAt: "2026-12-09T08:01:00.000Z", ...over,
   },
@@ -74,7 +74,7 @@ describe("/api/serve/peregrine/bench", () => {
     expect(saved[0]).toMatchObject({
       machine: { kind: "box" },
       model: { label: "Qwen/Qwen2.5-0.5B-Instruct-GGUF", source: "hf", hfRepo: "Qwen/Qwen2.5-0.5B-Instruct-GGUF", file: "q4.gguf", quant: "Q4_K_M", fileBytes: 400 },
-      result: { prefillTokS: 800, decodeTokS: 40, ttftMsApprox: 640, peakRamBytes: 700_000_000, threads: 4, promptTokens: 512, tokens: 128 },
+      result: { prefillTokS: 800, decodeTokS: 40, ttftMsApprox: 640, peakRamBytes: 700_000_000, peakAnonBytes: 150_000_000, ramNeededBytes: 150_000_400, threads: 4, promptTokens: 512, tokens: 128 },
     });
   });
 

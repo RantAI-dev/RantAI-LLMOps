@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { fmtAgo, fmtBytes, fmtDeltaPts, fmtMs, fmtPct, fmtRate, groupBenchmarks, type BenchRow } from "@/modules/serve/lib/edge-view";
+import { fmtAgo, fmtBytes, fmtDeltaPts, fmtMs, fmtPct, fmtRate, groupBenchmarks, ramCell, type BenchRow } from "@/modules/serve/lib/edge-view";
 
 const GIB = 1024 ** 3;
 let n = 0;
@@ -79,5 +79,24 @@ describe("groupBenchmarks", () => {
     const groups = groupBenchmarks([row({ repo: "a/old", createdAt: 1 }), row({ repo: "b/new", createdAt: 9, quant: null })]);
     expect(groups.map((g) => g.key)).toEqual(["b/new", "a/old"]);
     expect(groups[0].rows[0].model.quant).toBeNull();
+  });
+});
+
+describe("ramCell", () => {
+  const base = row({ bytes: GIB });
+  it("shows the estimate (weights + working memory) for a new result", () => {
+    const c = ramCell({ ...base, result: { ...base.result, peakAnonBytes: 0.15 * GIB, ramNeededBytes: 1.15 * GIB } });
+    expect(c.kind).toBe("estimate");
+    expect(c.bytes).toBe(1.15 * GIB);
+    expect(c.tooltip).toMatch(/weights/);
+    expect(c.tooltip).toMatch(/working memory/);
+  });
+  it("keeps a result stored before v0.59.1 visible, marked as the legacy measured reading", () => {
+    const c = ramCell(base); // only peakRamBytes
+    expect(c).toMatchObject({ kind: "measured", bytes: GIB });
+    expect(c.tooltip).toMatch(/older version/);
+  });
+  it("has nothing for a pasted result", () => {
+    expect(ramCell({ ...base, result: { ...base.result, peakRamBytes: null } })).toMatchObject({ kind: "none", bytes: null });
   });
 });

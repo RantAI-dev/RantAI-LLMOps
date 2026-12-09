@@ -7,7 +7,9 @@ import {
   buildAccuracyLink,
   BenchParseError,
   datasetFingerprint,
+  anonFromStats,
   memoryFromStats,
+  ramNeededBytes,
   parseBenchOutput,
   quantOfFile,
 } from "@/lib/cpu-bench";
@@ -82,6 +84,35 @@ describe("memoryFromStats", () => {
     expect(memoryFromStats(null)).toBeNull();
     expect(memoryFromStats({ memory_stats: {} })).toBeNull();
     expect(memoryFromStats({ memory_stats: { usage: 0 } })).toBeNull();
+  });
+});
+
+describe("anonFromStats", () => {
+  it("reads the anonymous memory (cgroup v2 anon, v1 total_rss/rss) and ignores the page cache", () => {
+    expect(anonFromStats({ memory_stats: { usage: 1_300, stats: { anon: 150, file: 1_150, inactive_file: 0 } } })).toBe(150);
+    expect(anonFromStats({ memory_stats: { stats: { total_rss: 200 } } })).toBe(200);
+    expect(anonFromStats({ memory_stats: { stats: { rss: 90 } } })).toBe(90);
+  });
+  it("is the same cold and warm: only the file cache differs between the two", () => {
+    const cold = { memory_stats: { usage: 1_300, stats: { anon: 150, file: 1_150, active_file: 1_150, inactive_file: 0 } } };
+    const warm = { memory_stats: { usage: 158, stats: { anon: 150, file: 0, active_file: 0, inactive_file: 0 } } };
+    expect(memoryFromStats(cold)).not.toBe(memoryFromStats(warm)); // the old number: unreliable
+    expect(anonFromStats(cold)).toBe(anonFromStats(warm));
+  });
+  it("is null when the sample has no anonymous figure", () => {
+    expect(anonFromStats(null)).toBeNull();
+    expect(anonFromStats({ memory_stats: { usage: 5, stats: {} } })).toBeNull();
+    expect(anonFromStats({ memory_stats: { stats: { anon: 0 } } })).toBeNull();
+  });
+});
+
+describe("ramNeededBytes", () => {
+  it("is the weights file plus the working memory, and null when either is unknown", () => {
+    expect(ramNeededBytes(1_100, 150)).toBe(1_250);
+    expect(ramNeededBytes(null, 150)).toBeNull();
+    expect(ramNeededBytes(1_100, null)).toBeNull();
+    expect(ramNeededBytes(0, 150)).toBeNull();
+    expect(ramNeededBytes(1_100, 0)).toBeNull();
   });
 });
 

@@ -48,6 +48,8 @@ export function recordFromStatus(status: PeregrineBenchStatus | null | undefined
       decodeTokS: result.decodeTokS,
       ttftMsApprox: result.ttftMsApprox,
       peakRamBytes: result.peakRamBytes,
+      peakAnonBytes: result.peakAnonBytes ?? null,
+      ramNeededBytes: result.ramNeededBytes ?? null,
       simdTier: result.simdTier,
       threads: result.threads,
       promptTokens: result.promptTokens,

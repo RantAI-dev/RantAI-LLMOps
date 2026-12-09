@@ -22,6 +22,7 @@ import {
   fmtRate,
   groupBenchmarks,
   machineName,
+  ramCell,
   type BenchRow,
 } from "@/modules/serve/lib/edge-view";
 
@@ -141,8 +142,8 @@ export function CpuBenchSection({ benchmarks, loading, error, machines, capacity
                 <th className={th} title="Time to read the prompt plus one step: close to, not exactly, the first token">
                   TTFT ≈
                 </th>
-                <th className={th} title="Highest memory the benchmark used (page cache not counted)">
-                  Peak RAM
+                <th className={th} title="Estimate for sizing an edge machine: the model weights plus the working memory (KV cache, buffers) the benchmark used">
+                  RAM needed (est.)
                 </th>
                 <th className={th}>Threads</th>
                 <th className={th}>CPU tier</th>
@@ -170,7 +171,17 @@ export function CpuBenchSection({ benchmarks, loading, error, machines, capacity
                       {r.fastest ? <span className="ml-1.5 rounded bg-success-soft px-1.5 py-0.5 text-[10px] font-medium text-success">fastest</span> : null}
                     </td>
                     <td className={td}>{fmtMs(r.result.ttftMsApprox)}</td>
-                    <td className={td}>{fmtBytes(r.result.peakRamBytes)}</td>
+                    <td className={td}>
+                      {(() => {
+                        const ram = ramCell(r);
+                        return (
+                          <span title={ram.tooltip}>
+                            {fmtBytes(ram.bytes)}
+                            {ram.kind === "measured" ? <span className="ml-1 text-[10px] text-ink-faint">(measured, legacy)</span> : null}
+                          </span>
+                        );
+                      })()}
+                    </td>
                     <td className={td}>{r.result.threads ?? "—"}</td>
                     <td className={cn(td, "font-mono")}>{r.result.simdTier ?? "—"}</td>
                     <td className={td}>

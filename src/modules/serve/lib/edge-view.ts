@@ -19,6 +19,38 @@ export function fmtBytes(n: number | null | undefined): string {
   return n >= 1024 ** 3 ? formatGiB(n, 1) : `${Math.round(n / 1024 ** 2)} MiB`;
 }
 
+export type RamCell = {
+  bytes: number | null;
+  /** estimate: weights + working memory; measured: the old container reading (page cache dependent); none: nothing recorded. */
+  kind: "estimate" | "measured" | "none";
+  tooltip: string;
+};
+
+/**
+ * What the RAM column shows. New box results carry `ramNeededBytes` (file size + peak anonymous memory); results
+ * stored before v0.59.1 only have the container reading, which swings with the page cache, so it is marked as such.
+ */
+export function ramCell(r: Pick<CpuBenchRecordBody, "model" | "result">): RamCell {
+  const need = r.result.ramNeededBytes;
+  if (need && need > 0) {
+    const anon = r.result.peakAnonBytes;
+    return {
+      bytes: need,
+      kind: "estimate",
+      tooltip: `Estimate of the RAM an edge machine needs: the model weights (${fmtBytes(r.model.fileBytes)}, must stay resident for good speed) plus the working memory the benchmark used (${fmtBytes(anon)}: KV cache and buffers).`,
+    };
+  }
+  const legacy = r.result.peakRamBytes;
+  if (legacy && legacy > 0) {
+    return {
+      bytes: legacy,
+      kind: "measured",
+      tooltip: "Container memory measured by an older version. It can read low, because the model file's page cache is not always counted. Run the benchmark again for the RAM estimate.",
+    };
+  }
+  return { bytes: null, kind: "none", tooltip: "No memory was recorded (results pasted from another machine have none)." };
+}
+
 export function fmtPct(fraction: number): string {
   return `${(fraction * 100).toFixed(1)}%`;
 }

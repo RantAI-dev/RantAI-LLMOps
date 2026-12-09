@@ -102,6 +102,8 @@ describe("EdgeTab", () => {
     expect(within(rows[0]).getByText("This box")).toBeInTheDocument();
     // the footer notes the accuracy meaning; sizes and RAM are formatted
     expect(within(table).getAllByText("922 MiB").length).toBeGreaterThan(0);
+    expect(within(table).getByText("RAM needed (est.)")).toBeInTheDocument();
+    expect(within(table).getAllByText("(measured, legacy)").length).toBeGreaterThan(0); // stored before the estimate existed
 
     const card = await screen.findByRole("article", { name: "Pi lab" });
     expect(await within(card).findByText("Online")).toBeInTheDocument();

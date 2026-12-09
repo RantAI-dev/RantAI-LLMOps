@@ -35,8 +35,16 @@ export type BenchRunResult = {
   prefillTokS: number;
   decodeTokS: number;
   ttftMsApprox: number | null;
-  /** Highest memory the bench container used (docker stats, page cache not counted), or null when never sampled. */
+  /**
+   * Highest container memory minus inactive file cache. NOT stable between runs: the model is mmap'd and its
+   * page cache is charged to whichever cgroup touched it first, so the same model reads ~1.3 GB cold and ~160 MB
+   * warm. Kept for the record; use `ramNeededBytes` to size a machine.
+   */
   peakRamBytes: number | null;
+  /** Highest anonymous memory of the bench container (KV cache, buffers: working memory), or null when not sampled. */
+  peakAnonBytes: number | null;
+  /** RAM to size a machine by: the weights file (must be resident) plus `peakAnonBytes`. Null when either is unknown. */
+  ramNeededBytes: number | null;
   fileBytes: number | null;
   file: string;
   quant: string | null;
@@ -160,6 +168,23 @@ export function memoryFromStats(sample: unknown): number | null {
   return Math.max(0, usage - inactive);
 }
 
+/**
+ * Anonymous memory of one `docker stats` sample: heap, KV cache and buffers, never file-backed pages (the mmap'd
+ * weights). cgroup v2 calls it `anon`, v1 `total_rss`/`rss`. Null when the sample has none of them.
+ */
+export function anonFromStats(sample: unknown): number | null {
+  const stats = (sample as { memory_stats?: { stats?: Record<string, unknown> } } | null)?.memory_stats?.stats;
+  const v = num(stats?.anon) ?? num(stats?.total_rss) ?? num(stats?.rss);
+  return v !== null && v > 0 ? v : null;
+}
+
+/** RAM an edge machine needs for a model: the weights stay resident (file size) plus the working memory. */
+export function ramNeededBytes(fileBytes: number | null | undefined, peakAnonBytes: number | null | undefined): number | null {
+  const f = num(fileBytes);
+  const a = num(peakAnonBytes);
+  return f !== null && f > 0 && a !== null && a > 0 ? f + a : null;
+}
+
 /** File name of a `model` path as bench prints it (`/home/nonroot/models/x.gguf` -> `x.gguf`). */
 export function benchModelFile(model: string | null): string | null {
   if (!model) return null;
@@ -199,7 +224,11 @@ export type CpuBenchRecordBody = {
     prefillTokS: number;
     decodeTokS: number;
     ttftMsApprox: number | null;
+    /** Legacy measured container memory (page cache dependent). Pasted results have none. */
     peakRamBytes: number | null;
+    /** Working memory and the RAM estimate; absent on results stored before v0.59.1 and on pasted ones. */
+    peakAnonBytes?: number | null;
+    ramNeededBytes?: number | null;
     simdTier: string | null;
     threads: number | null;
     promptTokens: number;

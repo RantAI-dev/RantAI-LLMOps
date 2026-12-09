@@ -147,7 +147,7 @@ describe("startPeregrineBench workflow", () => {
     docker.dockerStart.mockResolvedValue({ status: 204, text: "", json: null });
     docker.dockerInspectImage.mockResolvedValue({ status: 200, text: "", json: {} });
     docker.dockerPull.mockResolvedValue({ status: 200, text: "", json: null });
-    docker.dockerStats.mockResolvedValue({ status: 200, text: "", json: { memory_stats: { usage: 3 * GIB, stats: { inactive_file: 1 * GIB } } } });
+    docker.dockerStats.mockResolvedValue({ status: 200, text: "", json: { memory_stats: { usage: 3 * GIB, stats: { anon: 0.5 * GIB, inactive_file: 1 * GIB } } } });
     docker.dockerWait.mockImplementation(async (name: string) => {
       if (name === "rantai-peregrine-bench") {
         if (waitMs) await new Promise((r) => setTimeout(r, waitMs));
@@ -206,7 +206,9 @@ describe("startPeregrineBench workflow", () => {
       prefillTokS: 300.5,
       decodeTokS: 22.25,
       ttftMsApprox: 1700,
-      peakRamBytes: 2 * GIB, // usage 3 GiB minus inactive file cache 1 GiB
+      peakRamBytes: 2 * GIB, // usage 3 GiB minus inactive file cache 1 GiB (the legacy, cache dependent reading)
+      peakAnonBytes: 0.5 * GIB,
+      ramNeededBytes: 419430400 + 0.5 * GIB, // weights file + working memory
       fileBytes: 419430400,
       file: "qwen3-1.7b-Q4_K_M.gguf",
       quant: "Q4_K_M",
@@ -221,15 +223,39 @@ describe("startPeregrineBench workflow", () => {
     expect(() => acquireEngineOp("next")).not.toThrow();
   });
 
+  it("reports the same RAM estimate whether the model's page cache was charged to the container (cold) or not (warm)", async () => {
+    const run = async (sample: unknown) => {
+      _resetPeregrineBenchForTest();
+      docker.dockerStats.mockResolvedValue({ status: 200, text: "", json: sample });
+      await startPeregrineBench({ source: "served" });
+      await settle("done");
+      return getPeregrineBenchStatus().result!;
+    };
+    const cold = await run({ memory_stats: { usage: 1.29 * GIB, stats: { anon: 0.15 * GIB, file: 1.14 * GIB, active_file: 1.14 * GIB, inactive_file: 0 } } });
+    const warm = await run({ memory_stats: { usage: 0.158 * GIB, stats: { anon: 0.15 * GIB, file: 0, active_file: 0, inactive_file: 0 } } });
+    expect(cold.peakRamBytes).not.toBe(warm.peakRamBytes); // the raw reading is what was unreliable
+    expect(cold.peakAnonBytes).toBe(warm.peakAnonBytes);
+    expect(cold.ramNeededBytes).toBe(warm.ramNeededBytes);
+    expect(warm.ramNeededBytes).toBe(419430400 + 0.15 * GIB);
+  });
+
+  it("has no estimate when the stats carry no anonymous figure, but keeps the raw reading", async () => {
+    docker.dockerStats.mockResolvedValue({ status: 200, text: "", json: { memory_stats: { usage: 2 * GIB, stats: {} } } });
+    await startPeregrineBench({ source: "served" });
+    await settle("done");
+    expect(getPeregrineBenchStatus().result).toMatchObject({ peakRamBytes: 2 * GIB, peakAnonBytes: null, ramNeededBytes: null });
+  });
+
   it("keeps the highest of several memory samples", async () => {
     waitMs = 1150;
     const usages = [1, 3, 2, 1];
     let i = 0;
-    docker.dockerStats.mockImplementation(async () => ({ status: 200, text: "", json: { memory_stats: { usage: usages[Math.min(i++, usages.length - 1)] * GIB, stats: {} } } }));
+    docker.dockerStats.mockImplementation(async () => ({ status: 200, text: "", json: { memory_stats: { usage: usages[Math.min(i++, usages.length - 1)] * GIB, stats: { anon: usages[Math.min(i - 1, usages.length - 1)] * 0.1 * GIB } } } }));
     await startPeregrineBench({ source: "served", threads: 2 });
     await settle("done", 5000);
     expect(i).toBeGreaterThanOrEqual(3);
     expect(getPeregrineBenchStatus().result?.peakRamBytes).toBe(3 * GIB);
+    expect(getPeregrineBenchStatus().result?.peakAnonBytes).toBeCloseTo(0.3 * GIB, -3);
   }, 10_000);
 
   it("fails with the log tail when the bench exits non-zero, still removes the container and frees the mutex", async () => {
