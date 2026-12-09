@@ -7,6 +7,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { InfoTip } from "@/components/ui/tooltip";
+import { ASR_DEFAULT_MODEL, ASR_MODELS } from "@/lib/asr-models";
 import type { FinetuneOptions } from "@/lib/finetune";
 import { AddDatasetDialog } from "@/modules/datasets/components/add-dataset-dialog";
 import { HfSearch } from "@/modules/hub/components/hf-search";
@@ -41,15 +42,6 @@ const VISION_DEFAULT_MODEL = "aisingapore/Gemma-SEA-LION-v4-4B-VL";
 const VISION_MODELS = [
   { id: "aisingapore/Gemma-SEA-LION-v4-4B-VL", name: "Gemma-SEA-LION v4 4B VL (recommended)", architecture: "Gemma3ForConditionalGeneration", sizeMb: 8000 },
   { id: "aisingapore/Qwen-SEA-LION-v4-8B-VL", name: "Qwen-SEA-LION v4 8B VL (needs about 30 GB free)", architecture: "Qwen3VLForConditionalGeneration", sizeMb: 16300 },
-] as const;
-
-// Speech recognition (trainers/whisper-asr-train). Mirrors ASR_DEFAULT_MODEL / ASR_BASE_OPTIONS / buildAsrParameters in
-// finetune.ts (kept local, same reason as above). Small first: its base WER on Indonesian is high enough that an
-// improvement is visible, and it trains in minutes. Turbo is the production-quality base.
-const ASR_DEFAULT_MODEL = "openai/whisper-small";
-const ASR_MODELS = [
-  { id: "openai/whisper-small", name: "Whisper small (244M, recommended)", architecture: "WhisperForConditionalGeneration", sizeMb: 970 },
-  { id: "openai/whisper-large-v3-turbo", name: "Whisper large-v3 turbo (809M)", architecture: "WhisperForConditionalGeneration", sizeMb: 3200 },
 ] as const;
 
 // Starting values per method. Switching to or from "decision" swaps the whole set, so a value the
@@ -184,7 +176,7 @@ export function FinetuneForm({
     if (method === "decision") {
       const list = [...options.models];
       for (const m of [...DECISION_MODELS].reverse()) {
-        if (!list.some((x) => x.id === m.id)) list.unshift({ ...m, isGguf: false, downloaded: false });
+        if (!list.some((x) => x.id === m.id)) list.unshift({ ...m, architecture: "WhisperForConditionalGeneration", isGguf: false, downloaded: false });
       }
       return list;
     }
@@ -200,7 +192,7 @@ export function FinetuneForm({
       // Only Whisper checkpoints: the presets plus any downloaded model that is one.
       const list = options.models.filter((m) => /whisper/i.test(m.id) || /Whisper/.test(m.architecture ?? ""));
       for (const m of [...ASR_MODELS].reverse()) {
-        if (!list.some((x) => x.id === m.id)) list.unshift({ ...m, isGguf: false, downloaded: false });
+        if (!list.some((x) => x.id === m.id)) list.unshift({ ...m, architecture: "WhisperForConditionalGeneration", isGguf: false, downloaded: false });
       }
       return list;
     }

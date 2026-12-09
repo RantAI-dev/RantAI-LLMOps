@@ -12,6 +12,7 @@ import { DecisionDeploy } from "@/modules/serve/components/decision-deploy";
 import { EngineStatus } from "@/modules/serve/components/engine-status";
 import { GatewayAccess } from "@/modules/serve/components/gateway-access";
 import { HostCapacityPanel } from "@/modules/serve/components/host-capacity";
+import { SpeechTab } from "@/modules/serve/components/speech-tab";
 import { VllmDeploy } from "@/modules/serve/components/vllm-deploy";
 import { ComputePage } from "@/modules/compute";
 import { useHostCapacity } from "@/modules/serve/hooks/use-host-capacity";
@@ -19,6 +20,7 @@ import { useHostCapacity } from "@/modules/serve/hooks/use-host-capacity";
 const TABS = [
   { id: "engines", label: "Engines" },
   { id: "adapters", label: "Adapters" },
+  { id: "speech", label: "Speech" },
   { id: "edge", label: "CPU / Edge" },
   { id: "access", label: "API access" },
   { id: "hardware", label: "Hardware" },
@@ -26,8 +28,9 @@ const TABS = [
 type Tab = (typeof TABS)[number]["id"];
 
 /**
- * Deploy page, in five tabs: Engines (host capacity + guardrails when `rantai-deployer` is connected, engine
- * status with Start/Stop/Switch, deploy cards), Adapters (LoRA adapters per engine, Decision models), CPU / Edge
+ * Deploy page, in six tabs: Engines (host capacity + guardrails when `rantai-deployer` is connected, engine
+ * status with Start/Stop/Switch, deploy cards), Adapters (LoRA adapters per engine, Decision models), Speech
+ * (the speech recognition engine), CPU / Edge
  * (Peregrine benchmarks and the registry of edge machines), API access (gateway keys for external clients) and
  * Hardware (compute providers + GPU meters, formerly Compute).
  */
@@ -101,6 +104,8 @@ export function ServePage() {
           ))}
           <DecisionDeploy />
         </>
+      ) : tab === "speech" ? (
+        <SpeechTab capacity={reachable ? capacity : null} />
       ) : tab === "edge" ? (
         <EdgeTab capacity={reachable ? capacity : null} />
       ) : tab === "access" ? (

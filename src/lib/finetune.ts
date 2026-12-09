@@ -28,6 +28,7 @@ import { putObject } from "@/lib/s3";
 import { launchProviderTask } from "@/lib/tl-provider";
 import { assertDatasetRef, assertJobId, assertModelId, assertTag } from "@/lib/validate";
 import { speechTask } from "@/lib/model-capabilities";
+import { ASR_BASE_OPTIONS, ASR_DEFAULT_MODEL } from "@/lib/asr-models";
 import { tlFetch, unwrapList } from "@/lib/tl-fetch";
 import { allExperimentIds, createTlExperiment, resolveJobExperiment } from "@/lib/tasks-server";
 import { logServerError } from "@/lib/log";
@@ -203,8 +204,7 @@ export const ASR_SETUP =
 export const ASR_RUN = "python whisper-asr-train/train.py";
 /** job_data.subtype of a speech-recognition fine-tune job. */
 export const ASR_SUBTYPE = "ASR";
-export const ASR_DEFAULT_MODEL = "openai/whisper-small";
-export const ASR_BASE_OPTIONS = ["openai/whisper-small", "openai/whisper-large-v3-turbo"] as const;
+export { ASR_BASE_OPTIONS, ASR_DEFAULT_MODEL };
 
 export type FinetuneDataset = {
   id: string;

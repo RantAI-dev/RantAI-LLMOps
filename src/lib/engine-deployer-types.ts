@@ -284,3 +284,26 @@ export function estimateGpuEngineMemoryBytes(opts: {
 
   return Math.max(poolBytes, weightFloor, Math.round(3 * GIB));
 }
+
+// ── Speech recognition (ASR) engine: a separate, small vLLM container serving Whisper ──────────────────────────
+
+export type AsrDeployPhase = "idle" | "pulling" | "starting" | "ready" | "failed" | "stopped";
+
+/** What the frontend sees of the ASR engine. Never carries a token. */
+export type AsrDeployStatus = {
+  phase: AsrDeployPhase;
+  message: string | null;
+  error: string | null;
+  /** The model being served (or being started): a Hugging Face id or a Transformer Lab model path. */
+  model: string | null;
+  servedName: string | null;
+  gpuUtil: number | null;
+  startedAt: string | null;
+  finishedAt: string | null;
+  container: { exists: boolean; running: boolean };
+};
+
+/** GPU share of one ASR container (`--gpu-memory-utilization`): Whisper is small, so this is a low fraction. */
+export const ASR_GPU_UTIL_MIN = 0.02;
+export const ASR_GPU_UTIL_MAX = 0.12;
+export const ASR_GPU_UTIL_DEFAULT = 0.05;

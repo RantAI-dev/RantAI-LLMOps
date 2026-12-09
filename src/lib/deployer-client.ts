@@ -40,7 +40,10 @@ export type DeployerPath =
   | "/engines/vllm/status"
   | "/engines/vllm/deploy"
   | "/engines/sglang/status"
-  | "/engines/sglang/deploy";
+  | "/engines/sglang/deploy"
+  | "/engines/asr/status"
+  | "/engines/asr/deploy"
+  | "/engines/asr/stop";
 
 export async function engineDeployerCall<T = unknown>(
   path: DeployerPath,

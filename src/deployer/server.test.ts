@@ -20,6 +20,12 @@ const gpu = vi.hoisted(() => ({
   getGpuDeployStatus: vi.fn(),
   startGpuEngineDeploy: vi.fn(),
 }));
+const asr = vi.hoisted(() => ({
+  getAsrDeployStatus: vi.fn(),
+  startAsrDeploy: vi.fn(),
+  stopAsr: vi.fn(),
+}));
+vi.mock("@/lib/serve-speech-deployer", async (orig) => ({ ...(await orig<typeof import("@/lib/serve-speech-deployer")>()), ...asr }));
 vi.mock("@/lib/duo-deploy", async (orig) => ({ ...(await orig<typeof import("@/lib/duo-deploy")>()), ...lib }));
 vi.mock("@/lib/engine-deployer", async (orig) => ({ ...(await orig<typeof import("@/lib/engine-deployer")>()), ...eng }));
 vi.mock("@/lib/serve-peregrine-deployer", async (orig) => ({ ...(await orig<typeof import("@/lib/serve-peregrine-deployer")>()), ...pg }));
@@ -163,5 +169,26 @@ describe("duo-deployer", () => {
       })
     ).toEqual({ status: 202, json: { engine: "sglang", phase: "recreating" } });
     expect(gpu.startGpuEngineDeploy).toHaveBeenCalledWith("sglang", { baseModel: "Qwen/Qwen2.5-0.5B-Instruct" });
+  });
+});
+
+describe("speech recognition engine", () => {
+  it("routes status, deploy (202) and stop, and needs the token", async () => {
+    asr.getAsrDeployStatus.mockResolvedValue({ phase: "idle" });
+    asr.startAsrDeploy.mockResolvedValue({ phase: "starting" });
+    asr.stopAsr.mockResolvedValue({ phase: "stopped" });
+    expect((await call("/engines/asr/status")).json).toEqual({ phase: "idle" });
+    const dep = await call("/engines/asr/deploy", { method: "POST", body: JSON.stringify({ model: "openai/whisper-small" }) });
+    expect(dep.status).toBe(202);
+    expect(asr.startAsrDeploy).toHaveBeenCalledWith({ model: "openai/whisper-small" });
+    expect((await call("/engines/asr/stop", { method: "POST" })).json).toEqual({ phase: "stopped" });
+    expect((await call("/engines/asr/status", { auth: false })).status).toBe(401);
+  });
+
+  it("passes the guardrail violations of a refused deploy", async () => {
+    asr.startAsrDeploy.mockRejectedValue(new DeployerError("low", 409, [{ code: "memory_low", message: "low" }]));
+    const r = await call("/engines/asr/deploy", { method: "POST", body: "{}" });
+    expect(r.status).toBe(409);
+    expect(r.json.violations).toHaveLength(1);
   });
 });

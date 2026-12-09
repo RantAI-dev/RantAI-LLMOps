@@ -17,6 +17,9 @@
  *   POST /engines/stop    { engine }
  *   POST /engines/peregrine/bench          { source, ... }  CPU benchmark of a GGUF (peregrine bench --json), 202
  *   GET  /engines/peregrine/bench/status   latest benchmark status/result
+ *   GET  /engines/asr/status               speech recognition engine (rantai-asr, vLLM serving Whisper)
+ *   POST /engines/asr/deploy               { model, servedName?, gpuUtil?, hfToken? }, 202
+ *   POST /engines/asr/stop                 stops it, keeps the container
  *   GET  /artifacts/finetune?tag=&quant=   stream a fine-tune's GGUF export (signed links are made by the frontend)
  *
  *   -- Semantic Duo (backward-compatible with older duo-deployer callers) --
@@ -39,6 +42,7 @@ import { getGpuDeployStatus, startGpuEngineDeploy } from "@/lib/serve-gpu-deploy
 import { streamFineTuneExport } from "@/lib/serve-artifacts";
 import { getPeregrineBenchStatus, startPeregrineBench } from "@/lib/serve-peregrine-bench";
 import { getPeregrineDeployStatus, startPeregrineDeploy } from "@/lib/serve-peregrine-deployer";
+import { getAsrDeployStatus, startAsrDeploy, stopAsr } from "@/lib/serve-speech-deployer";
 
 const MAX_BODY = 16 * 1024;
 
@@ -117,6 +121,15 @@ export function createDeployerServer(token: string): http.Server {
       }
       if (req.method === "POST" && path === "/engines/vllm/deploy") {
         return send(res, 202, await startGpuEngineDeploy("vllm", await readJson(req)));
+      }
+      if (req.method === "GET" && path === "/engines/asr/status") {
+        return send(res, 200, await getAsrDeployStatus());
+      }
+      if (req.method === "POST" && path === "/engines/asr/deploy") {
+        return send(res, 202, await startAsrDeploy(await readJson(req)));
+      }
+      if (req.method === "POST" && path === "/engines/asr/stop") {
+        return send(res, 200, await stopAsr());
       }
       if (req.method === "GET" && path === "/engines/sglang/status") {
         return send(res, 200, await getGpuDeployStatus("sglang"));
