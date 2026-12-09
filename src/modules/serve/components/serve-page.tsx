@@ -4,8 +4,10 @@ import { useEffect, useState } from "react";
 
 import { SegmentedTabs, useUrlTab } from "@/components/ui/segmented-tabs";
 import { InfoTip } from "@/components/ui/tooltip";
+import { cn } from "@/lib/utils";
 import { LORA_ENGINES } from "@/lib/engine-catalog";
 import { AdapterManager } from "@/modules/serve/components/adapter-manager";
+import { EdgeTab } from "@/modules/serve/components/edge-tab";
 import { DecisionDeploy } from "@/modules/serve/components/decision-deploy";
 import { EngineStatus } from "@/modules/serve/components/engine-status";
 import { GatewayAccess } from "@/modules/serve/components/gateway-access";
@@ -17,15 +19,17 @@ import { useHostCapacity } from "@/modules/serve/hooks/use-host-capacity";
 const TABS = [
   { id: "engines", label: "Engines" },
   { id: "adapters", label: "Adapters" },
+  { id: "edge", label: "CPU / Edge" },
   { id: "access", label: "API access" },
   { id: "hardware", label: "Hardware" },
 ] as const;
 type Tab = (typeof TABS)[number]["id"];
 
 /**
- * Deploy page, in four tabs: Engines (host capacity + guardrails when `rantai-deployer` is connected, engine
- * status with Start/Stop/Switch, deploy cards), Adapters (LoRA adapters per engine, Decision models), API
- * access (gateway keys for external clients) and Hardware (compute providers + GPU meters, formerly Compute).
+ * Deploy page, in five tabs: Engines (host capacity + guardrails when `rantai-deployer` is connected, engine
+ * status with Start/Stop/Switch, deploy cards), Adapters (LoRA adapters per engine, Decision models), CPU / Edge
+ * (Peregrine benchmarks and the registry of edge machines), API access (gateway keys for external clients) and
+ * Hardware (compute providers + GPU meters, formerly Compute).
  */
 export function ServePage() {
   // "Deploy vLLM" is gated off by default: on GB10 the provider path (pip vLLM)
@@ -58,7 +62,7 @@ export function ServePage() {
   }, []);
 
   return (
-    <div className="mx-auto w-full max-w-3xl space-y-5">
+    <div className={cn("mx-auto w-full space-y-5", tab === "edge" ? "max-w-6xl" : "max-w-3xl")}>
       <div className="flex items-center gap-1.5">
         <h1 className="text-lg font-semibold text-primary">Deploy</h1>
         <InfoTip label="About deploy">
@@ -97,6 +101,8 @@ export function ServePage() {
           ))}
           <DecisionDeploy />
         </>
+      ) : tab === "edge" ? (
+        <EdgeTab capacity={reachable ? capacity : null} />
       ) : tab === "access" ? (
         <GatewayAccess />
       ) : (
