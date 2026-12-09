@@ -545,6 +545,32 @@ services:
     networks:
       - llmops
 
+  # Sixth instance of gateway.py: an API key and a model allowlist in front of the speech-recognition server
+  # (`rantai-asr`, network alias `asr`, vLLM serving Whisper). It forwards multipart uploads to
+  # /v1/audio/transcriptions (the gateway reads the `model` form field for the allowlist) and nothing else.
+  # `rantai-asr` is created by the deployer (Deploy > Speech), not by this file, so there is no depends_on:
+  # until a model is deployed the gateway answers 502.
+  # Behind the profile:  docker compose --profile speech up -d rantai-gateway-speech
+  rantai-gateway-speech:
+    build:
+      context: .
+      dockerfile: docker/gateway/Dockerfile
+    image: ${GATEWAY_IMAGE:-rantai-gateway:latest}
+    container_name: rantai-gateway-speech
+    profiles: ["speech"]
+    environment:
+      - GATEWAY_UPSTREAM=${GATEWAY_SPEECH_UPSTREAM:-http://asr:8000}
+      - GATEWAY_PORT=8080
+      - GATEWAY_POST_PATHS=/v1/audio/transcriptions
+      - GATEWAY_API_KEYS=${GATEWAY_SPEECH_API_KEYS:-}
+      # The served names clients may call (the "service name" chosen in Deploy > Speech). Empty = whatever is served.
+      - GATEWAY_ALLOWED_MODELS=${GATEWAY_SPEECH_ALLOWED_MODELS:-}
+    ports:
+      - "${GATEWAY_SPEECH_HOST_PORT:-11442}:8080"
+    restart: unless-stopped
+    networks:
+      - llmops
+
   # ─── Frontend (Next.js) ──────────────────────────────────────────────────────
   frontend:
     # Override to test a locally built image: FRONTEND_IMAGE=rantai-llmops-fe:test

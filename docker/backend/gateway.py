@@ -20,6 +20,9 @@ writes it, so access changes live with no restart):
   GATEWAY_PORT            listen port (default 8080).
   GATEWAY_POST_PATHS      comma-separated EXTRA POST paths to proxy, e.g. /v1/systemone for a gateway
                           in front of the decision server. Only /v1/... paths are accepted.
+  (multipart)             a multipart/form-data POST (an audio upload to /v1/audio/transcriptions, listed in
+                          GATEWAY_POST_PATHS) has its `model` read from the form field; the body is forwarded
+                          byte for byte and the body log keeps only {multipart, bytes, sha256, model}.
   GATEWAY_TRACE_FILE      optional path of the app's inference log (`inference-log.jsonl` in the app's data
                           volume). When set, every proxied request appends one metadata line (model,
                           status, tokens, latency; never the prompt or the reply) so API traffic shows
@@ -49,6 +52,8 @@ import re
 import time
 import urllib.error
 import urllib.request
+from email import policy as _email_policy
+from email.parser import BytesParser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 UPSTREAM = os.environ.get("GATEWAY_UPSTREAM", "http://ollama:11434").rstrip("/")
@@ -95,6 +100,30 @@ def _extra_post_paths():
 
 
 _POST_ALLOWED = _POST_ALLOWED + _extra_post_paths()
+
+
+def _is_multipart(content_type):
+    return (content_type or "").strip().lower().startswith("multipart/form-data")
+
+
+def _multipart_field(body, content_type, name):
+    """The text value of the form field `name` in a multipart/form-data body, or None when there is no such
+    field or the body cannot be parsed. Capped at 200 characters: the gateway only needs a model name, and a
+    file part (audio) is never read as text. The body itself is forwarded untouched."""
+    try:
+        msg = BytesParser(policy=_email_policy.default).parsebytes(b"Content-Type: " + content_type.encode("latin-1", "replace") + b"\r\n\r\n" + body)
+        if not msg.is_multipart():
+            return None
+        for part in msg.iter_parts():
+            if part.get_param("name", header="content-disposition") != name or part.get_filename() is not None:
+                continue
+            payload = part.get_payload(decode=True)
+            if payload is None:
+                return None
+            return payload.decode("utf-8", "replace").strip()[:200]
+    except Exception:  # noqa: BLE001  (a body we cannot read has no model: the allowlist then refuses it)
+        return None
+    return None
 
 
 def _summarize_reply(captured, streamed):
@@ -182,12 +211,16 @@ def _redact_images(obj):
 def _reply_text(captured, streamed):
     """The reply as the client saw it: the parsed JSON, or for a stream the joined content, reasoning,
     finish reason and usage."""
-    text = captured.decode("utf-8", "replace")
     if not streamed:
+        try:
+            text = captured.decode("utf-8")
+        except UnicodeDecodeError:  # audio from /v1/audio/speech: never logged as text
+            return {"binary": True, "bytes": len(captured), "sha256": hashlib.sha256(captured).hexdigest()}
         try:
             return json.loads(text)
         except ValueError:
             return text[:20000]
+    text = captured.decode("utf-8", "replace")
     content, reasoning, finish, usage = [], [], "", None
     for line in text.splitlines():
         line = line.strip()
@@ -576,11 +609,11 @@ class Handler(BaseHTTPRequestHandler):
         """A short fingerprint of the caller's key for the body log (never the key itself)."""
         return hashlib.sha256(self._bearer().encode("utf-8")).hexdigest()[:8]
 
-    def _proxy(self, method, body=None, model="", streamed=False, request=None, guard=None):
+    def _proxy(self, method, body=None, model="", streamed=False, request=None, guard=None, content_type="application/json"):
         started = time.time()
         path = self.path.split("?")[0]
         req = urllib.request.Request(UPSTREAM + self.path, data=body, method=method)
-        req.add_header("Content-Type", "application/json")
+        req.add_header("Content-Type", content_type)  # multipart keeps its boundary: the body is forwarded as is
         try:
             resp = urllib.request.urlopen(req, timeout=600)
         except urllib.error.HTTPError as e:
@@ -687,12 +720,19 @@ class Handler(BaseHTTPRequestHandler):
             return
         streamed = False
         parsed = None
-        try:
-            parsed = json.loads(body or b"{}") or {}
-            model = parsed.get("model", "")
-            streamed = parsed.get("stream") is True
-        except Exception:
-            model = ""
+        content_type = self.headers.get("Content-Type", "") or "application/json"
+        multipart = _is_multipart(content_type)
+        if multipart:
+            # An audio upload (/v1/audio/transcriptions): the model is a form field, the file is never
+            # read as text, never streamed and never logged.
+            model = _multipart_field(body, content_type, "model") or ""
+        else:
+            try:
+                parsed = json.loads(body or b"{}") or {}
+                model = parsed.get("model", "")
+                streamed = parsed.get("stream") is True
+            except Exception:
+                model = ""
         model = client_model_name(model)
         if models and model not in models:
             self._json(403, {"error": {"message": f"model '{model}' is not deployed", "type": "model_not_allowed"}})
@@ -712,8 +752,12 @@ class Handler(BaseHTTPRequestHandler):
         guard = None
         if CITATION_GUARD and path == "/v1/chat/completions" and isinstance(parsed, dict):
             guard = CiteGuard.from_request(parsed)
+        if multipart:
+            request = {"multipart": True, "bytes": len(body), "sha256": hashlib.sha256(body).hexdigest(), "model": model}
+        else:
+            request = parsed if parsed is not None else body.decode("utf-8", "replace")[:20000]
         self._proxy("POST", body, model=model if isinstance(model, str) else "", streamed=streamed,
-                    request=parsed if parsed is not None else body.decode("utf-8", "replace")[:20000], guard=guard)
+                    request=request, guard=guard, content_type=content_type if multipart else "application/json")
 
     def _list_models(self, allowed):
         # OpenAI /v1/models, but only the allowed tags (empty allowlist => all).

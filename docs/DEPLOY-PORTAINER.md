@@ -201,6 +201,7 @@ Kalau `GATEWAY_VLLM_ALLOWED_MODELS` terhapus saat menaikkan ulang, adapter
 | `rantai-gateway-vllm` | 11436 | vllm4b (dihentikan) | `GATEWAY_VLLM_API_KEYS` |
 | `rantai-gateway-8b` | 11438 | vllm8b (`rantai-vllm-8b`) | variabel lingkungan kontainer |
 | `rantai-gateway-peregrine` | 11441 | Peregrine (`rantai-peregrine`), profil `peregrine` | `GATEWAY_PEREGRINE_API_KEYS` (ada di compose, belum dibuat di box) |
+| `rantai-gateway-speech` | 11442 | ASR Whisper (`rantai-asr`, dibuat deployer), profil `speech` | `GATEWAY_SPEECH_API_KEYS` (ada di compose, belum dibuat di box) |
 
 Halaman **Deployments** hanya mengelola yang 11435. Kunci untuk 11436 dan 11438 diatur
 lewat variabel lingkungan dan tidak pernah tampil di antarmuka. Kunci yang satu
@@ -232,6 +233,26 @@ tidak berlaku di gerbang yang lain.
 - **11436 dihentikan 13 Nov 2026.** Upstream `vllm4b` sudah tidak ada, jadi setiap permintaan berakhir 502.
   Kontainer `rantai-gateway-vllm` disimpan dengan restart policy `no`; menyalakannya lagi tidak ada gunanya
   sebelum `GATEWAY_UPSTREAM` diarahkan ke server yang hidup.
+
+## Gerbang suara (profil `speech`, port 11442)
+
+`rantai-gateway-speech` adalah instance `gateway.py` di depan `rantai-asr` (vLLM + Whisper, alias jaringan `asr`).
+Kontainer `rantai-asr` dibuat deployer dari **Deploy → Speech**, bukan oleh compose, jadi service ini tanpa
+`depends_on`: sebelum ada model yang dideploy, permintaan berakhir 502.
+
+```
+docker compose --profile speech up -d --build rantai-gateway-speech     # image gateway harus di-build ulang (gateway.py berubah)
+curl -F file=@klip.wav -F model=whisper-small -H "Authorization: Bearer <kunci>" \
+     http://<box>:11442/v1/audio/transcriptions
+```
+
+- Hanya `POST /v1/audio/transcriptions` (multipart) yang diteruskan, dan `/v1/models`. Gateway membaca field `model`
+  dari form untuk daftar-izin; badan multipart diteruskan apa adanya.
+- Tanpa kunci → 401. Model di luar `GATEWAY_SPEECH_ALLOWED_MODELS` (atau tanpa field `model`) → 403. Daftar-izin
+  kosong berarti semua model yang dilayani diizinkan (lihat bagian di atas).
+- Log isi (`GATEWAY_BODY_LOG_DIR`) tidak pernah menyimpan audio: untuk multipart hanya `{multipart, bytes, sha256, model}`.
+- Variabel: `GATEWAY_SPEECH_API_KEYS`, `GATEWAY_SPEECH_ALLOWED_MODELS`, `GATEWAY_SPEECH_UPSTREAM`
+  (default `http://asr:8000`), `GATEWAY_SPEECH_HOST_PORT` (default 11442).
 
 ## GPU bisa lepas dari kontainer yang sedang berjalan
 
