@@ -71,7 +71,6 @@ type Summary = {
   datasets: number;
   jobsActive: number;
   jobsTotal: number;
-  lastEval: { score: number; label: string } | null;
   recent: Job[];
   inference: InferenceStats;
 };
@@ -88,16 +87,13 @@ const ui = {
   cardHeading: "text-base font-semibold leading-6",
 } as const;
 
+type LastEval = { score: number; label: string } | null;
+
 async function loadSummary(): Promise<Summary> {
-  const [cat, ds, tk, ev, inf] = await Promise.all([
+  const [cat, ds, tk, inf] = await Promise.all([
     fetch("/api/models/catalog", { cache: "no-store" }).then((r) => r.json() as Promise<Catalog>),
     fetch("/api/datasets/list", { cache: "no-store" }).then((r) => r.json() as Promise<DatasetsResp>),
     fetch("/api/tasks/list", { cache: "no-store" }).then((r) => r.json() as Promise<TasksResp>),
-    // Real eval accuracy lives in the evals API (derived from eval artifacts), not
-    // in tasks/list, whose `score` is always null for v0.40.0 provider jobs.
-    fetch("/api/evals/jobs", { cache: "no-store" })
-      .then((r) => r.json() as Promise<EvalsResp>)
-      .catch(() => ({ jobs: [] as EvalJob[] })),
     // Real chat usage from the inference request log.
     fetch("/api/dashboard/inference-stats", { cache: "no-store" })
       .then((r) => r.json() as Promise<InferenceStats>)
@@ -105,21 +101,6 @@ async function loadSummary(): Promise<Summary> {
   ]);
   const servable = cat.servable ?? [];
   const jobs = tk.jobs ?? [];
-  // The evals API order isn't reliably newest-first, so pick the scored eval with
-  // the latest finish time. Timestamps are "YYYY-MM-DD HH:MM:SS" — lexically sortable.
-  const scored = (ev.jobs ?? [])
-    .filter((j) => (j.scores?.length ?? 0) > 0)
-    .sort((a, b) => (b.finishedAt ?? "").localeCompare(a.finishedAt ?? ""))[0];
-  const headline = scored?.scores?.find((s) => s.type?.toLowerCase() === "acc") ?? scored?.scores?.[0];
-  const lastEval =
-    scored && headline
-      ? {
-          score: headline.score,
-          label: [scored.model?.split("/").pop() ?? scored.model, scored.benchmark]
-            .filter(Boolean)
-            .join(" · "),
-        }
-      : null;
   return {
     models: servable.length,
     fineTuned: (cat.fineTuned ?? []).length,
@@ -128,10 +109,38 @@ async function loadSummary(): Promise<Summary> {
     datasets: (ds.datasets ?? []).length,
     jobsActive: jobs.filter((j) => ACTIVE.has(j.status.toUpperCase())).length,
     jobsTotal: jobs.length,
-    lastEval,
     recent: jobs.slice(0, 6),
     inference: inf ?? EMPTY_INFERENCE,
   };
+}
+
+/**
+ * The newest eval score, loaded on its own after the rest of the overview.
+ *
+ * Real eval accuracy lives in the evals API (derived from eval artifacts), not in
+ * tasks/list, whose `score` is always null for v0.40.0 provider jobs. That API
+ * reads every finished eval's artifact or log, so it takes seconds and grows with
+ * eval history; the overview must not wait for it, and it starts only after the
+ * other requests finish so it doesn't hold them up in the backend queue.
+ */
+async function loadLastEval(): Promise<LastEval> {
+  const ev = await fetch("/api/evals/jobs", { cache: "no-store" })
+    .then((r) => r.json() as Promise<EvalsResp>)
+    .catch(() => ({ jobs: [] as EvalJob[] }));
+  // The evals API order isn't reliably newest-first, so pick the scored eval with
+  // the latest finish time. Timestamps are "YYYY-MM-DD HH:MM:SS" — lexically sortable.
+  const scored = (ev.jobs ?? [])
+    .filter((j) => (j.scores?.length ?? 0) > 0)
+    .sort((a, b) => (b.finishedAt ?? "").localeCompare(a.finishedAt ?? ""))[0];
+  const headline = scored?.scores?.find((s) => s.type?.toLowerCase() === "acc") ?? scored?.scores?.[0];
+  return scored && headline
+    ? {
+        score: headline.score,
+        label: [scored.model?.split("/").pop() ?? scored.model, scored.benchmark]
+          .filter(Boolean)
+          .join(" · "),
+      }
+    : null;
 }
 
 function MetricCard({
@@ -170,6 +179,8 @@ function MetricCard({
 export default function Page() {
   const [data, setData] = useState<Summary | null>(null);
   const [error, setError] = useState(false);
+  // undefined = still loading; null = no scored eval yet.
+  const [lastEval, setLastEval] = useState<LastEval | undefined>(undefined);
 
   useEffect(() => {
     let cancelled = false;
@@ -179,6 +190,16 @@ export default function Page() {
       })
       .catch(() => {
         if (!cancelled) setError(true);
+      })
+      .finally(() => {
+        if (cancelled) return;
+        loadLastEval()
+          .then((e) => {
+            if (!cancelled) setLastEval(e);
+          })
+          .catch(() => {
+            if (!cancelled) setLastEval(null);
+          });
       });
     return () => {
       cancelled = true;
@@ -258,12 +279,16 @@ export default function Page() {
                 </div>
               </CardHeader>
               <CardContent>
-                {data.lastEval ? (
+                {lastEval === undefined ? (
+                  <p className="flex items-center gap-2 text-sm text-ink-soft">
+                    <Loader2 className="size-4 animate-spin" /> Loading eval results…
+                  </p>
+                ) : lastEval ? (
                   <div className="space-y-1">
                     <p className={cn("text-primary", ui.metric)}>
-                      {(data.lastEval.score * 100).toFixed(1)}%
+                      {(lastEval.score * 100).toFixed(1)}%
                     </p>
-                    <p className="text-sm text-ink-soft">{data.lastEval.label}</p>
+                    <p className="text-sm text-ink-soft">{lastEval.label}</p>
                   </div>
                 ) : (
                   <p className="text-sm text-ink-soft">No evals yet. Run one from the Evals menu.</p>
