@@ -10,6 +10,7 @@ import { isJobActive, isJobFailed } from "@/modules/finetune/hooks/use-finetune"
 import { TrainingMonitor } from "@/modules/finetune/components/training-monitor";
 import { PeregrineServe } from "@/modules/finetune/components/peregrine-serve";
 import { VisionExport } from "@/modules/finetune/components/vision-export";
+import { parseAsrReport } from "@/modules/finetune/lib/parse-asr";
 import { parseDecisionReport, type DecisionMetrics } from "@/modules/finetune/lib/parse-decision";
 import { cn } from "@/lib/utils";
 
@@ -91,6 +92,30 @@ function DecisionResult({ jobId }: { jobId: string }) {
   );
 }
 
+/** Before/after word error rate of a finished speech-recognition job, read from its output (no extra API). */
+function AsrResult({ jobId }: { jobId: string }) {
+  const output = useJobOutput(jobId, false, true);
+  const r = useMemo(() => parseAsrReport(output), [output]);
+  if (!r) return null;
+  const rows = r.after.rows ?? r.before.rows;
+  return (
+    <div className="mt-2 rounded-md border border-hairline-2 bg-background p-2.5">
+      <p className="mb-1.5 text-[11px] text-ink-soft">
+        Before → after training, on held-out clips{rows !== undefined ? ` · ${rows.toLocaleString()} clips` : ""}
+      </p>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <Delta label="Word error rate (WER, lower is better)" before={r.before.wer} after={r.after.wer} fmt={pct} />
+        <Delta label="Character error rate (CER, lower is better)" before={r.before.cer} after={r.after.cer} fmt={pct} />
+      </div>
+      {rows !== undefined && rows < 50 ? (
+        <p className="mt-2 text-[11px] leading-4 text-warning">
+          Only {rows} clips were scored: treat the difference as indicative.
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 export function JobList({
   jobs,
   onDelete,
@@ -122,6 +147,10 @@ export function JobList({
                   ) : job.kind === "vision" ? (
                     <span className="ml-2 rounded-full bg-primary-soft px-2 py-0.5 align-middle text-[10px] font-medium text-primary">
                       Vision
+                    </span>
+                  ) : job.kind === "asr" ? (
+                    <span className="ml-2 rounded-full bg-primary-soft px-2 py-0.5 align-middle text-[10px] font-medium text-primary">
+                      Speech recognition
                     </span>
                   ) : job.kind === "tts" ? (
                     <span className="ml-2 rounded-full bg-primary-soft px-2 py-0.5 align-middle text-[10px] font-medium text-primary">
@@ -157,6 +186,9 @@ export function JobList({
             ) : null}
             {job.kind === "decision" && !active && ["COMPLETE", "COMPLETED"].includes(job.status.toUpperCase()) ? (
               <DecisionResult jobId={job.id} />
+            ) : null}
+            {job.kind === "asr" && !active && ["COMPLETE", "COMPLETED"].includes(job.status.toUpperCase()) ? (
+              <AsrResult jobId={job.id} />
             ) : null}
             {job.kind === "vision" && !active && ["COMPLETE", "COMPLETED"].includes(job.status.toUpperCase()) ? (
               <VisionExport jobId={job.id} />

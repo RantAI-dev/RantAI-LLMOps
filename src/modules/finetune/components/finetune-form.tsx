@@ -12,7 +12,7 @@ import { AddDatasetDialog } from "@/modules/datasets/components/add-dataset-dial
 import { HfSearch } from "@/modules/hub/components/hf-search";
 import { cn } from "@/lib/utils";
 
-type Method = "sft" | "grpo" | "tts" | "decision" | "vision";
+type Method = "sft" | "grpo" | "tts" | "decision" | "vision" | "asr";
 
 // Mirror of the TTS trainer's defaults (kept local so this client component never
 // pulls the server-only finetune.ts module into the browser bundle). The backend
@@ -43,12 +43,23 @@ const VISION_MODELS = [
   { id: "aisingapore/Qwen-SEA-LION-v4-8B-VL", name: "Qwen-SEA-LION v4 8B VL (needs about 30 GB free)", architecture: "Qwen3VLForConditionalGeneration", sizeMb: 16300 },
 ] as const;
 
+// Speech recognition (trainers/whisper-asr-train). Mirrors ASR_DEFAULT_MODEL / ASR_BASE_OPTIONS / buildAsrParameters in
+// finetune.ts (kept local, same reason as above). Small first: its base WER on Indonesian is high enough that an
+// improvement is visible, and it trains in minutes. Turbo is the production-quality base.
+const ASR_DEFAULT_MODEL = "openai/whisper-small";
+const ASR_MODELS = [
+  { id: "openai/whisper-small", name: "Whisper small (244M, recommended)", architecture: "WhisperForConditionalGeneration", sizeMb: 970 },
+  { id: "openai/whisper-large-v3-turbo", name: "Whisper large-v3 turbo (809M)", architecture: "WhisperForConditionalGeneration", sizeMb: 3200 },
+] as const;
+
 // Starting values per method. Switching to or from "decision" swaps the whole set, so a value the
 // user typed is not silently kept at a number that only makes sense for the other method.
 const SFT_DEFAULTS = { loraR: 8, loraAlpha: 16, learningRate: 0.0002, maxSeqLength: 2048 };
 const DECISION_DEFAULTS = { loraR: 64, loraAlpha: 64, learningRate: 0.0001, maxSeqLength: 4096 };
 const VISION_DEFAULTS = { loraR: 16, loraAlpha: 16, learningRate: 0.0002, maxSeqLength: 4096 };
-const defaultsFor = (m: Method) => (m === "decision" ? DECISION_DEFAULTS : m === "vision" ? VISION_DEFAULTS : SFT_DEFAULTS);
+const ASR_DEFAULTS = { loraR: 32, loraAlpha: 64, learningRate: 0.0001, maxSeqLength: 2048 };
+const defaultsFor = (m: Method) =>
+  m === "decision" ? DECISION_DEFAULTS : m === "vision" ? VISION_DEFAULTS : m === "asr" ? ASR_DEFAULTS : SFT_DEFAULTS;
 
 function slug(s: string): string {
   return (s.split("/").pop() ?? s).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
@@ -120,6 +131,13 @@ export function FinetuneForm({
   const [outputField, setOutputField] = useState("answer");
   const [audioColumn, setAudioColumn] = useState("audio");
   const [textColumn, setTextColumn] = useState("text_to_synthesize");
+  // Speech recognition only.
+  const [asrLanguage, setAsrLanguage] = useState("id");
+  const [asrUseLora, setAsrUseLora] = useState(true);
+  const [asrAudioColumn, setAsrAudioColumn] = useState("audio");
+  const [asrTextColumn, setAsrTextColumn] = useState("text");
+  const [asrHfConfig, setAsrHfConfig] = useState("");
+  const [asrTrustCode, setAsrTrustCode] = useState(false);
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [touchedName, setTouchedName] = useState(false);
   const [deletingDataset, setDeletingDataset] = useState(false);
@@ -178,6 +196,14 @@ export function FinetuneForm({
       }
       return list;
     }
+    if (method === "asr") {
+      // Only Whisper checkpoints: the presets plus any downloaded model that is one.
+      const list = options.models.filter((m) => /whisper/i.test(m.id) || /Whisper/.test(m.architecture ?? ""));
+      for (const m of [...ASR_MODELS].reverse()) {
+        if (!list.some((x) => x.id === m.id)) list.unshift({ ...m, isGguf: false, downloaded: false });
+      }
+      return list;
+    }
     if (method !== "tts") return options.models;
     const list = [...options.models];
     if (!list.some((m) => m.id === TTS_DEFAULT_MODEL)) {
@@ -206,19 +232,26 @@ export function FinetuneForm({
     if (defaultsFor(next) !== defaultsFor(method)) swap(defaultsFor(next));
     if (next === "vision") setGradAccum(8);
     else if (method === "vision") setGradAccum(4);
+    // A speech run is short (about two passes over the clips); the other methods start at one.
+    if (next === "asr") setEpochs(2);
+    else if (method === "asr") setEpochs(1);
     setMethod(next);
     if (next === "tts") {
       setBaseModel(TTS_DEFAULT_MODEL);
     } else if (next === "decision") {
       // A base picked for another method (an SFT chat model, the TTS one) is the wrong thing here.
       if (!DECISION_MODELS.some((m) => m.id === baseModel)) setBaseModel(DECISION_DEFAULT_MODEL);
+    } else if (next === "asr") {
+      // Only a Whisper checkpoint can be trained for speech recognition.
+      if (!ASR_MODELS.some((m) => m.id === baseModel) && !/whisper/i.test(baseModel)) setBaseModel(ASR_DEFAULT_MODEL);
     } else if (next === "vision") {
       // A text-only or TTS base is the wrong thing here: the server refuses a base that cannot see.
       if (!VISION_MODELS.some((m) => m.id === baseModel)) setBaseModel(VISION_DEFAULT_MODEL);
     } else if (
       baseModel === TTS_DEFAULT_MODEL ||
       (method === "decision" && baseModel === DECISION_DEFAULT_MODEL) ||
-      (method === "vision" && baseModel === VISION_DEFAULT_MODEL)
+      (method === "vision" && baseModel === VISION_DEFAULT_MODEL) ||
+      (method === "asr" && /whisper/i.test(baseModel))
     ) {
       setBaseModel("");
     }
@@ -241,6 +274,9 @@ export function FinetuneForm({
   // A Hugging Face dataset id on a vision run: the trainer loads it with an Image column.
   const visionFromHf = method === "vision" && /^[\w.-]+\/[\w.-]+$/.test(dataset.trim()) && !dataset.startsWith(".");
 
+  // A Hugging Face dataset id on a speech run: the trainer loads it with an Audio column (FLEURS: config id_id).
+  const asrFromHf = method === "asr" && /^[\w.-]+\/[\w.-]+$/.test(dataset.trim()) && !dataset.startsWith(".");
+
   async function handleSubmit() {
     const ok = await onSubmit({
       method,
@@ -251,7 +287,7 @@ export function FinetuneForm({
       epochs,
       loraR,
       loraAlpha,
-      loraDropout,
+      loraDropout: method === "asr" ? 0.05 : loraDropout,
       learningRate,
       maxSteps,
       maxSeqLength,
@@ -261,6 +297,20 @@ export function FinetuneForm({
         ? { datasetInputField: inputField, datasetOutputField: outputField }
         : {}),
       ...(method === "tts" ? { audioColumn, textColumn } : {}),
+      ...(method === "asr"
+        ? {
+            language: asrLanguage.trim() || "id",
+            useLora: asrUseLora,
+            ...(asrFromHf
+              ? {
+                  audioColumn: asrAudioColumn.trim(),
+                  textColumn: asrTextColumn.trim(),
+                  hfConfig: asrHfConfig.trim(),
+                  hfTrustRemoteCode: asrTrustCode,
+                }
+              : {}),
+          }
+        : {}),
       ...(method === "vision"
         ? {
             gradientAccumulationSteps: gradAccum,
@@ -301,7 +351,7 @@ export function FinetuneForm({
 
       <div className="mb-3">
         <span className="mb-1.5 block text-[13px] font-medium text-ink">Training method</span>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
           <MethodButton
             active={method === "sft"}
             onClick={() => chooseMethod("sft")}
@@ -331,6 +381,12 @@ export function FinetuneForm({
             onClick={() => chooseMethod("vision")}
             title="Vision"
             desc="Image + text (VLM): LoRA on a vision-language model"
+          />
+          <MethodButton
+            active={method === "asr"}
+            onClick={() => chooseMethod("asr")}
+            title="Speech recognition"
+            desc="Audio to text: fine-tune Whisper"
           />
         </div>
         {method === "grpo" ? (
@@ -426,6 +482,71 @@ export function FinetuneForm({
         </div>
       ) : null}
 
+      {method === "asr" ? (
+        <div className="mb-3 rounded-md border border-primary-soft bg-primary-tint-2 p-2.5 text-[12px]">
+          <p className="text-ink">
+            Fine-tunes <strong>Whisper</strong> to transcribe your audio better, for example a language or accent it gets wrong.
+            The dataset is a speech dataset from Datasets (a ZIP of clips and transcripts), or a Hugging Face dataset with an
+            audio column.
+          </p>
+          <ul className="mt-1.5 list-disc space-y-0.5 pl-4 text-[11px] leading-4 text-ink-soft">
+            <li>
+              The result is a <strong>whole Whisper model</strong> (the LoRA is merged in), served from Deploy → Speech. It is not
+              a chat model.
+            </li>
+            <li>The job measures the word error rate (WER) on held-out clips before and after training and shows both.</li>
+          </ul>
+          <div className="mt-2 grid gap-2 sm:grid-cols-2">
+            <label className="block">
+              <span className="mb-1 block text-[11px] text-ink-soft">Spoken language</span>
+              <select
+                value={["id", "en"].includes(asrLanguage) ? asrLanguage : "other"}
+                onChange={(e) => setAsrLanguage(e.target.value === "other" ? "" : e.target.value)}
+                aria-label="Spoken language"
+                className="h-9 w-full rounded-md border border-input bg-background px-2 text-[13px] text-ink"
+              >
+                <option value="id">Indonesian (id)</option>
+                <option value="en">English (en)</option>
+                <option value="other">Another language code…</option>
+              </select>
+              {["id", "en"].includes(asrLanguage) ? null : (
+                <Input
+                  value={asrLanguage}
+                  onChange={(e) => setAsrLanguage(e.target.value.toLowerCase().replace(/[^a-z]/g, "").slice(0, 3))}
+                  placeholder="Language code, e.g. ms"
+                  aria-label="Language code"
+                  className="mt-1.5"
+                />
+              )}
+            </label>
+            <div className="block">
+              <span className="mb-1 block text-[11px] text-ink-soft">Training</span>
+              <div role="group" aria-label="Training type" className="inline-flex rounded-md bg-surface-2 p-0.5">
+                {[
+                  { id: true, label: "LoRA (recommended)" },
+                  { id: false, label: "Full fine-tune" },
+                ].map((o) => (
+                  <button
+                    key={String(o.id)}
+                    type="button"
+                    aria-pressed={asrUseLora === o.id}
+                    onClick={() => {
+                      setAsrUseLora(o.id);
+                      setLearningRate(o.id ? 0.0001 : 0.00001);
+                    }}
+                    className={`rounded px-2.5 py-1 text-[12px] font-medium transition ${
+                      asrUseLora === o.id ? "bg-surface text-primary shadow-sm" : "text-ink-soft hover:text-ink"
+                    }`}
+                  >
+                    {o.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
       {modelOptions.length === 0 && !loading ? (
         <p className="rounded-md bg-surface-2 px-3 py-2 text-[13px] text-ink-soft">
           No trainable base model yet. Download a <strong>non-GGUF</strong> model{" "}
@@ -506,6 +627,23 @@ export function FinetuneForm({
               </div>
             </div>
           ) : null}
+          {method === "asr" && asrFromHf ? (
+            <div className="mt-1.5 space-y-1.5">
+              <p className="text-[11px] leading-4 text-ink-soft">
+                From Hugging Face: the trainer loads it when the job starts. Name the audio and transcript columns, and the
+                subset if it has several (FLEURS Indonesian: subset <code>id_id</code>, text column <code>raw_transcription</code>).
+              </p>
+              <div className="grid grid-cols-3 gap-1.5">
+                <Input value={asrAudioColumn} onChange={(e) => setAsrAudioColumn(e.target.value)} placeholder="Audio column" aria-label="Audio column" />
+                <Input value={asrTextColumn} onChange={(e) => setAsrTextColumn(e.target.value)} placeholder="Text column" aria-label="Text column" />
+                <Input value={asrHfConfig} onChange={(e) => setAsrHfConfig(e.target.value)} placeholder="Subset (optional)" aria-label="Hugging Face subset" />
+              </div>
+              <label className="flex cursor-pointer items-center gap-2">
+                <input type="checkbox" checked={asrTrustCode} onChange={(e) => setAsrTrustCode(e.target.checked)} className="size-4 shrink-0 accent-primary" />
+                <span className="text-[11px] leading-4 text-ink">This dataset needs its loading script (such as FLEURS)</span>
+              </label>
+            </div>
+          ) : null}
           {decisionFromHf ? (
             <div className="mt-1.5 space-y-1.5">
               <p className="text-[11px] leading-4 text-ink-soft">
@@ -525,7 +663,7 @@ export function FinetuneForm({
         <AddDatasetDialog
           open={addOpen}
           onClose={() => setAddOpen(false)}
-          defaultKind={method === "decision" ? "decision" : "text"}
+          defaultKind={method === "decision" ? "decision" : method === "asr" ? "speech" : "text"}
           onAdded={(ref) => {
             setDataset(ref);
             void onDatasetAdded();
@@ -584,6 +722,7 @@ export function FinetuneForm({
                 onChange={(e) => setLoraAlpha(Math.max(1, Number(e.target.value) || 16))}
               />
             </label>
+            {method !== "asr" ? (
             <div className="block">
               <span className="mb-1 flex items-center gap-1.5 text-[13px] font-medium text-ink">
                 <label htmlFor="ft-lora-dropout">LoRA dropout</label>
@@ -604,6 +743,7 @@ export function FinetuneForm({
                 onBlur={() => setLoraDropout((v) => (Number.isFinite(v) && v >= 0 && v <= 0.5 ? v : 0))}
               />
             </div>
+            ) : null}
             <label className="block">
               <span className="mb-1 block text-[13px] font-medium text-ink">
                 {method === "decision" ? "Learning rate (backbone)" : "Learning rate"}
@@ -639,6 +779,7 @@ export function FinetuneForm({
                 }}
               />
             </div>
+            {method !== "asr" ? (
             <div className="block">
               <span className="mb-1 flex items-center gap-1.5 text-[13px] font-medium text-ink">
                 <label htmlFor="ft-max-context">Max context length</label>
@@ -663,7 +804,8 @@ export function FinetuneForm({
                 onBlur={() => setMaxSeqLength((v) => (Number.isFinite(v) && v >= 256 ? v : defaultsFor(method).maxSeqLength))}
               />
             </div>
-            {method !== "decision" ? (
+            ) : null}
+            {method !== "decision" && method !== "asr" ? (
             <div className="block">
               <span className="mb-1 flex items-center gap-1.5 text-[13px] font-medium text-ink">
                 <label htmlFor="ft-eval-steps">Eval steps</label>
@@ -879,7 +1021,7 @@ export function FinetuneForm({
             </div>
           ) : null}
 
-          {method !== "vision" ? (
+          {method !== "vision" && method !== "asr" ? (
           <div className="flex items-center gap-1.5 rounded-md bg-surface-2 px-3 py-2">
             <label className="flex cursor-pointer items-center gap-2">
               <input
@@ -919,7 +1061,7 @@ export function FinetuneForm({
 
       <div className="mt-4 flex items-center gap-2">
         <Button type="button" onClick={handleSubmit} disabled={!canSubmit}>
-          {submitting ? (decisionFromHf ? "Downloading dataset, then starting…" : "Starting…") : method === "decision" ? "Start decision training" : method === "vision" ? "Start vision fine-tune" : "Start fine-tune"}
+          {submitting ? (decisionFromHf ? "Downloading dataset, then starting…" : "Starting…") : method === "decision" ? "Start decision training" : method === "vision" ? "Start vision fine-tune" : method === "asr" ? "Start speech fine-tune" : "Start fine-tune"}
         </Button>
         <InfoTip label="About the run">
           Runs on the GPU. A small model with a small dataset finishes fastest.

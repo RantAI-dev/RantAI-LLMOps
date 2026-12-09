@@ -5,6 +5,7 @@ import { DatasetInputError, fetchLocalDatasets, submitFinetune, type SubmitFinet
 import { ensureHfDecisionDataset, isHfDatasetId } from "@/lib/decision-hf";
 import { getGpuStatus } from "@/lib/gpu-metrics";
 import { getHfToken } from "@/lib/settings-store";
+import { asrBaseProblem, asrParamProblems } from "@/lib/asr-base";
 import { visionBaseProblem, visionDatasetRefProblem, visionParamProblems } from "@/lib/vision-base";
 
 export const runtime = "nodejs";
@@ -34,7 +35,7 @@ export async function POST(req: NextRequest) {
   // to sail through here and only blow up minutes later, deep inside SFTConfig,
   // with a message that never mentioned the real cause — a whole GPU run wasted.
   // An unknown method used to fall through to SFT silently, so a typo trained the wrong thing.
-  const METHODS = ["sft", "grpo", "tts", "decision", "vision"] as const;
+  const METHODS = ["sft", "grpo", "tts", "decision", "vision", "asr"] as const;
   if (body.method !== undefined && !(METHODS as readonly string[]).includes(body.method)) {
     return Response.json(
       { error: `\`method\` must be one of ${METHODS.join(", ")}, got ${JSON.stringify(body.method)}` },
@@ -61,6 +62,8 @@ export async function POST(req: NextRequest) {
     "maxImagesPerSample",
     "maxTrainRows",
     "maxEvalRows",
+    // asr method
+    "evalWerRows",
   ] as const;
   for (const key of NUMERIC) {
     const raw = (body as Record<string, unknown>)[key];
@@ -153,6 +156,30 @@ export async function POST(req: NextRequest) {
             { error: `Dataset "${ref}" was not found on this server. Upload it in Datasets first.` },
             { status: 400 }
           );
+        }
+      }
+    }
+    if (body.method === "asr") {
+      const problems = asrParamProblems(body);
+      if (problems.length > 0) {
+        return Response.json({ error: `Invalid settings: ${problems.join("; ")}` }, { status: 400 });
+      }
+      // The base must be Whisper: anything else would fail minutes into the job's setup.
+      const baseProblem = await asrBaseProblem(String(body.baseModel), { token: body.hfToken });
+      if (baseProblem) return Response.json({ error: baseProblem }, { status: 400 });
+      const ref = String(body.dataset).trim();
+      if (/^https?:\/\//i.test(ref)) {
+        return Response.json(
+          { error: "A speech dataset cannot be an http(s) URL (its audio would not come with it). Use a dataset uploaded in Datasets, an s3:// prefix or a Hugging Face dataset id." },
+          { status: 400 }
+        );
+      }
+      // A Hugging Face id (loaded by the trainer), an s3:// prefix or an absolute path need no check here;
+      // a bare dataset name must exist on this server, or the job would fail after its setup.
+      if (!/^(s3):\/\//.test(ref) && !ref.startsWith("/") && !isHfDatasetId(ref)) {
+        const local = await fetchLocalDatasets();
+        if (!local.some((d) => d.dataset_id === ref)) {
+          return Response.json({ error: `Dataset "${ref}" was not found on this server. Upload it in Datasets first.` }, { status: 400 });
         }
       }
     }

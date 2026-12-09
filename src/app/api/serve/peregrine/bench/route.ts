@@ -68,7 +68,7 @@ export async function POST(req: NextRequest) {
       return Response.json({ error: `Fine-tune job ${id} has not finished (${job.status})` }, { status: 409 });
     }
     if (job.kind) {
-      return Response.json({ error: `A ${job.kind === "tts" ? "text-to-speech" : job.kind} fine-tune cannot run on Peregrine; only text chat models can.` }, { status: 422 });
+      return Response.json({ error: `A ${job.kind === "tts" ? "text-to-speech" : job.kind === "asr" ? "speech-recognition" : job.kind} fine-tune cannot run on Peregrine; only text chat models can.` }, { status: 422 });
     }
     payload = { source: "finetune", fineTuneTag: fineTuneTag(job.name, job.id), quant: b.quant, ...common };
   } else if (b.source === "served") {

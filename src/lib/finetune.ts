@@ -27,6 +27,7 @@ import { listOllamaModels } from "@/lib/ollama";
 import { putObject } from "@/lib/s3";
 import { launchProviderTask } from "@/lib/tl-provider";
 import { assertDatasetRef, assertJobId, assertModelId, assertTag } from "@/lib/validate";
+import { speechTask } from "@/lib/model-capabilities";
 import { tlFetch, unwrapList } from "@/lib/tl-fetch";
 import { allExperimentIds, createTlExperiment, resolveJobExperiment } from "@/lib/tasks-server";
 import { logServerError } from "@/lib/log";
@@ -183,6 +184,28 @@ export const VISION_SUBTYPE = "VISION";
 /** Default base for a vision fine-tune: the one that trains next to production in 16 GB free (box test, 6 Nov 2026). */
 export const VISION_DEFAULT_MODEL = "aisingapore/Gemma-SEA-LION-v4-4B-VL";
 
+/**
+ * Speech-recognition trainer (Whisper) — a RantAI trainer in THIS repo, `trainers/whisper-asr-train`
+ * (Transformers + PEFT LoRA, merged into a whole model at the end, no Unsloth). Its `setup` is a copy of the
+ * `setup` line of the trainer's task.yaml: the torch/transformers/peft stack proven on the GB10 by the vision
+ * trainer, `datasets` pinned to 3.6.0 on purpose (4.x decodes Audio through torchcodec, broken on aarch64 +
+ * torch 2.10; this trainer reads audio with soundfile and resamples with soxr). Never add torchaudio, torchcodec,
+ * librosa or evaluate here. Jobs are tagged subtype "ASR", NOT "TRAIN": the text-adapter paths (GGUF export,
+ * adapter attach, benchmark picker) must not see them. Cloned from the default branch like every trainer; to
+ * try it from a feature branch first set ASR_TRAINER_BRANCH on the frontend (read per launch, not at import).
+ */
+export const ASR_GITHUB_DIR = "trainers/whisper-asr-train";
+export const ASR_SETUP =
+  "uv pip install --index-url https://download.pytorch.org/whl/cu130 --extra-index-url https://pypi.org/simple " +
+  '--index-strategy unsafe-best-match "torch==2.10.0+cu130" ' +
+  '&& uv pip install --index-strategy unsafe-best-match "transformers==5.17.0" "peft==0.21.2" "accelerate==1.15.0" ' +
+  '"datasets==3.6.0" soundfile soxr huggingface-hub s3fs safetensors';
+export const ASR_RUN = "python whisper-asr-train/train.py";
+/** job_data.subtype of a speech-recognition fine-tune job. */
+export const ASR_SUBTYPE = "ASR";
+export const ASR_DEFAULT_MODEL = "openai/whisper-small";
+export const ASR_BASE_OPTIONS = ["openai/whisper-small", "openai/whisper-large-v3-turbo"] as const;
+
 export type FinetuneDataset = {
   id: string;
   name: string;
@@ -205,7 +228,7 @@ export type TrainingJob = {
   dataset?: string;
   adaptorName?: string;
   /** "decision" for a decision-model job (listed with fine-tunes, but never exportable as a chat adapter). */
-  kind?: "decision" | "vision" | "tts";
+  kind?: "decision" | "vision" | "tts" | "asr";
 };
 
 /**
@@ -710,7 +733,7 @@ export type SubmitFinetuneParams = {
   hfToken?: string;
   /** Training method. "sft" (default) = instruction tuning; "grpo" = RL reasoning; "tts" = text-to-speech;
    *  "decision" = decision model (typed yes/no, choice and score answers with probabilities). */
-  method?: "sft" | "grpo" | "tts" | "decision" | "vision";
+  method?: "sft" | "grpo" | "tts" | "decision" | "vision" | "asr";
   /** Decision only: learning rate of the decision head (the backbone uses `learningRate`). */
   headLearningRate?: number;
   /** Decision only: steps that train the head alone with the backbone frozen, before LoRA starts. */
@@ -755,6 +778,18 @@ export type SubmitFinetuneParams = {
   audioColumn?: string;
   textColumn?: string;
   samplingRate?: number;
+  /** ASR only: spoken language of the clips ("id", "en", ...). */
+  language?: string;
+  /** ASR only: LoRA (default) or a full fine-tune. */
+  useLora?: boolean;
+  /** ASR only, Hugging Face datasets: the dataset config (FLEURS Indonesian is "id_id"), train / eval splits. */
+  hfConfig?: string;
+  hfSplit?: string;
+  hfEvalSplit?: string;
+  /** ASR only, Hugging Face datasets that ship a loading script (FLEURS): run it. Off by default. */
+  hfTrustRemoteCode?: boolean;
+  /** ASR only: how many held-out clips are decoded before and after training for the WER report (default 50). */
+  evalWerRows?: number;
 };
 
 /**
@@ -832,6 +867,53 @@ export function buildVisionParameters(p: SubmitFinetuneParams): Record<string, u
     eval_steps: p.evalSteps ?? 50,
     dataloader_num_workers: 0,
     optim: "adamw_torch",
+    ...optional,
+  };
+}
+
+/**
+ * `parameters` for the speech-recognition trainer (`lab.get_config()` keys of trainers/whisper-asr-train/train.py).
+ * Pure, so the mapping is testable without a Transformer Lab. Defaults follow the trainer's task.yaml: LoRA on
+ * encoder and decoder at lr 1e-4, or lr 1e-5 for a full fine-tune (the learning rate follows `useLora` unless it
+ * is given). Column names, the dataset config and the splits of a Hugging Face dataset are sent only when given,
+ * so the trainer's own defaults stay in charge otherwise.
+ */
+export function buildAsrParameters(p: SubmitFinetuneParams): Record<string, unknown> {
+  const useLora = p.useLora ?? true;
+  const loraR = p.loraR ?? 32;
+  const optional: Record<string, unknown> = {};
+  if (p.audioColumn?.trim()) optional.audio_column = p.audioColumn.trim();
+  if (p.textColumn?.trim()) optional.text_column = p.textColumn.trim();
+  if (p.hfConfig?.trim()) optional.hf_config = p.hfConfig.trim();
+  if (p.hfSplit?.trim()) optional.hf_split = p.hfSplit.trim();
+  if (p.hfEvalSplit?.trim()) optional.hf_eval_split = p.hfEvalSplit.trim();
+  if (p.hfTrustRemoteCode) optional.hf_trust_remote_code = true;
+  return {
+    model_name: p.baseModel,
+    dataset: p.dataset,
+    language: p.language?.trim() || "id",
+    task: "transcribe",
+    use_lora: useLora,
+    lora_r: loraR,
+    lora_alpha: p.loraAlpha ?? loraR * 2,
+    lora_dropout: p.loraDropout ?? 0.05,
+    lora_targets: "q_proj,k_proj,v_proj,out_proj,fc1,fc2",
+    freeze_encoder: false,
+    lr: p.learningRate ?? (useLora ? 0.0001 : 0.00001),
+    num_train_epochs: p.epochs ?? 2,
+    // -1 = train the full `num_train_epochs`; a positive value silently overrides it.
+    max_steps: p.maxSteps ?? -1,
+    batch_size: p.batchSize ?? 8,
+    gradient_accumulation_steps: p.gradientAccumulationSteps ?? 2,
+    warmup_steps: 20,
+    max_train_rows: p.maxTrainRows ?? 0,
+    max_eval_rows: p.maxEvalRows ?? 100,
+    eval_wer_rows: p.evalWerRows ?? 50,
+    max_label_tokens: 440,
+    max_audio_seconds: 30,
+    logging_steps: 5,
+    save_steps: 200,
+    seed: 3407,
     ...optional,
   };
 }
@@ -966,6 +1048,32 @@ export async function submitFinetune(p: SubmitFinetuneParams): Promise<string> {
     });
   }
 
+  if (p.method === "asr") {
+    // Speech recognition — maps onto trainers/whisper-asr-train. The dataset is a speech dataset uploaded in
+    // Datasets (train.jsonl + audio/ + speech.json), an s3:// prefix with the same layout, or a Hugging Face id
+    // with an Audio column. The base must be a Whisper checkpoint (the route also reads its config.json).
+    if (speechTask({ name: p.baseModel }) !== "asr") {
+      throw new DatasetInputError(
+        `"${p.baseModel}" does not look like a Whisper model, so it cannot be fine-tuned for speech recognition. ` +
+          `Pick ${ASR_DEFAULT_MODEL} or ${ASR_BASE_OPTIONS[1]}.`
+      );
+    }
+    return launchProviderTask({
+      experimentId: experiment,
+      taskName: adaptorName,
+      run: ASR_RUN,
+      setup: ASR_SETUP,
+      githubRepoUrl: TRAINER_GITHUB_URL,
+      githubRepoDir: ASR_GITHUB_DIR,
+      githubRepoBranch: process.env.ASR_TRAINER_BRANCH?.trim() || undefined,
+      accelerators: "NVIDIA:1",
+      parameters: buildAsrParameters(p),
+      envVars: env_vars,
+      description: `Speech recognition fine-tune "${adaptorName}" on ${p.baseModel} with ${p.dataset}`,
+      subtype: ASR_SUBTYPE,
+    });
+  }
+
   if (p.method === "tts") {
     // Text-to-speech — maps onto the unsloth-text-to-speech-train config keys.
     // The base model is an Orpheus/CSM audio model, and the dataset needs an
@@ -1051,6 +1159,8 @@ export function isTrainJob(j: TlJob): boolean {
   const d = j.job_data ?? {};
   // A vision job is never a plain text adapter, whatever subtype it was stored with.
   if (typeof d.run === "string" && d.run.includes("unsloth-vision-train")) return false;
+  // Nor is a speech-recognition job: its output is a whole Whisper model, not a text adapter.
+  if (d.subtype === ASR_SUBTYPE || (typeof d.run === "string" && d.run.includes("whisper-asr-train"))) return false;
   if (d.subtype === "TRAIN") return true;
   return typeof d.run === "string" && d.run.includes(TRAINER_DIR_TAG);
 }
@@ -1070,6 +1180,14 @@ export function isVisionJob(j: { job_data?: { subtype?: string; run?: string } }
   const d = j.job_data ?? {};
   if (d.subtype === VISION_SUBTYPE) return true;
   return typeof d.run === "string" && d.run.includes("unsloth-vision-train");
+}
+
+/** A speech-recognition fine-tune (subtype ASR, or it ran the Whisper trainer). Deliberately NOT a train job:
+ *  it produces a whole merged Whisper model that is served by the speech engine, never a chat adapter. */
+export function isAsrJob(j: { job_data?: { subtype?: string; run?: string } }): boolean {
+  const d = j.job_data ?? {};
+  if (d.subtype === ASR_SUBTYPE) return true;
+  return typeof d.run === "string" && d.run.includes("whisper-asr-train");
 }
 
 /** A text-to-speech fine-tune (Orpheus/CSM): its output is audio tokens, so it is not a chat model to serve. */
@@ -1326,9 +1444,11 @@ function normalizeJob(j: TlJob): TrainingJob {
       ? { kind: "decision" as const }
       : isVisionJob(j)
         ? { kind: "vision" as const }
-        : isTtsJob(j)
-          ? { kind: "tts" as const }
-          : {}),
+        : isAsrJob(j)
+          ? { kind: "asr" as const }
+          : isTtsJob(j)
+            ? { kind: "tts" as const }
+            : {}),
   };
 }
 
@@ -1340,7 +1460,7 @@ function normalizeJob(j: TlJob): TrainingJob {
 export async function fetchTrainingJobs(): Promise<TrainingJob[]> {
   try {
     const rows = await listJobsAllExperiments();
-    return rows.filter((j) => isTrainJob(j) || isDecisionJob(j) || isVisionJob(j)).map(normalizeJob);
+    return rows.filter((j) => isTrainJob(j) || isDecisionJob(j) || isVisionJob(j) || isAsrJob(j)).map(normalizeJob);
   } catch (err) {
     logServerError("fetchTrainingJobs", err);
     return [];
