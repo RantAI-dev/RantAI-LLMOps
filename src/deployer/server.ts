@@ -15,6 +15,9 @@
  *   GET  /capacity        host RAM/CPU/disk + guardrails + 4 managed engines
  *   POST /engines/start   { engine }  (preflight guardrails enforced)
  *   POST /engines/stop    { engine }
+ *   POST /engines/peregrine/bench          { source, ... }  CPU benchmark of a GGUF (peregrine bench --json), 202
+ *   GET  /engines/peregrine/bench/status   latest benchmark status/result
+ *   GET  /artifacts/finetune?tag=&quant=   stream a fine-tune's GGUF export (signed links are made by the frontend)
  *
  *   -- Semantic Duo (backward-compatible with older duo-deployer callers) --
  *   GET  /status          System 1 & System 2 status (duoPairStatus)
@@ -33,6 +36,8 @@ import http from "node:http";
 import { DuoDeployError, duoPairStatus, parseDuoDeployRequest, rollbackDuoRole, startDuoDeploy } from "@/lib/duo-deploy";
 import { controlEngine, DeployerError, getHostCapacity, parseEngineControlBody } from "@/lib/engine-deployer";
 import { getGpuDeployStatus, startGpuEngineDeploy } from "@/lib/serve-gpu-deployer";
+import { streamFineTuneExport } from "@/lib/serve-artifacts";
+import { getPeregrineBenchStatus, startPeregrineBench } from "@/lib/serve-peregrine-bench";
 import { getPeregrineDeployStatus, startPeregrineDeploy } from "@/lib/serve-peregrine-deployer";
 
 const MAX_BODY = 16 * 1024;
@@ -96,6 +101,16 @@ export function createDeployerServer(token: string): http.Server {
       }
       if (req.method === "POST" && path === "/engines/peregrine/deploy") {
         return send(res, 202, await startPeregrineDeploy(await readJson(req)));
+      }
+      if (req.method === "GET" && path === "/engines/peregrine/bench/status") {
+        return send(res, 200, getPeregrineBenchStatus());
+      }
+      if (req.method === "POST" && path === "/engines/peregrine/bench") {
+        return send(res, 202, await startPeregrineBench(await readJson(req)));
+      }
+      if (req.method === "GET" && path === "/artifacts/finetune") {
+        const q = new URL(req.url ?? "", "http://deployer").searchParams;
+        return await streamFineTuneExport(q.get("tag") ?? "", q.get("quant") ?? "", req, res);
       }
       if (req.method === "GET" && path === "/engines/vllm/status") {
         return send(res, 200, await getGpuDeployStatus("vllm"));

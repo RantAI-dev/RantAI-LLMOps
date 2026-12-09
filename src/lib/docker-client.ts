@@ -164,3 +164,29 @@ export async function dockerLogs(nameOrId: string, tail = 40): Promise<DockerRes
 export async function dockerInspectImage(image: string): Promise<DockerResult> {
   return dockerRequest("GET", `/images/${encodeURIComponent(image)}/json`, undefined, { timeoutMs: 10_000 });
 }
+
+/**
+ * Stream a file or folder out of a container as a tar (`docker cp`): GET /containers/<id>/archive?path=...
+ * Works on a container that was only created, with its volumes mounted. Unlike `dockerRequest` this returns the
+ * response stream untouched (bytes, not text), so a multi-GiB file never sits in memory. The caller must consume
+ * or destroy `stream`. `timeout` is the idle time allowed between chunks.
+ */
+export function dockerArchiveStream(
+  nameOrId: string,
+  path: string
+): Promise<{ status: number; stream: http.IncomingMessage; destroy: () => void }> {
+  return new Promise((resolve, reject) => {
+    const req = http.request(
+      {
+        socketPath: SOCKET,
+        method: "GET",
+        path: `/containers/${encodeURIComponent(nameOrId)}/archive?path=${encodeURIComponent(path)}`,
+        timeout: 120_000,
+      },
+      (res) => resolve({ status: res.statusCode ?? 0, stream: res, destroy: () => req.destroy() })
+    );
+    req.on("timeout", () => req.destroy(new Error("docker socket timeout")));
+    req.on("error", reject);
+    req.end();
+  });
+}

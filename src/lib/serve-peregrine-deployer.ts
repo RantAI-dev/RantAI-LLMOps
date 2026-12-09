@@ -45,7 +45,9 @@ import {
   managedContainerName,
   releaseEngineOp,
 } from "@/lib/engine-deployer";
+import { type ExportQuant, FINETUNE_TAG_RE } from "@/lib/export-names";
 import {
+  DEFAULT_PEREGRINE_IMAGE,
   defaultPeregrineAlias,
   estimatePeregrineMemoryBytes,
   formatGiB,
@@ -54,31 +56,24 @@ import {
   type HostCapacity,
   type PeregrineDeployStatus,
   type PeregrineRuntimeConfig,
+  pickPeregrineImage,
 } from "@/lib/engine-deployer-types";
 
-const HF_REPO_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
-const HF_FILE_RE = /^[A-Za-z0-9_./-]+\.gguf$/i;
-const LOCAL_FILE_RE = /^[A-Za-z0-9_.-]+\.gguf$/i;
+export const HF_REPO_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+export const HF_FILE_RE = /^[A-Za-z0-9_./-]+\.gguf$/i;
+export const LOCAL_FILE_RE = /^[A-Za-z0-9_.-]+\.gguf$/i;
 const ALIAS_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/;
 
-const FETCH_IMAGE = process.env.PEREGRINE_FETCH_IMAGE ?? "curlimages/curl:8.11.1";
+export const FETCH_IMAGE = process.env.PEREGRINE_FETCH_IMAGE ?? "curlimages/curl:8.11.1";
 const FETCH_CONTAINER = "rantai-peregrine-fetch-ui";
 const COPY_CONTAINER = "rantai-peregrine-copy-ui";
 /** Transformer Lab's data volume, where fine-tune exports are written (rantai_merged/<tag>/). */
-const DEFAULT_TL_VOLUME = process.env.PEREGRINE_TL_VOLUME ?? "rantai-llmops_tl_data";
-/** An export tag as `fineTuneTag()` (src/lib/finetune.ts) makes it: rantai-<slug>-<job>. */
-const FINETUNE_TAG_RE = /^rantai-[a-z0-9][a-z0-9._-]{0,79}$/;
+export const DEFAULT_TL_VOLUME = process.env.PEREGRINE_TL_VOLUME ?? "rantai-llmops_tl_data";
 /** Export quants in the order Peregrine on a CPU prefers them (smallest that keeps quality first). */
 export const FINETUNE_QUANT_PREFERENCE = ["q4_k_m", "q5_k_m", "q8_0", "f16", "bf16"] as const;
-/** The released image (multi-arch). An explicit PEREGRINE_IMAGE pins it and moves a running Peregrine onto it at the next deploy. */
-export const DEFAULT_PEREGRINE_IMAGE = "ghcr.io/rantai-dev/peregrine:0.4.2";
-
-/** The image a deploy runs: the PEREGRINE_IMAGE pin, else the current container's image, else the release. */
-export function pickPeregrineImage(pinned: string | undefined, current: string | undefined): string {
-  return pinned?.trim() || current || DEFAULT_PEREGRINE_IMAGE;
-}
-const DEFAULT_NETWORK = process.env.PEREGRINE_NETWORK ?? "rantai-llmops_llmops";
-const DEFAULT_VOLUME = process.env.PEREGRINE_HOME_VOLUME ?? "rantai-llmops_peregrine_home";
+export { DEFAULT_PEREGRINE_IMAGE, pickPeregrineImage };
+export const DEFAULT_NETWORK = process.env.PEREGRINE_NETWORK ?? "rantai-llmops_llmops";
+export const DEFAULT_VOLUME = process.env.PEREGRINE_HOME_VOLUME ?? "rantai-llmops_peregrine_home";
 const PEREGRINE_HEALTH_URL = process.env.PEREGRINE_HEALTH_URL ?? "http://peregrine:8201/health";
 const PEREGRINE_CHAT_URL = PEREGRINE_HEALTH_URL.replace(/\/health$/, "/v1/chat/completions");
 
@@ -210,7 +205,7 @@ export function parsePeregrineDeployRequest(raw: unknown): ParsedPeregrineDeploy
 }
 
 /** Resolve exact GGUF byte size from Hugging Face via HEAD request if caller did not supply it. */
-async function resolveHfFileSize(req: ParsedPeregrineDeployRequest): Promise<number> {
+export async function resolveHfFileSize(req: Pick<ParsedPeregrineDeployRequest, "fileSizeBytes" | "hfRepo" | "hfFile" | "hfToken">): Promise<number> {
   if (req.fileSizeBytes && req.fileSizeBytes > 0) return req.fileSizeBytes;
   const url = `https://huggingface.co/${req.hfRepo}/resolve/main/${req.hfFile}`;
   try {
@@ -326,7 +321,7 @@ export const FETCH_GGUF_SCRIPT = [
 ].join("\n");
 
 /** Run a short-lived helper container from FETCH_IMAGE to completion; returns its exit code and log tail. */
-async function runHelperContainer(
+export async function runHelperContainer(
   name: string,
   script: string,
   env: string[],
@@ -378,6 +373,27 @@ export const FINETUNE_PROBE_SCRIPT = [
   "exit 3",
 ].join("\n");
 
+/** Like FINETUNE_PROBE_SCRIPT, but for one named quant (a benchmark measures exactly the file asked for). */
+export const FINETUNE_QUANT_PROBE_SCRIPT = [
+  "set -eu",
+  'd="/tl/rantai_merged/${TAG}"',
+  'if [ ! -d "$d" ]; then echo NOT_EXPORTED; exit 3; fi',
+  'if [ "$(cat "$d/.is_vl" 2>/dev/null || echo 0)" = "1" ]; then echo VISION_MODEL; exit 4; fi',
+  'f="$d/${TAG}.${QUANT}.gguf"',
+  'if [ -s "$f" ]; then echo "FILE ${TAG}.${QUANT}.gguf $(stat -c %s "$f")"; exit 0; fi',
+  "echo NOT_EXPORTED",
+  "exit 3",
+].join("\n");
+
+/** Size of a model file already on the peregrine_home volume (read-only look). Exit 5: not there. */
+export const MODEL_STAT_SCRIPT = [
+  "set -eu",
+  'f="/home/nonroot/models/${LOCAL_FILE}"',
+  'if [ -s "$f" ]; then echo "SIZE $(stat -c %s "$f")"; exit 0; fi',
+  "echo MISSING",
+  "exit 5",
+].join("\n");
+
 /** Copy the picked export into peregrine_home (skipped when the copy there is already current). */
 export const FINETUNE_COPY_SCRIPT = [
   "set -eu",
@@ -400,9 +416,18 @@ export function parseFineTuneProbe(logs: string): { file: string; sizeBytes: num
 }
 
 /** Pick the exported GGUF for a fine-tune and return its name + size, or a clear 404 / 422. */
-async function probeFineTuneExport(tag: string, tlVolume: string): Promise<{ file: string; sizeBytes: number }> {
+export async function probeFineTuneExport(tag: string, tlVolume: string, quant?: ExportQuant): Promise<{ file: string; sizeBytes: number }> {
   const name = `rantai-peregrine-probe-${Date.now().toString(36)}`;
-  const { code, logs } = await runHelperContainer(name, FINETUNE_PROBE_SCRIPT, [`TAG=${tag}`], [`${tlVolume}:/tl:ro`], 60_000);
+  const { code, logs } = await runHelperContainer(
+    name,
+    quant ? FINETUNE_QUANT_PROBE_SCRIPT : FINETUNE_PROBE_SCRIPT,
+    quant ? [`TAG=${tag}`, `QUANT=${quant}`] : [`TAG=${tag}`],
+    [`${tlVolume}:/tl:ro`],
+    60_000
+  );
+  if (code === 3 && quant) {
+    throw new DeployerError(`${tag} has no ${quant} export yet. Export it to that GGUF type first (Fine-tune → Export to GGUF).`, 404);
+  }
   if (code === 3) {
     throw new DeployerError(
       `${tag} has no GGUF export yet. Export it first (Fine-tune → Export to GGUF; q4_k_m suits the CPU best), then serve it on Peregrine.`,
@@ -420,7 +445,7 @@ async function probeFineTuneExport(tag: string, tlVolume: string): Promise<{ fil
   return found;
 }
 
-async function copyFineTuneIntoVolume(req: ParsedPeregrineDeployRequest, homeVolume: string, tlVolume: string): Promise<void> {
+export async function copyFineTuneIntoVolume(req: Pick<ParsedPeregrineDeployRequest, "fineTuneTag" | "sourceFile" | "localFileName">, homeVolume: string, tlVolume: string): Promise<void> {
   const { code, logs } = await runHelperContainer(
     COPY_CONTAINER,
     FINETUNE_COPY_SCRIPT,
@@ -431,7 +456,7 @@ async function copyFineTuneIntoVolume(req: ParsedPeregrineDeployRequest, homeVol
   if (code !== 0) throw new Error(`Copying the export failed (exit ${code})${logs.trim() ? `: ${logs.trim().slice(-240)}` : ""}`);
 }
 
-async function fetchGgufIntoVolume(req: ParsedPeregrineDeployRequest, volumeName: string): Promise<void> {
+export async function fetchGgufIntoVolume(req: Pick<ParsedPeregrineDeployRequest, "hfRepo" | "hfFile" | "localFileName" | "hfToken">, volumeName: string): Promise<void> {
   await dockerRemove(FETCH_CONTAINER).catch(() => {});
 
   const env = [

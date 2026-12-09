@@ -35,6 +35,8 @@ export type DeployerPath =
   | "/engines/stop"
   | "/engines/peregrine/status"
   | "/engines/peregrine/deploy"
+  | "/engines/peregrine/bench"
+  | "/engines/peregrine/bench/status"
   | "/engines/vllm/status"
   | "/engines/vllm/deploy"
   | "/engines/sglang/status"
@@ -72,4 +74,30 @@ export async function engineDeployerCall<T = unknown>(
     throw new DeployerClientError(json?.error ?? `Deployer answered ${res.status}`, res.status, json?.violations);
   }
   return { status: res.status, json: json as T };
+}
+
+/**
+ * Open a fine-tune export as a byte stream from the deployer (GET /artifacts/finetune). The caller passes the
+ * body on to its own response; the JSON-only `engineDeployerCall` is not used because a model file is far too
+ * big to read into memory. Throws DeployerClientError when the deployer refuses (404 no such export, 409 busy).
+ */
+export async function deployerExportStream(tag: string, quant: string, signal?: AbortSignal): Promise<Response> {
+  const cfg = resolveDeployerConfig();
+  if (!cfg) throw new DeployerClientError("Deployer is not configured (set DEPLOYER_URL and DEPLOYER_TOKEN).", 503);
+  let res: Response;
+  try {
+    res = await fetch(`${cfg.url}/artifacts/finetune?${new URLSearchParams({ tag, quant }).toString()}`, {
+      headers: { Authorization: `Bearer ${cfg.token}` },
+      signal,
+      cache: "no-store",
+    });
+  } catch {
+    throw new DeployerClientError("The RantAI deployer is not reachable (DEPLOYER_URL).", 502);
+  }
+  if (res.status === 401) throw new DeployerClientError("The RantAI deployer refused the token (DEPLOYER_TOKEN).", 502);
+  if (!res.ok) {
+    const json = (await res.json().catch(() => null)) as { error?: string } | null;
+    throw new DeployerClientError(json?.error ?? `Deployer answered ${res.status}`, res.status);
+  }
+  return res;
 }

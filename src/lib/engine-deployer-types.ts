@@ -103,6 +103,25 @@ export function formatGiB(bytes: number, decimals = 1): string {
 
 // ── Peregrine model switch / deploy types & shared pure estimators ──────────
 
+/** The released image (multi-arch). An explicit PEREGRINE_IMAGE pins it and moves a running Peregrine onto it at the next deploy. */
+export const DEFAULT_PEREGRINE_IMAGE = "ghcr.io/rantai-dev/peregrine:0.4.2";
+
+/** The image a deploy runs: the PEREGRINE_IMAGE pin, else the current container's image, else the release. */
+export function pickPeregrineImage(pinned: string | undefined, current: string | undefined): string {
+  return pinned?.trim() || current || DEFAULT_PEREGRINE_IMAGE;
+}
+
+/**
+ * The released Peregrine version (e.g. "0.4.2") to name in a command for another machine: the tag of the image
+ * this box runs when that is a released version, else the version of DEFAULT_PEREGRINE_IMAGE. A local build tag
+ * (e.g. "rantai-peregrine:fix1") is not something another machine can install.
+ */
+export function peregrineVersionFromImage(image: string | null | undefined): string {
+  const tag = (image ?? "").split("/").pop()?.split("@")[0]?.split(":")[1] ?? "";
+  const m = /^v?(\d+\.\d+\.\d+)$/.exec(tag);
+  return m ? m[1] : (DEFAULT_PEREGRINE_IMAGE.split(":").pop() as string);
+}
+
 export type PeregrineRuntimeConfig = {
   file: string | null;
   alias: string | null;

@@ -4,6 +4,7 @@
  * quants. No auth needed for public repos; an optional `HF_TOKEN` lifts rate
  * limits and reaches gated repos.
  */
+import { quantFromFile } from "@/lib/gguf-quant";
 import { getHfToken } from "@/lib/settings-store";
 
 const HF_API = "https://huggingface.co/api";
@@ -166,12 +167,7 @@ export async function searchHfDatasets(opts: HubSearch): Promise<HubDataset[]> {
 export type HubQuant = { file: string; quant: string; sizeBytes?: number | null };
 export type HubModelDetail = { id: string; gated: boolean; quants: HubQuant[] };
 
-/** Quant tag from a GGUF filename, e.g. "Model-Q4_K_M.gguf" -> "Q4_K_M". */
-export function quantFromFile(file: string): string {
-  const base = file.replace(/\.gguf$/i, "");
-  const m = base.match(/(?:^|[._-])((?:IQ|Q)\d[A-Za-z0-9_]*|F16|F32|BF16)$/i);
-  return (m ? m[1] : (base.split(/[._-]/).pop() ?? "default")).toUpperCase();
-}
+export { quantFromFile };
 
 /** A model's GGUF quants + gated status (drives the download quant picker). */
 export async function hfModelDetail(repo: string): Promise<HubModelDetail> {
