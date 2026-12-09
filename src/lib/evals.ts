@@ -12,6 +12,7 @@
  */
 import { BENCHMARKS, benchmarkById, type Benchmark } from "@/lib/benchmarks";
 import { runHostScript } from "@/lib/host-runner";
+import { withoutSpeech } from "@/lib/model-capabilities";
 import { fetchDownloaded, type CatalogModel } from "@/lib/models-catalog";
 import { launchProviderTask } from "@/lib/tl-provider";
 import { RECOMMENDED_MODELS, fetchFineTuned } from "@/lib/finetune";
@@ -124,7 +125,7 @@ export async function fetchEvalOptions(): Promise<EvalOptions> {
     fineTuned: true,
     baseModel: ft.baseModelName, // for the Retention (catastrophic-forgetting) view
   }));
-  const localModels: EvalModel[] = downloaded
+  const localModels: EvalModel[] = withoutSpeech(downloaded)
     .filter((m: CatalogModel) => !m.isGguf)
     .map((m) => ({
       id: m.id,

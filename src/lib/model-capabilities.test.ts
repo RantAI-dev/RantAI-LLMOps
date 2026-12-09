@@ -7,6 +7,7 @@ import {
   visionFromModelName,
   visionFromOllama,
   visionFromPipelineTag,
+  withoutSpeech,
 } from "./model-capabilities";
 
 describe("visionFromConfig", () => {
@@ -138,5 +139,12 @@ describe("speechTask", () => {
   it("a chat model has no speech task", () => {
     expect(speechTask({ architecture: "Qwen3ForCausalLM", pipelineTag: "text-generation", name: "Qwen/Qwen3-4B" })).toBeNull();
     expect(speechTask({})).toBeNull();
+  });
+});
+
+describe("withoutSpeech", () => {
+  it("speech models are not offered for chat", () => {
+    const list = [{ id: "qwen" }, { id: "whisper-small", speech: "asr" as const }, { id: "orpheus", speech: "tts" as const }, { id: "gemma", speech: undefined }];
+    expect(withoutSpeech(list).map((m) => m.id)).toEqual(["qwen", "gemma"]);
   });
 });

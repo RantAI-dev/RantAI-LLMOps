@@ -13,6 +13,8 @@ export const MODEL_TASKS = [
   "Embedding",
   "Reranker",
   "Vision-Language",
+  "Speech Recognition",
+  "Text-to-Speech",
 ] as const;
 
 export const MODEL_STATUSES = [

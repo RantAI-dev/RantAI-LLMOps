@@ -140,7 +140,7 @@ describe("startAsrDeploy workflow", () => {
     const done = await getAsrDeployStatus();
     expect(done.phase).toBe("ready");
     expect(JSON.stringify(done)).not.toContain("hf_secret");
-    const [name, cfg] = docker.dockerCreate.mock.calls[0] as [string, Record<string, any>];
+    const [name, cfg] = docker.dockerCreate.mock.calls[0] as [string, Record<string, unknown> & { Env: string[] }];
     expect(name).toBe("rantai-asr");
     expect(cfg.Env).toEqual(
       expect.arrayContaining([

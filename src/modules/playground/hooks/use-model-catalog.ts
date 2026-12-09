@@ -5,6 +5,7 @@ import { toast } from "sonner";
 
 import { exportModelWithProgress } from "@/lib/export-progress";
 import type { CatalogModel, ModelCatalog } from "@/lib/models-catalog";
+import { withoutSpeech } from "@/lib/model-capabilities";
 import { pullModelWithProgress } from "@/lib/pull-progress";
 
 const EMPTY: ModelCatalog = {
@@ -28,7 +29,9 @@ export type CatalogBusy = {
 async function getCatalog(): Promise<ModelCatalog> {
   try {
     const res = await fetch("/api/models/catalog");
-    return (await res.json()) as ModelCatalog;
+    const data = (await res.json()) as ModelCatalog;
+    // Speech models are used from Playground > Speech and Deploy > Speech, never as a chat model.
+    return { ...data, downloaded: withoutSpeech(data.downloaded ?? []), recommended: withoutSpeech(data.recommended ?? []) };
   } catch {
     return EMPTY;
   }

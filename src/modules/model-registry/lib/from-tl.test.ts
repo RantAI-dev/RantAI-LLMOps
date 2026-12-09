@@ -30,3 +30,19 @@ describe("tlToRegistryModel task", () => {
     expect(tlToRegistryModel(base, "2026-11-06").task).toBe("Chat");
   });
 });
+
+describe("tlToRegistryModel speech tasks", () => {
+  const base = { id: "m", name: "m", architecture: "X", sizeMb: 1, isGguf: false, downloaded: true };
+  it("a Whisper model is Speech Recognition", () => {
+    expect(tlToRegistryModel({ ...base, id: "openai/whisper-small", name: "whisper-small", architecture: "WhisperForConditionalGeneration" }, "2026-12-09").task).toBe("Speech Recognition");
+    expect(tlToRegistryModel({ ...base, speech: "asr" }, "2026-12-09").task).toBe("Speech Recognition");
+  });
+  it("an Orpheus model is Text-to-Speech", () => {
+    expect(tlToRegistryModel({ ...base, id: "unsloth/orpheus-3b-0.1-ft", name: "orpheus-3b-0.1-ft", architecture: "LlamaForCausalLM" }, "2026-12-09").task).toBe("Text-to-Speech");
+    expect(tlToRegistryModel({ ...base, speech: "tts" }, "2026-12-09").task).toBe("Text-to-Speech");
+  });
+  it("speech wins over vision, and a plain chat model stays Chat", () => {
+    expect(tlToRegistryModel({ ...base, speech: "asr", vision: true }, "2026-12-09").task).toBe("Speech Recognition");
+    expect(tlToRegistryModel({ ...base, name: "qwen2.5-3b", architecture: "Qwen2ForCausalLM" }, "2026-12-09").task).toBe("Chat");
+  });
+});

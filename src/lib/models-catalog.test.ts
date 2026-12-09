@@ -1,6 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+
+const tlFetch = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/tl-fetch", () => ({ tlFetch }));
 
 import {
+  fetchDownloaded,
   loaderForArchitecture,
   recommendedWithStatus,
   RECOMMENDED,
@@ -47,5 +51,24 @@ describe("recommendedWithStatus", () => {
     const out = recommendedWithStatus([]);
     expect(out.every((m) => m.downloaded === false)).toBe(true);
     expect(out).toHaveLength(RECOMMENDED.length);
+  });
+});
+
+describe("fetchDownloaded speech", () => {
+  it("speech is read from the architecture", async () => {
+    const row = (model_id: string, architecture: string, name = model_id) => ({ model_id, local_path: `/m/${model_id}`, json_data: { architecture, name } });
+    tlFetch.mockResolvedValue(
+      Response.json([
+        row("whisper-small", "WhisperForConditionalGeneration"),
+        row("orpheus", "LlamaForCausalLM", "orpheus-3b-0.1-ft"),
+        row("qwen", "Qwen2ForCausalLM", "qwen2.5-3b"),
+      ])
+    );
+    const list = await fetchDownloaded();
+    expect(list.map((m) => [m.id, m.speech])).toEqual([
+      ["whisper-small", "asr"],
+      ["orpheus", "tts"],
+      ["qwen", undefined],
+    ]);
   });
 });

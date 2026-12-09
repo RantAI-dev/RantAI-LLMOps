@@ -6,7 +6,7 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { InfoTip } from "@/components/ui/tooltip";
-import { visionFromModelName } from "@/lib/model-capabilities";
+import { visionFromModelName, withoutSpeech } from "@/lib/model-capabilities";
 import { useVllmDeploy, type VllmAdapter } from "@/modules/serve/hooks/use-vllm-deploy";
 
 /** What differs between the engines this card deploys; the form is shared. */
@@ -60,8 +60,9 @@ export function VllmDeploy({ engine = "vllm" }: { engine?: keyof typeof ENGINES 
   useEffect(() => {
     fetch("/api/models/catalog", { cache: "no-store" })
       .then((r) => r.json())
-      .then((c: { downloaded?: { id: string; vision?: boolean }[] }) => {
-        setDownloaded((c.downloaded ?? []).map((m) => m.id).filter(Boolean));
+      .then((c: { downloaded?: { id: string; vision?: boolean; speech?: "asr" | "tts" }[] }) => {
+        // Whisper and Orpheus are served from Deploy > Speech, not as chat models.
+        setDownloaded(withoutSpeech(c.downloaded ?? []).map((m) => m.id).filter(Boolean));
         setVisionIds(new Set((c.downloaded ?? []).filter((m) => m.vision).map((m) => m.id)));
       })
       .catch(() => {});

@@ -87,6 +87,11 @@ const TTS_NAME = /orpheus|csm-1b/i;
  * The chat-model pickers use this to leave speech models out: a Whisper checkpoint answers
  * /v1/audio/transcriptions, not /v1/chat/completions.
  */
+/** Leave speech models out of a list (chat, eval, vLLM chat deploy): a Whisper checkpoint does not answer chat requests. */
+export function withoutSpeech<T extends { speech?: SpeechTask | null }>(models: readonly T[]): T[] {
+  return models.filter((m) => !m.speech);
+}
+
 export function speechTask(src: CapabilitySource & { name?: string | null }): SpeechTask | null {
   const arch = Array.isArray(src.architecture) ? src.architecture : src.architecture ? [src.architecture] : [];
   if (arch.some((a) => ASR_ARCH.test(a))) return "asr";

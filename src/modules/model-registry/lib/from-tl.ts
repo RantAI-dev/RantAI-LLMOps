@@ -1,4 +1,5 @@
-import type { RegistryModel } from "@/modules/model-registry/types";
+import { speechTask, type SpeechTask } from "@/lib/model-capabilities";
+import type { ModelTask, RegistryModel } from "@/modules/model-registry/types";
 
 /**
  * Map a real Transformer Lab catalog model (from `/api/models/catalog`) into the
@@ -20,7 +21,16 @@ type TlCatalogModel = {
   hfRepo?: string;
   localPath?: string;
   vision?: boolean;
+  speech?: SpeechTask;
 };
+
+/** Registry task of a catalog model: speech first (a Whisper checkpoint is neither chat nor vision), then vision, else chat. */
+function taskOf(m: TlCatalogModel): ModelTask {
+  const speech = m.speech ?? speechTask({ architecture: m.architecture, name: m.name });
+  if (speech === "asr") return "Speech Recognition";
+  if (speech === "tts") return "Text-to-Speech";
+  return m.vision ? "Vision-Language" : "Chat";
+}
 
 /**
  * Best-effort parameter count from an HF model name ("Qwen2.5-3B-Instruct" ->
@@ -58,7 +68,7 @@ export function tlToRegistryModel(m: TlCatalogModel, now: string): RegistryModel
     repoId: m.hfRepo ?? m.id,
     repoUrl: m.hfRepo ? `https://huggingface.co/${m.hfRepo}` : null,
     author: isFineTuned ? "Internal ML Team" : "Hugging Face",
-    task: m.vision ? "Vision-Language" : "Chat",
+    task: taskOf(m),
     libraryName: m.isGguf ? "llama.cpp" : "transformers",
     modelFormat: m.isGguf ? "GGUF" : "Safetensors",
     parameterSize: paramSizeFromName(m.name),

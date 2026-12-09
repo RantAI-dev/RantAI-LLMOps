@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { InfoTip } from "@/components/ui/tooltip";
 import { ASR_DEFAULT_MODEL, ASR_MODELS } from "@/lib/asr-models";
 import type { FinetuneOptions } from "@/lib/finetune";
+import { withoutSpeech } from "@/lib/model-capabilities";
 import { AddDatasetDialog } from "@/modules/datasets/components/add-dataset-dialog";
 import { HfSearch } from "@/modules/hub/components/hf-search";
 import { cn } from "@/lib/utils";
@@ -173,8 +174,10 @@ export function FinetuneForm({
   // TTS trains an Orpheus/CSM audio model — not in the normal trainable-LLM list —
   // so inject it as a base option when TTS is the method.
   const modelOptions = useMemo(() => {
+    // Chat-style methods never offer a speech checkpoint as a base; the ASR and TTS methods build their own lists.
+    const textModels = withoutSpeech(options.models);
     if (method === "decision") {
-      const list = [...options.models];
+      const list = [...textModels];
       for (const m of [...DECISION_MODELS].reverse()) {
         if (!list.some((x) => x.id === m.id)) list.unshift({ ...m, architecture: "WhisperForConditionalGeneration", isGguf: false, downloaded: false });
       }
@@ -182,7 +185,7 @@ export function FinetuneForm({
     }
     if (method === "vision") {
       // Only vision-capable bases: the presets plus whatever the catalog flags as `vision`.
-      const list = options.models.filter((m) => m.vision);
+      const list = textModels.filter((m) => m.vision);
       for (const m of [...VISION_MODELS].reverse()) {
         if (!list.some((x) => x.id === m.id)) list.unshift({ ...m, isGguf: false, downloaded: false, vision: true });
       }
@@ -196,7 +199,7 @@ export function FinetuneForm({
       }
       return list;
     }
-    if (method !== "tts") return options.models;
+    if (method !== "tts") return textModels;
     const list = [...options.models];
     if (!list.some((m) => m.id === TTS_DEFAULT_MODEL)) {
       list.unshift({

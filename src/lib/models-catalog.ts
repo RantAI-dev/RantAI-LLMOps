@@ -14,7 +14,7 @@
 import { TL_ROOT } from "@/lib/inference";
 import { tlFetch } from "@/lib/tl-fetch";
 import { logServerError } from "@/lib/log";
-import { visionFromArchitecture } from "@/lib/model-capabilities";
+import { speechTask, visionFromArchitecture, type SpeechTask } from "@/lib/model-capabilities";
 import {
   deleteOllamaModel,
   listOllamaModels,
@@ -44,6 +44,8 @@ export type CatalogModel = {
   localPath?: string;
   /** Takes images (derived from the architecture; see `model-capabilities.ts`). */
   vision?: boolean;
+  /** A speech model (Whisper = "asr", Orpheus/CSM = "tts"), derived from the architecture and the name. Absent for everything else. */
+  speech?: SpeechTask;
 };
 
 /**
@@ -200,9 +202,11 @@ export async function fetchDownloaded(): Promise<CatalogModel[]> {
   return rows.map((r) => {
     const j = r.json_data ?? {};
     const architecture = j.architecture ?? "";
+    const name = j.name ?? r.model_id ?? "";
+    const speech = speechTask({ architecture, name });
     return {
       id: r.model_id ?? j.uniqueID ?? "",
-      name: j.name ?? r.model_id ?? "",
+      name,
       architecture,
       sizeMb: j.size_of_model_in_mb ?? null,
       isGguf: loaderForArchitecture(architecture).isGguf,
@@ -210,6 +214,7 @@ export async function fetchDownloaded(): Promise<CatalogModel[]> {
       hfRepo: j.huggingface_repo,
       localPath: r.local_path,
       vision: visionFromArchitecture(architecture),
+      ...(speech ? { speech } : {}),
     } satisfies CatalogModel;
   });
 }
