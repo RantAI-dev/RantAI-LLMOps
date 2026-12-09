@@ -28,6 +28,11 @@ export async function proxy(req: NextRequest) {
   if (pathname.startsWith("/login") || pathname.startsWith("/api/auth/")) {
     return NextResponse.next();
   }
+  // A signed export link is opened by another machine with no session cookie: the route checks the signature
+  // itself (HMAC + expiry) and refuses anything else with 401. This exact path, GET only, nothing else.
+  if (req.method === "GET" && pathname === "/api/edge/artifacts/download") {
+    return NextResponse.next();
+  }
 
   const cookie = req.cookies.get(AUTH_COOKIE)?.value;
   if (await verifySession(cookie)) {

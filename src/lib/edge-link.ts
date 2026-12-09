@@ -70,3 +70,24 @@ export function exportLinkPath(p: LinkParts): string {
   const qs = new URLSearchParams({ tag: p.tag, quant: p.quant, exp: String(p.exp), sig: p.sig });
   return `/api/edge/artifacts/download?${qs.toString()}`;
 }
+
+/**
+ * The origin a machine outside this stack can reach LLMOps at: PUBLIC_BASE_URL when set, else the host the
+ * request came in on (behind a proxy, what the browser used).
+ */
+export function publicOrigin(req: Request, env: NodeJS.ProcessEnv = process.env): string | null {
+  const configured = env.PUBLIC_BASE_URL?.trim();
+  const raw = configured || (() => {
+    const host = req.headers.get("x-forwarded-host") ?? req.headers.get("host");
+    if (!host) return "";
+    const proto = (req.headers.get("x-forwarded-proto") ?? new URL(req.url).protocol.replace(":", "")).split(",")[0].trim();
+    return `${proto}://${host.split(",")[0].trim()}`;
+  })();
+  try {
+    const u = new URL(raw);
+    if (u.protocol !== "http:" && u.protocol !== "https:") return null;
+    return u.origin;
+  } catch {
+    return null;
+  }
+}
