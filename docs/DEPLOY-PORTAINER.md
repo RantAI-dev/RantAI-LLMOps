@@ -254,6 +254,22 @@ curl -F file=@klip.wav -F model=whisper-small -H "Authorization: Bearer <kunci>"
 - Variabel: `GATEWAY_SPEECH_API_KEYS`, `GATEWAY_SPEECH_ALLOWED_MODELS`, `GATEWAY_SPEECH_UPSTREAM`
   (default `http://asr:8000`), `GATEWAY_SPEECH_HOST_PORT` (default 11442).
 
+## Suara: kontainer `rantai-asr` dan env-nya
+
+`rantai-asr` **tidak ada di compose**: `rantai-deployer` membuatnya dari Deploy > Speech (alias jaringan `asr`, port 8000,
+`gpuUtil` bawaan 0,05). Kontainer lama saat ganti model disimpan sebagai `rantai-asr-prev`. Env:
+
+| Env | Di mana | Bawaan |
+|---|---|---|
+| `SPEECH_ASR_BASE_URL`, `SPEECH_ASR_API_KEY` | frontend | kosong = `http://asr:8000/v1` bila deployer dikonfigurasi |
+| `SPEECH_MAX_UPLOAD_BYTES`, `SPEECH_MAX_SECONDS` | frontend | 26214400, 600 |
+| `ASR_EVAL_MAX_ROWS`, `ASR_EVAL_MAX_BYTES`, `ASR_EVAL_MAX_CLIP_BYTES` | frontend | 1000, 314572800, 10485760 |
+| `ASR_TRAINER_BRANCH` | frontend | kosong (= `main`) |
+| `ASR_CONTAINER_NAME`, `ASR_IMAGE`, `ASR_HEALTH_URL`, `ASR_VLLM_EXTRA_ARGS` | deployer | `rantai-asr`, image vLLM, `http://asr:8000/v1/models`, kosong |
+
+Memperbarui antarmuka dan deployer sekaligus (rilis yang membawa Speech): ganti **dua** kontainer, `rantai-frontend` dan
+`rantai-deployer`, dengan cara "Memperbarui hanya antarmuka" di atas; simpan yang lama sebagai rollback.
+
 ## GPU bisa lepas dari kontainer yang sedang berjalan
 
 Terjadi **dua kali pada 24 September**. Gejalanya:

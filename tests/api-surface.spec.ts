@@ -28,6 +28,10 @@ const READ_ROUTES = [
   "/api/evals/options",
   "/api/evals/vlm",
   "/api/evals/vlm/sets",
+  "/api/evals/asr",
+  "/api/evals/asr/sets",
+  "/api/speech/engines",
+  "/api/serve/speech/asr",
   "/api/finetune/jobs",
   "/api/finetune/options",
   "/api/hub/base-models",
@@ -66,6 +70,8 @@ const GATED = [
   "/api/evals/vlm/does-not-exist",
   "/api/evals/vlm/sets/does-not-exist",
   "/api/evals/vlm/sets/does-not-exist/image?path=images/a.png",
+  "/api/evals/asr/does-not-exist",
+  "/api/evals/asr/sets/does-not-exist/audio?path=audio/0001.wav",
   // Semantic Duo: the gateway pass-through and the live room relay
   "/api/duo/gw/v1/kb",
   "/api/duo/gw/healthz",
@@ -91,7 +97,7 @@ test.describe("Auth gate", () => {
       const res = await anon.post(BASE + path, { data: {} });
       if (res.status() !== 401) leaks.push(`POST ${path} -> ${res.status()}`);
     }
-    for (const path of ["/api/adapters/reconcile", "/api/serve/vllm/stop", "/api/chat-images", "/api/evals/vlm", "/api/evals/vlm/sets", "/api/duo/gw/v1/chat/stream", "/api/duo/gw/v1/kb", "/api/duo/rooms/00000000-0000-0000-0000-000000000000/live"]) {
+    for (const path of ["/api/adapters/reconcile", "/api/serve/vllm/stop", "/api/chat-images", "/api/evals/vlm", "/api/evals/vlm/sets", "/api/evals/asr", "/api/evals/asr/sets", "/api/speech/transcribe", "/api/serve/speech/asr", "/api/serve/speech/asr/stop", "/api/datasets/speech/init", "/api/duo/gw/v1/chat/stream", "/api/duo/gw/v1/kb", "/api/duo/rooms/00000000-0000-0000-0000-000000000000/live"]) {
       const res = await anon.post(BASE + path, { data: {} });
       if (res.status() !== 401) leaks.push(`POST ${path} -> ${res.status()}`);
     }
@@ -270,6 +276,16 @@ test.describe("Per-id routes", () => {
     const res = await request.get(`${BASE}/api/evals/jobs/..%2F..%2Fetc/samples`);
     expect(res.status()).toBeGreaterThanOrEqual(400);
     expect(res.status()).toBeLessThan(500);
+  });
+
+  test("speech eval routes answer an unknown or unsafe id without a 5xx", async ({ request }) => {
+    expect((await request.get(`${BASE}/api/evals/asr/no-such-run-xyz`)).status()).toBe(404);
+    expect([400, 404]).toContain((await request.get(`${BASE}/api/evals/asr/..%2F..%2Fetc`)).status());
+    expect([400, 404]).toContain((await request.get(`${BASE}/api/evals/asr/sets/..%2F..%2Fetc/audio?path=audio/0001.wav`)).status());
+    // Starting a run needs a model and a set; nothing is started here.
+    const bad = await request.post(`${BASE}/api/evals/asr`, { data: {} });
+    expect(bad.status()).toBe(400);
+    expect(await bad.text()).toMatch(/model/i);
   });
 
   test("vision eval routes answer an unknown or unsafe id without a 5xx", async ({ request }) => {

@@ -166,8 +166,31 @@ let COOKIE = "";
   const trav = await j("/api/datasets/vision/no-such-dataset/image?path=" + encodeURIComponent("images/../train.jsonl"));
   add("Vision", "EDGE image path traversal refused", trav.s >= 400 && trav.s < 500, `HTTP ${trav.s}`);
 
+  // --- SPEECH (read-only: nothing is transcribed, deployed or trained) ---
+  for (const [m, p] of [["GET", "/api/speech/engines"], ["POST", "/api/speech/transcribe"], ["GET", "/api/serve/speech/asr"],
+                        ["POST", "/api/serve/speech/asr"], ["POST", "/api/serve/speech/asr/stop"], ["GET", "/api/evals/asr"],
+                        ["GET", "/api/evals/asr/sets"], ["POST", "/api/evals/asr"], ["POST", "/api/datasets/speech/init"]]) {
+    const r = await fetch(BASE + p, { method: m, headers: m === "POST" ? { "Content-Type": "application/json" } : {}, body: m === "POST" ? "{}" : undefined });
+    add("Speech", `signed-out ${m} ${p} -> 401`, r.status === 401, `HTTP ${r.status}`);
+  }
+  const se = await j("/api/speech/engines");
+  add("Speech", "engines have the expected shape", se.s === 200 && ["asr", "tts"].every((k) => typeof se.b?.[k]?.configured === "boolean" &&
+      typeof se.b[k].available === "boolean" && Array.isArray(se.b[k].models)), `HTTP ${se.s}`);
+  const notWav = new FormData();
+  notWav.append("file", new Blob(["this is not audio"], { type: "audio/webm" }), "x.webm");
+  notWav.append("model", "any");
+  const tr415 = await fetch(BASE + "/api/speech/transcribe", { method: "POST", headers: { Cookie: COOKIE }, body: notWav });
+  // 503 = no ASR engine configured on this instance (the check for a WAV comes after it); 415 = engine configured and the file refused.
+  add("Speech", "EDGE transcribe of a non-WAV file -> 415 (503 when ASR is not set up)", tr415.status === 415 || tr415.status === 503, `HTTP ${tr415.status}`);
+  const ea = await j("/api/evals/asr");
+  add("Speech", "ASR eval runs and sets list", ea.s === 200 && Array.isArray(ea.b?.runs) && Array.isArray(ea.b?.sets), `HTTP ${ea.s}`);
+  const eaNoRun = await j("/api/evals/asr/no-such-run-xyz");
+  add("Speech", "EDGE unknown ASR eval run -> 404", eaNoRun.s === 404, `HTTP ${eaNoRun.s}`);
+  const eaBad = await j("/api/evals/asr", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({}) });
+  add("Speech", "EDGE ASR eval without a model -> 400", eaBad.s === 400, `HTTP ${eaBad.s}`);
+
   // --- PAGES render ---
-  for (const p of ["/dashboard","/tasks","/datasets","/models","/serve","/interact","/finetune","/evals","/evals?tab=vision","/prompts","/traces","/compute","/hub","/notes","/workflows","/generations","/settings"]) {
+  for (const p of ["/dashboard","/tasks","/datasets","/models","/serve","/interact","/finetune","/evals","/evals?tab=vision","/evals?tab=advanced&adv=asr","/playground?tab=speech","/deploy?tab=speech","/prompts","/traces","/compute","/hub","/notes","/workflows","/generations","/settings"]) {
     const r = await fetch(BASE + p, { headers: { Cookie: COOKIE } });
     add("Pages", `${p} renders`, r.status === 200, `HTTP ${r.status}`);
   }

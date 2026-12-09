@@ -17,7 +17,8 @@
 | Model keputusan (System One) | Fine-tune, serve, eval | ✅ Selesai |
 | **Weight edit** | Model Claude mengedit bobot model langsung, tanpa training | 🎯 **Prioritas 1**, belum dimulai |
 | CPU/Edge (benchmark, mesin edge, perintah pasang) | Tab CPU / Edge di Deploy, lihat §2 | ✅ Rilis v0.59.0, diuji di box 9 Des 2026 (perbaikan RAM benchmark: v0.59.1); belum dicoba di mesin x86 non-GPU sungguhan |
-| VLM, Speech, OCR, Platform | Lihat "Setelah Weight edit" | ⏳ Antre |
+| Speech (ASR) | Dataset suara, fine-tune Whisper, serving `rantai-asr`, Playground > Speech, Evaluate > Speech (ASR), gerbang suara | 🛠️ Kode selesai di cabang main (rilis v0.60.0 menyusul setelah uji di box); TTS baru pemutar sampel (T1) |
+| VLM, OCR, Platform | Lihat "Setelah Weight edit" | ⏳ Antre |
 
 ---
 
@@ -326,6 +327,18 @@ memperbaiki hal itu.
 **Kenapa ASR dulu.** Hasil ASR bisa dinilai otomatis dengan **WER/CER** (persentase kata/huruf
 salah). Kualitas TTS butuh penilaian manusia (MOS) atau metrik tidak langsung, jadi lebih
 lambat diuji.
+
+**Status (9 Desember 2026).** Rencana kerja: `docs/RENCANA-SPEECH.md`; arsitektur: `docs/ARSITEKTUR.md` bagian 11.
+
+| Butir | Status |
+|---|---|
+| Dataset suara (ZIP ke WAV 16 kHz di browser, unggah, pemutar) | Kode selesai, tes hijau |
+| Trainer Whisper (Transformers + PEFT, hasil merge, WER sebelum/sesudah) | Kode selesai, tes CPU hijau; latihan di GB10 belum dijalankan |
+| Serving ASR (`rantai-asr` lewat deployer, Deploy > Speech) | Kode selesai; belum diuji di box |
+| Playground > Speech (mikrofon, unggah) | Kode selesai; diuji dengan server tiruan |
+| Evaluate > Advanced > Speech (ASR), perbandingan dengan interval 95% | Kode selesai, tes hijau |
+| Gerbang suara (profil compose `speech`, port 11442) | Kode dan tes pytest selesai; belum dibuat di box |
+| TTS: serving, eval | Belum; hanya pemutar sampel latihan (T1) yang direncanakan |
 
 **Titik awal (sudah ada).**
 - Fine-tune **TTS** sudah ada sebagai metode (trainer Unsloth TTS dari galeri Transformer Lab,

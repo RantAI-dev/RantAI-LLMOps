@@ -524,10 +524,10 @@ lewat redirect di `next.config.ts`, dan halaman yang punya tab menyimpan tabnya 
 | Build | Models | `/models` | Your models + Get from Hugging Face (dulu Model Registry + Hub) |
 | Build | Datasets | `/datasets` | Your datasets + Get from Hugging Face (dulu Dataset + tab Datasets di Hub) |
 | Build | Fine-tune | `/finetune` | Single run, Sweep, Compare |
-| Build | Evaluate | `/evals` | Benchmarks (run, compare, base vs fine-tune), Grounding, Classification, Side-by-side (dulu Generations), Advanced (Decision, Vision) |
+| Build | Evaluate | `/evals` | Benchmarks (run, compare, base vs fine-tune), Grounding, Classification, Side-by-side (dulu Generations), Advanced (Decision, Vision, Speech (ASR)) |
 | Build | Prompts | `/prompts` | Prompt registry |
-| Run | Playground | `/playground` | Chat (dulu Interact, `/interact`) |
-| Run | Deploy | `/deploy` | Engines, Adapters, CPU / Edge, API access, Hardware (dulu Deployments `/serve` + Compute) |
+| Run | Playground | `/playground` | Chat (dulu Interact, `/interact`) + Speech (`?tab=speech`, transkripsi) |
+| Run | Deploy | `/deploy` | Engines, Adapters, CPU / Edge, Speech, API access, Hardware (dulu Deployments `/serve` + Compute) |
 | Monitor | Jobs | `/jobs` | Semua job (dulu Tasks) |
 | Monitor | Monitoring | `/monitoring` | Log tiap request chat (dulu Traces) |
 | Apps | Semantic Duo | `/duo` | Aplikasi Nafs-Aql; hilang bila `DUO_ENABLED=false` |
@@ -570,10 +570,10 @@ nyalakan untuk jangka terbatas, beri tahu pemilik data, dan jangan dipakai untuk
 | Jobs | `/api/tasks/list`, `/api/tasks/{id}/output` |
 | Datasets | `/api/datasets/list`, `/preview`, `/upload` (termasuk unduh Hugging Face) |
 | Models | `/api/models/catalog` — juga sumber pemilih model untuk deploy vLLM |
-| Deploy | `/api/serve/info`, `/api/serve/vllm`, `/api/adapters`, `/api/serve/gateway`, `/api/compute/*` |
-| Playground | `/api/chat` |
+| Deploy | `/api/serve/info`, `/api/serve/vllm`, `/api/adapters`, `/api/serve/gateway`, `/api/serve/speech/asr`, `/api/compute/*` |
+| Playground | `/api/chat`, `/api/speech/engines`, `/api/speech/transcribe` |
 | Fine-tune | `/api/finetune/*` |
-| Evaluate | `/api/evals/*` |
+| Evaluate | `/api/evals/*` (termasuk `/api/evals/asr/*`) |
 | Prompts | `/api/prompts/*` |
 | Monitoring | `/api/traces` |
 
@@ -798,6 +798,70 @@ Prompt set ChartQA harus meminta jawaban pendek, kalau tidak model menjawab kali
 - **Gambar di riwayat chat**: jangan simpan base64 di percakapan; sesi seluruhnya dikirim ulang tiap 500 ms saat stream.
 - **CSP `img-src` tidak punya `blob:`**; pratinjau memakai data URL, bukan `URL.createObjectURL`.
 - **`node_modules` repo dibuat di Windows** (modul native `win32` saja): tes di Linux memakai salinan terpisah.
+
+---
+
+## 11. Suara (Speech)
+
+Pengenalan suara (ASR, Whisper) dilatih, dilayani, dinilai, dan dipakai dari Playground lewat LLMOps. Rencana,
+keputusan, dan hasil uji: `docs/RENCANA-SPEECH.md`. TTS baru sampai pemutar sampel latihan (T1); serving dan eval TTS belum ada.
+
+```
+Dataset (ZIP -> WAV 16 kHz mono di browser) -> Fine-tune "Speech recognition" -> model Whisper hasil merge
+   -> Deploy > Speech (rantai-asr, vLLM) -> Playground > Speech (mikrofon/unggah) dan Evaluate > Advanced > Speech (ASR)
+```
+
+### Format audio
+
+Satu format di seluruh jalur: **WAV PCM16 mono 16 kHz**. Browser mengubah berkas apa pun (mp3, m4a, webm, rekaman
+mikrofon) lewat `AudioContext` (`src/lib/audio-browser.ts`); server hanya mau WAV dan memeriksanya dengan
+`parseWav` (`src/lib/wav.ts`): bukan WAV = 415, lebih dari `SPEECH_MAX_SECONDS` (600) atau `SPEECH_MAX_UPLOAD_BYTES`
+(25 MiB) = 413. Dataset: `train.jsonl` (atau `test.jsonl` untuk set uji) berisi `{"audio":"audio/0001.wav","text":"..."}`,
+`speaker` dan `language` opsional, klip 0,3-30 dtk. Validator kembar: `src/lib/speech-schema.ts` dan
+`trainers/whisper-asr-train/speech_schema.py`, dikunci satu fixture (`fixtures/speech_cases.jsonl`). Unggah
+dataset (`/api/datasets/speech/*`) per batch seperti dataset gambar; server memeriksa ulang setiap WAV.
+
+### Metrik
+
+`src/lib/speech-metrics.ts` (murni, dipakai browser dan server): **WER dan CER korpus** (jumlah kesalahan / jumlah kata
+atau huruf rujukan, bukan rata-rata per klip). Normalisasi pada rujukan **dan** hasil: NFKC, huruf kecil, semua selain huruf/angka
+menjadi spasi. Angka tidak diubah jadi kata ("2026" beda dari "dua ribu dua puluh enam"), dan UI bilang begitu.
+Pembanding dua run memakai bootstrap berpasangan (1000 putaran, seed 3407): vonis "lebih baik" hanya bila **seluruh**
+interval 95% selisih WER di bawah nol. Trainer menghitung angka yang sama (`asr_train_utils.py`, satu fixture `wer_cases.json`).
+
+### Trainer
+
+`trainers/whisper-asr-train/`: Transformers 5.17 + PEFT (LoRA) di atas torch 2.10 cu130, **tanpa Unsloth**; `datasets` dipaku **3.6.0**
+(4.x memakai `torchcodec`, rusak di aarch64). Hasilnya model yang sudah **di-merge** (vLLM menyajikannya apa adanya) plus
+`rantai_speech.json` dan artefak `asr_eval.json` (WER/CER sebelum dan sesudah). Sumber data: ZIP unggahan atau id Hugging Face
+(FLEURS `id_id`, kolom `raw_transcription`). Submit: `src/app/api/finetune/submit/route.ts` (method `asr`), cabang uji lewat `ASR_TRAINER_BRANCH`.
+
+### Serving
+
+`rantai-deployer` membuat kontainer `rantai-asr` (alias `asr`, port 8000) dari `vllm serve <model> --enforce-eager`
+(`src/lib/serve-speech-deployer.ts`, rute `/api/serve/speech/asr`). Satu model sekaligus; ganti model = kontainer lama
+diganti, yang lama disimpan sebagai `rantai-asr-prev` untuk kembali. Pagar: `gpuUtil` 0,02-0,12 (bawaan 0,05), sisa memori host
+harus tetap >= 8 GiB, satu operasi engine pada satu waktu (`acquireEngineOp`). Argumen tambahan vLLM lewat `ASR_VLLM_EXTRA_ARGS`
+(mis. `--task transcription` bila diperlukan). Rencana B bila vLLM tak bisa menyajikan Whisper: `ASR_IMAGE` menunjuk image server
+Transformers dengan antarmuka `/v1/audio/transcriptions` yang sama. Registri suara **terpisah** dari katalog engine chat
+(`src/lib/speech-engines.ts`): `SPEECH_ASR_BASE_URL` (bawaan `http://asr:8000/v1` hanya bila deployer terpasang).
+Gerbang opsional untuk klien luar: profil compose `speech` (port 11442), lihat `docs/DEPLOY-PORTAINER.md`.
+
+### Eval
+
+`Evaluate > Advanced > Speech (ASR)` meniru eval Vision: set uji di `$RANTAI_DATA_DIR/asr-eval-sets/<id>/`
+(`meta.json`, `rows.jsonl`, `audio/`), run di `$RANTAI_DATA_DIR/asr-eval-runs` (jalan di server, halaman boleh ditutup, 2 klip
+sekaligus). Set dibuat dari ZIP yang sudah dinormalkan browser; server menolak apa pun yang bukan PCM16 mono 16 kHz 0,3-30 dtk
+(batas: `ASR_EVAL_MAX_ROWS` 1000, `ASR_EVAL_MAX_BYTES` 300 MB, `ASR_EVAL_MAX_CLIP_BYTES` 10 MB; unggahan 100 MiB karena
+`proxyClientMaxBodySize` 110 MB). Permintaan yang gagal = `case.error`, **bukan** salah ucap, dan tidak masuk angka; semua gagal = run `error`.
+
+### Jebakan baru
+
+- **`datasets` 4.x + `torchcodec`** merusak decode audio di aarch64; jangan naikkan, jangan tambah `torchaudio`/`librosa`/`evaluate`.
+- **Whisper memotong label** di 448 token: baris yang lebih panjang dibuang, dan trainer gagal bila lebih dari 2% baris terbuang.
+- **Label diberi `-100`** pada padding, dan token awal decoder tidak boleh ikut dilatih (`strip_leading_decoder_start`).
+- **`vllm serve` untuk Whisper** perlu pustaka audio di image; bila tidak ada, pakai Rencana B. Diverifikasi di box pada Fase 0 (lihat hasil di `docs/RENCANA-SPEECH.md`).
+- **Model speech bukan model chat**: `withoutSpeech()` (`model-capabilities.ts`) menyaring Whisper/Orpheus dari pemilih chat, eval lm-eval, dan Deploy vLLM.
 
 ---
 
