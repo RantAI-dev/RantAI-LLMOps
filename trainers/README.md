@@ -67,3 +67,34 @@ SEA-LION 8B (4-bit) and SEA-LION 4B (4-bit); see `AI_KNOWLEDGE_LOG.md`.
   as a dict, it would show up as a training-loss point.
 - Try a branch before merging: set `DECISION_TRAINER_BRANCH=<branch>` on the frontend; the launch
   passes `github_repo_branch` (the backend supports it, the SFT trainers just never use it).
+
+## `unsloth-vision-train/` (vision-language models)
+
+LoRA fine-tuning of image+text models (Qwen-VL, Gemma-3 VL, ...) with Unsloth's `FastVisionModel` and TRL's
+`SFTTrainer`. Same fail-loud rules as the other trainers; helpers (`vlm_schema.py`, `vlm_data.py`,
+`vlm_train_utils.py`) are tested without a GPU. It saves the adapter under the model name `unsloth_vision_model`.
+Try a branch before merging with `VISION_TRAINER_BRANCH=<branch>` on the frontend.
+
+## `whisper-asr-train/` (speech recognition)
+
+Fine-tunes **Whisper** for speech recognition (ASR). The upstream gallery has no Whisper trainer, so this one is
+written here from scratch (docs/RENCANA-SPEECH.md, section 2.5), on the stack already proven on the GB10 by the
+vision trainer: Transformers 5.17 + PEFT 0.21 + torch 2.10 cu130, **no Unsloth**.
+
+- Data: a speech JSONL (`{"audio": "audio/x.wav", "text": "..."}` + `audio/`, ZIP normalised to 16 kHz mono WAV in
+  the browser) or a Hugging Face id with an Audio column (FLEURS: `hf_config id_id`, `text_column
+  raw_transcription`). Row rules: `speech_schema.py`, the twin of `src/lib/speech-schema.ts`; both read
+  `fixtures/speech_cases.jsonl`.
+- Audio stack: `soundfile` + `soxr` only. `datasets` is pinned to **3.6.0** because 4.x decodes audio through
+  `torchcodec`, which is broken on aarch64 + torch 2.10. Never add `torchaudio`, `torchcodec`, `librosa` or
+  `evaluate` (the TTS trainer lost six dependency layers to them).
+- Metrics: `asr_train_utils.py` computes corpus WER / CER exactly like `src/lib/speech-metrics.ts`; both read
+  `fixtures/wer_cases.json`, so the number in the job log is the number on the Evals screen.
+- Outputs: a **merged** Whisper model (LoRA folded into the weights, so vLLM serves it as is) under the job model
+  name `whisper_asr_model`, with `rantai_speech.json` (`{kind: "asr", base, language, sample_rate, merged,
+  wer_before, wer_after, ...}`, which the Deploy screen reads) and the artifact `asr_eval.json`
+  (`{before, after, samples}`). `check_saved` refuses a folder with adapter files, without weights or without
+  the marker.
+- Loss lines are printed as `{'loss': x, 'step': n}` (see the decision trainer note above).
+- Try a branch before merging: set `ASR_TRAINER_BRANCH=<branch>` on the frontend.
+- Tests, no GPU or torch needed (numpy for the data tests): `python -m pytest trainers/whisper-asr-train`.

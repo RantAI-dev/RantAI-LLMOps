@@ -1,0 +1,64 @@
+name: whisper-asr-train-task
+# Whisper fine-tuning for speech recognition (Transformers + PEFT LoRA, merged at the end) on a speech JSONL
+# dataset ({audio, text} + audio/*.wav) or a Hugging Face dataset with an Audio column. See train.py's
+# docstring. Transformer Lab sparse-clones this directory per job from the repo's DEFAULT branch, unless the
+# launch names a branch (github_repo_branch; src/lib/finetune.ts reads ASR_TRAINER_BRANCH). The app sends
+# setup/run/parameters inline; this file mirrors them.
+github_repo_url: https://github.com/RantAI-dev/RantAI-LLMOps
+github_repo_dir: trainers/whisper-asr-train
+resources:
+  accelerators: "NVIDIA:1"
+# Stack proven on the GB10 (aarch64, CUDA 13) by the vision trainer: torch 2.10.0+cu130, transformers 5.17.0,
+# peft 0.21.2, accelerate 1.15.0. No Unsloth.
+#  - datasets is pinned to 3.6.0 ON PURPOSE: 4.x decodes Audio through torchcodec, which is broken on aarch64 +
+#    torch 2.10. This trainer decodes with soundfile and resamples with soxr instead.
+#  - do NOT add torchaudio, torchcodec, librosa or evaluate: they are the packages that break on this box (the TTS
+#    trainer went through six layers of them). WER is computed in asr_train_utils.py.
+#  - s3fs lets `dataset` be an s3:// prefix (with audio/) from MinIO.
+setup: >-
+  uv pip install --index-url https://download.pytorch.org/whl/cu130 --extra-index-url https://pypi.org/simple --index-strategy unsafe-best-match "torch==2.10.0+cu130"
+  && uv pip install --index-strategy unsafe-best-match "transformers==5.17.0" "peft==0.21.2" "accelerate==1.15.0" "datasets==3.6.0" soundfile soxr huggingface-hub s3fs safetensors
+run: "python whisper-asr-train/train.py"
+envs:
+  PYTHONUNBUFFERED: "1"
+  HF_TOKEN: "{{secret._HF_TOKEN}}"
+parameters:
+  # Must be a Whisper checkpoint (openai/whisper-small, openai/whisper-large-v3-turbo, a fine-tune of one).
+  model_name: "openai/whisper-small"
+  # A workspace dataset name (uploaded through the Datasets page), a path, s3://bucket/prefix/ holding train.jsonl
+  # (+ eval.jsonl) and audio/, or a Hugging Face dataset id with an Audio column.
+  dataset: ""
+  language: "id"
+  task: "transcribe"
+  # Hugging Face datasets only (FLEURS Indonesian: hf_config id_id, text_column raw_transcription).
+  audio_column: "audio"
+  text_column: "text"
+  hf_config: ""
+  hf_split: "train"
+  hf_eval_split: ""
+  hf_trust_remote_code: false
+  # LoRA on encoder + decoder, merged into the weights at the end. use_lora: false = full fine-tune.
+  use_lora: true
+  lora_r: 32
+  lora_alpha: 64
+  lora_dropout: 0.05
+  lora_targets: "q_proj,k_proj,v_proj,out_proj,fc1,fc2"
+  freeze_encoder: false
+  # Empty = chosen from use_lora: 1e-4 for LoRA, 1e-5 for a full fine-tune.
+  lr: ""
+  num_train_epochs: 2
+  # -1 = let num_train_epochs drive the run.
+  max_steps: -1
+  batch_size: 8
+  gradient_accumulation_steps: 2
+  warmup_steps: 20
+  # 0 = every row.
+  max_train_rows: 0
+  max_eval_rows: 100
+  # Held-out clips decoded before and after training to report WER / CER.
+  eval_wer_rows: 50
+  max_label_tokens: 440
+  max_audio_seconds: 30
+  logging_steps: 5
+  save_steps: 200
+  seed: 3407
