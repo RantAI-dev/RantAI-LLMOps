@@ -583,6 +583,13 @@ services:
       # Optional CPU engine (the `peregrine` service above, behind its profile). Empty = Peregrine shows
       # as "not configured" on Deployments. Set to http://peregrine:8201/v1 once that service runs.
       - PEREGRINE_BASE_URL=${PEREGRINE_BASE_URL:-}
+      # CPU / Edge tab on Deploy. EDGE_LINK_SECRET signs the one-hour fine-tune download links (empty =
+      # derived from AUTH_SECRET). PUBLIC_BASE_URL is the address edge machines reach this app at (empty =
+      # taken from the request's Host header). EDGE_ALLOW_INTERNAL=true lets the machine registry probe
+      # private/loopback addresses: leave it off unless a registered machine lives on this host's network.
+      - EDGE_LINK_SECRET=${EDGE_LINK_SECRET:-}
+      - PUBLIC_BASE_URL=${PUBLIC_BASE_URL:-}
+      - EDGE_ALLOW_INTERNAL=${EDGE_ALLOW_INTERNAL:-}
       # GPU widget reads nvidia-smi from the backend's sidecar (the frontend has
       # no GPU). Points at the backend service on the sidecar port (see
       # docker/backend/gpu-server.py).

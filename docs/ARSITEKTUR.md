@@ -402,8 +402,58 @@ Endpoint yang diizinkan sangat sempit:
   `DEPLOYER_MAX_PEREGRINE_CPUS` (default **8 core**), serta kunci mutex satu operasi pada satu
   waktu. Di UI `/serve`, panel *Host capacity & guardrails* menampilkan rincian memori dan
   peringatan model Gateway aktif saat hendak mematikan Ollama.
+- **Benchmark CPU Peregrine (sejak v0.59.0):** `POST /engines/peregrine/bench` (202, jalan di latar),
+  `GET /engines/peregrine/bench/status`. Memakai mutex satu operasi yang sama dengan deploy.
+- **Unduh export fine-tune:** `GET /artifacts/finetune?tag=&quant=` men-stream satu GGUF dari volume TL
+  lewat Docker archive API (kontainer pembantu yang hanya dibuat, tidak dijalankan). Hanya dipanggil
+  frontend setelah link bertanda tangan terverifikasi.
 - **Semantic Duo:** `GET /status`, `POST /deploy`, `POST /rollback` tetap dilayani dari kontainer
   deployer yang sama.
+
+### CPU / Edge: benchmark, akurasi, mesin edge (sejak v0.59.0)
+
+Tab **CPU / Edge** di halaman Deploy (`?tab=edge`, `src/modules/serve/components/edge-tab.tsx`) punya dua
+bagian: riwayat benchmark CPU dan daftar mesin edge. Frontend tidak punya Docker socket, jadi semua yang
+menyentuh Docker lewat `rantai-deployer`; frontend hanya menyimpan, menampilkan, dan mem-probe lewat HTTP.
+
+**Benchmark.** `serve-peregrine-bench.ts` (di deployer) menjalankan `peregrine bench -m <model> --json` di
+kontainer sekali pakai dari image Peregrine yang sama: entrypoint ditimpa ke `/usr/local/bin/peregrine`,
+tanpa jaringan, `NanoCpus` = jumlah thread, memori = perkiraan model + 2 GiB, volume model `:ro`. Sumber
+model: `served` (GGUF yang sedang dilayani `rantai-peregrine`), `hf` (repo + file; diunduh ke volume bila
+belum ada) atau `finetune` (export di volume TL, disalin sebagai `<tag>.<quant>.gguf`). `peregrine bench`
+tidak melaporkan RAM puncak, jadi deployer memantau `docker stats` tiap 500 ms (puncak = pemakaian −
+`inactive_file`). Keluarannya berupa JSON multibaris yang didahului log; `parseBenchOutput`
+(`src/lib/cpu-bench.ts`) mengambil objek terakhir yang memuat kedua angka throughput. Panggilan benchmark
+dan `GET` statusnya dilindungi `guardApi` di `/api/serve/peregrine/bench`; tersimpan ke riwayat saat status
+selesai dibaca pertama kali.
+
+**Dua store baru** (`createJsonDirStore`, satu berkas JSON per rekaman di `RANTAI_DATA_DIR`):
+- `cpu-benchmarks` (`src/lib/cpu-bench-store.ts`): id = sha256(`startedAt|file`), jadi menyimpan dua kali
+  hasil yang sama tidak menggandakan. Dipakai `/api/edge/benchmarks` (daftar, tempel JSON dari mesin lain,
+  hapus) dan `/api/edge/benchmarks/[id]/accuracy` (tautkan/lepas).
+- `edge-machines` (`src/lib/edge-machine-store.ts`): token akses adalah *heavy field*: tidak pernah keluar
+  dari API (hanya `hasToken`). Maksimum 200 mesin. Routes: `/api/edge/machines`, `/[id]`, `/[id]/probe`.
+
+**Selisih akurasi** tidak menjalankan eval baru: benchmark ditautkan ke dua run eval yang sudah ada
+(klasifikasi atau grounding), satu CPU (engine `peregrine`) dan satu referensi GPU. "Dataset sama" dinilai
+dari sidik jari (FNV-1a) instruksi yang terurut di kasus-kasus tersimpan (`datasetFingerprint`); bila beda,
+tautan ditolak.
+
+**Probe mesin edge** (`edge-probe.ts`) memanggil `/health` dan `/v1/models` Peregrine di URL terdaftar.
+Pertahanan SSRF: hanya `http`/`https`, tanpa kredensial dan path, daftar blokir loopback / link-local /
+nama layanan internal, cek hasil DNS saat probe, `redirect: "manual"`, batas waktu 3 detik. Env
+`EDGE_ALLOW_INTERNAL=true` mencabut cek alamat (hanya untuk LAN uji).
+
+**Perintah pasang** (`edge-install.ts`) menghasilkan perintah binari (`install.sh` + `peregrine serve`) dan
+Docker (`docker run … -v "$PWD/peregrine-models:/models" -e PEREGRINE_CACHE_DIR=/models/.cache`, `--user`
+uid host, `--host 0.0.0.0`) untuk model HF maupun export fine-tune. Peregrine tidak punya autentikasi,
+jadi dialognya selalu menampilkan peringatan untuk tidak membukanya ke internet. Untuk export, UI meminta
+`/api/edge/artifacts/sign` (login wajib) yang menghasilkan link `…/api/edge/artifacts/download?tag=&quant=&exp=&sig=`:
+HMAC-SHA256 atas `tag|quant|exp` dengan `EDGE_LINK_SECRET` (kosong = diturunkan dari `AUTH_SECRET`),
+berlaku 1 jam. Rute `download` tidak memakai `guardApi` karena mesin edge tidak punya cookie; itu satu-satunya
+pengecualian di `src/proxy.ts` (GET, path persis itu), dan semua kegagalan (tanda tangan salah, kedaluwarsa,
+secret kosong, berkas tidak ada) dijawab 401 yang sama. Tanda tangan dibandingkan dengan `timingSafeEqual`,
+alamat dasar link dari `PUBLIC_BASE_URL` atau header `Host`.
 
 ### Adapter dipatri, bukan ditempel
 
@@ -477,7 +527,7 @@ lewat redirect di `next.config.ts`, dan halaman yang punya tab menyimpan tabnya 
 | Build | Evaluate | `/evals` | Benchmarks (run, compare, base vs fine-tune), Grounding, Classification, Side-by-side (dulu Generations), Advanced (Decision, Vision) |
 | Build | Prompts | `/prompts` | Prompt registry |
 | Run | Playground | `/playground` | Chat (dulu Interact, `/interact`) |
-| Run | Deploy | `/deploy` | Engines, Adapters, API access, Hardware (dulu Deployments `/serve` + Compute) |
+| Run | Deploy | `/deploy` | Engines, Adapters, CPU / Edge, API access, Hardware (dulu Deployments `/serve` + Compute) |
 | Monitor | Jobs | `/jobs` | Semua job (dulu Tasks) |
 | Monitor | Monitoring | `/monitoring` | Log tiap request chat (dulu Traces) |
 | Apps | Semantic Duo | `/duo` | Aplikasi Nafs-Aql; hilang bila `DUO_ENABLED=false` |

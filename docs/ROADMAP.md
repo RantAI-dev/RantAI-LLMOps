@@ -16,7 +16,8 @@
 | Engine inference | Ollama, vLLM (multi-LoRA), SGLang (multi-LoRA) | ✅ Selesai |
 | Model keputusan (System One) | Fine-tune, serve, eval | ✅ Selesai |
 | **Weight edit** | Model Claude mengedit bobot model langsung, tanpa training | 🎯 **Prioritas 1**, belum dimulai |
-| VLM, CPU/Edge, Speech, OCR, Platform | Lihat "Setelah Weight edit" | ⏳ Antre |
+| CPU/Edge (benchmark, mesin edge, perintah pasang) | Tab CPU / Edge di Deploy, lihat §2 | 🟡 Kode selesai (v0.59.0), belum diuji di box |
+| VLM, Speech, OCR, Platform | Lihat "Setelah Weight edit" | ⏳ Antre |
 
 ---
 
@@ -263,6 +264,21 @@ melayani di 4 core CPU. Selain itu, model keputusan (System One) kecil dan cocok
 4. **Model keputusan di CPU:** export dan serving GGUF untuk base lain selain Qwen3.5,
    atau jalur ONNX bila GGUF tidak bisa; ukur latensi per keputusan.
 5. **Registrasi mesin edge:** daftar mesin tujuan, versi model yang terpasang, dan status hidup.
+
+**Status (9 Desember 2026).** Engine CPU yang dipakai ternyata Peregrine (bukan `llama-server`); rencana
+rinci sisa butir: `docs/RENCANA-CPU-EDGE.md`. Kondisi per butir:
+
+| Butir | Status |
+|---|---|
+| 1. Pilihan kuantisasi saat export | Sudah ada (`q8_0, f16, bf16, q4_k_m, q5_k_m`, tombol "Serve on Peregrine" meminta quant). Perkiraan ukuran/RAM tampil di dialog benchmark. |
+| 2. Target deploy + perintah satu baris | **Sebagian.** Perintah satu baris (binari dan Docker, model HF dan export fine-tune lewat link bertanda tangan 1 jam) sudah ada di tab CPU / Edge. "Paket" tidak dibuat; deploy dorong dari UI tidak ada karena Peregrine tak punya API kontrol dan autentikasi. |
+| 3. Benchmark | **Kode selesai.** tok/s prefill dan decode, TTFT perkiraan, RAM puncak, tier SIMD; riwayat per model/quant; hasil dari mesin lain bisa ditempel. Selisih akurasi dengan menautkan dua run eval yang sudah ada. Catatan: akurasi tampil di tab CPU / Edge, **bukan** di Model Registry. |
+| 4. Model keputusan di CPU | Belum disentuh. |
+| 5. Registrasi mesin edge | **Kode selesai.** Daftar mesin, probe `/health` + `/v1/models`, model yang dilayani, waktu terakhir terlihat. "Versi model terpasang" = nama model dari probe (belum ada riwayat versi). |
+
+Butir 2, 3, 5 baru bisa disebut selesai setelah uji di box (`docs/RENCANA-CPU-EDGE.md` §4). Catatan: berkas
+`src/lib/feature-status.ts` yang disebut di "Panduan umum" sudah tidak ada di repo, jadi tidak ada penanda
+status fitur untuk diubah.
 
 **Tahapan.** (a) kuantisasi + benchmark di box (CPU ARM GB10) → (b) paket `llama-server` →
 (c) uji di satu mesin x86 tanpa GPU → (d) model keputusan di CPU → (e) registrasi mesin.

@@ -78,6 +78,9 @@ lingkungan berikut:
 | `HF_TOKEN` | opsional, untuk model bergerbang |
 | `DUO_GATEWAY_URL`, `DUO_GATEWAY_TOKEN` | opsional: gateway Rantai-Aql untuk halaman Duo, mis. `http://rantai-aql:8080` dan salah satu tokennya (`NAFS_AUTH_TOKENS`) |
 | `DUO_DEPLOYER_URL`, `DUO_DEPLOYER_TOKEN` | opsional: Duo deployer untuk tab *Models* di `/duo`, mis. `http://duo-deployer:8097` dan token acak ≥ 24 karakter (sama di frontend dan `duo-deployer`); kosong = tab *Models* hanya baca |
+| `EDGE_LINK_SECRET` | opsional: `openssl rand -hex 32`; menandatangani link unduh export fine-tune (1 jam) untuk tab *CPU / Edge*. Kosong = diturunkan dari `AUTH_SECRET` |
+| `PUBLIC_BASE_URL` | opsional: alamat aplikasi yang bisa dijangkau mesin edge, mis. `https://llmops.example.org`; dipakai di perintah pasang. Kosong = dari header `Host` |
+| `EDGE_ALLOW_INTERNAL` | opsional: `true` mengizinkan registri mesin edge mem-probe alamat privat/loopback. Default mati (alamat internal ditolak, mencegah SSRF); nyalakan hanya untuk uji di LAN lalu matikan lagi |
 | `INFERENCE_API_KEY` | kosongkan dulu — diisi pada langkah 4 |
 
 > **Rahasia JWT wajib.** Tanpa keduanya backend menjawab `/` tetapi setiap
