@@ -65,3 +65,35 @@ export function modelCapabilities(src: CapabilitySource): Capabilities {
   if (visionFromOllama(src.ollamaCapabilities)) return { vision: true, reason: "Ollama capability: vision" };
   return { vision: false, reason: "no vision signal" };
 }
+
+// -------------------------------------------------------------------------------------------------
+// Speech (separate from vision: a Whisper model is neither a chat model nor a vision model)
+// -------------------------------------------------------------------------------------------------
+
+export type SpeechTask = "asr" | "tts";
+
+const ASR_ARCH = /WhisperForConditionalGeneration/i;
+const TTS_ARCH = /(?:Orpheus|Csm)ForConditionalGeneration/i;
+const ASR_PIPELINE_TAGS = new Set(["automatic-speech-recognition"]);
+const TTS_PIPELINE_TAGS = new Set(["text-to-speech", "text-to-audio"]);
+const ASR_NAME = /whisper/i;
+const TTS_NAME = /orpheus|csm-1b/i;
+
+/**
+ * Is this a speech model, and which way does it go? "asr" = audio in, text out (Whisper); "tts" = text in,
+ * audio out (Orpheus, CSM); null for everything else. Signals, strongest first: the architecture, the
+ * Hugging Face `pipeline_tag`, then the repo name. Only a positive answer means something.
+ *
+ * The chat-model pickers use this to leave speech models out: a Whisper checkpoint answers
+ * /v1/audio/transcriptions, not /v1/chat/completions.
+ */
+export function speechTask(src: CapabilitySource & { name?: string | null }): SpeechTask | null {
+  const arch = Array.isArray(src.architecture) ? src.architecture : src.architecture ? [src.architecture] : [];
+  if (arch.some((a) => ASR_ARCH.test(a))) return "asr";
+  if (arch.some((a) => TTS_ARCH.test(a))) return "tts";
+  if (src.pipelineTag && ASR_PIPELINE_TAGS.has(src.pipelineTag)) return "asr";
+  if (src.pipelineTag && TTS_PIPELINE_TAGS.has(src.pipelineTag)) return "tts";
+  if (src.name && ASR_NAME.test(src.name)) return "asr";
+  if (src.name && TTS_NAME.test(src.name)) return "tts";
+  return null;
+}

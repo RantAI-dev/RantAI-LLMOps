@@ -1,0 +1,41 @@
+{"_expect": "valid", "_why": "minimal row", "audio": "audio/0001.wav", "text": "Saya pergi ke pasar."}
+{"_expect": "valid", "_why": "all fields", "audio": "audio/0002.wav", "text": "Halo dunia", "speaker": "spk03", "language": "id"}
+{"_expect": "valid", "_why": "three-letter language", "audio": "audio/0003.wav", "text": "hello", "language": "eng"}
+{"_expect": "valid", "_why": "mp3 before normalisation", "audio": "audio/a.mp3", "text": "x"}
+{"_expect": "valid", "_why": "flac", "audio": "audio/a.flac", "text": "x"}
+{"_expect": "valid", "_why": "ogg", "audio": "audio/a.ogg", "text": "x"}
+{"_expect": "valid", "_why": "m4a", "audio": "audio/a.m4a", "text": "x"}
+{"_expect": "valid", "_why": "webm", "audio": "audio/a.webm", "text": "x"}
+{"_expect": "valid", "_why": "upper-case extension", "audio": "audio/A.WAV", "text": "x"}
+{"_expect": "valid", "_why": "leading ./ is dropped", "audio": "./audio/b.wav", "text": "x"}
+{"_expect": "valid", "_why": "subfolder under audio", "audio": "audio/spk1/c.wav", "text": "x"}
+{"_expect": "valid", "_why": "extra keys are ignored", "audio": "audio/d.wav", "text": "x", "duration": 3.2, "id": 7}
+{"_expect": "valid", "_why": "unicode text", "audio": "audio/e.wav", "text": "café résumé 日本語"}
+{"_expect": "valid", "_why": "text exactly 1000 characters", "audio": "audio/f.wav", "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}
+{"_expect": "invalid", "_why": "audio missing from dataset", "_error": "is not in the dataset", "audio": "audio/missing.wav", "text": "x"}
+{"_expect": "invalid", "_why": "no audio key", "_error": "needs an \"audio\" string", "text": "x"}
+{"_expect": "invalid", "_why": "audio is a number", "_error": "needs an \"audio\" string", "audio": 5, "text": "x"}
+{"_expect": "invalid", "_why": "empty audio", "_error": "is empty", "audio": "", "text": "x"}
+{"_expect": "invalid", "_why": "audio with ..", "_error": "must not contain \"..\"", "audio": "audio/../secret.wav", "text": "x"}
+{"_expect": "invalid", "_why": "absolute audio path", "_error": "absolute", "audio": "/etc/passwd.wav", "text": "x"}
+{"_expect": "invalid", "_why": "windows absolute path", "_error": "absolute", "audio": "C:\\a\\b.wav", "text": "x"}
+{"_expect": "invalid", "_why": "url scheme", "_error": "URL scheme", "audio": "https://x.org/a.wav", "text": "x"}
+{"_expect": "invalid", "_why": "backslash in path", "_error": "backslash", "audio": "audio\\a.wav", "text": "x"}
+{"_expect": "invalid", "_why": "outside the audio folder", "_error": "inside the \"audio/\" folder", "audio": "clips/a.wav", "text": "x"}
+{"_expect": "invalid", "_why": "file name only", "_error": "inside the \"audio/\" folder", "audio": "a.wav", "text": "x"}
+{"_expect": "invalid", "_why": "audio folder itself", "_error": "inside the \"audio/\" folder", "audio": "audio", "text": "x"}
+{"_expect": "invalid", "_why": "empty path segment", "_error": "empty", "audio": "audio//a.wav", "text": "x"}
+{"_expect": "invalid", "_why": "unsupported extension", "_error": "must end in", "audio": "audio/a.aac", "text": "x"}
+{"_expect": "invalid", "_why": "no extension", "_error": "must end in", "audio": "audio/a", "text": "x"}
+{"_expect": "invalid", "_why": "path longer than 300 characters", "_error": "300 characters", "audio": "audio/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.wav", "text": "x"}
+{"_expect": "invalid", "_why": "no text", "_error": "needs a \"text\" string", "audio": "audio/a.wav"}
+{"_expect": "invalid", "_why": "text is a number", "_error": "needs a \"text\" string", "audio": "audio/a.wav", "text": 3}
+{"_expect": "invalid", "_why": "blank text", "_error": "text is empty", "audio": "audio/a.wav", "text": "   \t"}
+{"_expect": "invalid", "_why": "text over 1000 characters", "_error": "1000 characters", "audio": "audio/a.wav", "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}
+{"_expect": "invalid", "_why": "speaker is a number", "_error": "speaker must be a string", "audio": "audio/a.wav", "text": "x", "speaker": 3}
+{"_expect": "invalid", "_why": "language with capitals", "_error": "language must be", "audio": "audio/a.wav", "text": "x", "language": "ID"}
+{"_expect": "invalid", "_why": "language too long", "_error": "language must be", "audio": "audio/a.wav", "text": "x", "language": "indonesian"}
+{"_expect": "invalid", "_why": "language is a number", "_error": "language must be", "audio": "audio/a.wav", "text": "x", "language": 1}
+[1,2,3]
+"just a string"
+null

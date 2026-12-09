@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   modelCapabilities,
+  speechTask,
   visionFromArchitecture,
   visionFromConfig,
   visionFromModelName,
@@ -112,5 +113,30 @@ describe("visionFromModelName", () => {
   it("is false for missing input", () => {
     expect(visionFromModelName(undefined)).toBe(false);
     expect(visionFromModelName(null)).toBe(false);
+  });
+});
+
+describe("speechTask", () => {
+  it("whisper architecture is asr", () => {
+    expect(speechTask({ architecture: "WhisperForConditionalGeneration" })).toBe("asr");
+    expect(speechTask({ architecture: ["WhisperForConditionalGeneration"] })).toBe("asr");
+  });
+  it("orpheus and csm are tts", () => {
+    expect(speechTask({ architecture: "OrpheusForConditionalGeneration" })).toBe("tts");
+    expect(speechTask({ architecture: "CsmForConditionalGeneration" })).toBe("tts");
+  });
+  it("pipeline tag automatic-speech-recognition is asr", () => {
+    expect(speechTask({ pipelineTag: "automatic-speech-recognition" })).toBe("asr");
+    expect(speechTask({ pipelineTag: "text-to-speech" })).toBe("tts");
+    expect(speechTask({ pipelineTag: "text-to-audio" })).toBe("tts");
+  });
+  it("the repo name is the last resort", () => {
+    expect(speechTask({ name: "openai/whisper-large-v3-turbo" })).toBe("asr");
+    expect(speechTask({ name: "unsloth/orpheus-3b-0.1-ft" })).toBe("tts");
+    expect(speechTask({ name: "unsloth/csm-1b" })).toBe("tts");
+  });
+  it("a chat model has no speech task", () => {
+    expect(speechTask({ architecture: "Qwen3ForCausalLM", pipelineTag: "text-generation", name: "Qwen/Qwen3-4B" })).toBeNull();
+    expect(speechTask({})).toBeNull();
   });
 });
