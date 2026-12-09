@@ -88,7 +88,7 @@ export function navGroups({ duo }: { duo: boolean }): NavGroup[] {
           label: "Playground",
           href: "/playground",
           icon: MessageSquareMore,
-          keywords: ["chat", "interact"],
+          keywords: ["chat", "interact", "speech", "transcribe", "voice", "microphone"],
         },
         {
           label: "Deploy",

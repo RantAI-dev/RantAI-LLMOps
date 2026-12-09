@@ -1,0 +1,55 @@
+import { expect, test } from "@playwright/test";
+
+/**
+ * Speech on a deployed instance: the Playground Speech tab and the Deploy Speech tab. Read-only: it opens the
+ * screens and the deploy dialog. It never deploys or stops an engine and never sends audio, so it is safe to run
+ * against a live box.
+ */
+const BASE = process.env.BASE_URL ?? "http://10.17.254.27:3000";
+
+test.describe("Speech", () => {
+  test("playground speech tab opens without console errors", async ({ page }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    page.on("console", (m) => {
+      if (m.type() === "error" && !/favicon|ERR_|Failed to load resource/.test(m.text())) errors.push(m.text());
+    });
+
+    await page.goto(`${BASE}/playground`, { waitUntil: "networkidle" });
+    await page.getByRole("tab", { name: "Speech" }).click();
+    await expect(page).toHaveURL(/tab=speech/);
+    // Either the engine is up (the form) or it says what to do about it; never an empty or broken screen.
+    await expect(
+      page.getByRole("button", { name: "Transcribe" }).or(page.getByText(/Speech recognition is not set up|The speech engine is not answering|No speech model is being served/))
+    ).toBeVisible({ timeout: 25_000 });
+    await expect(page.locator("body")).not.toContainText(/application error|something went wrong/i);
+    expect(errors).toEqual([]);
+
+    // Chat is still there.
+    await page.getByRole("tab", { name: "Chat" }).click();
+    await expect(page).not.toHaveURL(/tab=speech/);
+  });
+
+  test("deploy speech tab shows the engine status and the deploy dialog opens", async ({ page }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    await page.goto(`${BASE}/deploy?tab=speech`, { waitUntil: "networkidle" });
+    await expect(page.getByText("Speech recognition", { exact: true })).toBeVisible({ timeout: 25_000 });
+    await expect(page.getByText(/^(Ready|Starting|Pulling image|Failed|Stopped|Not deployed)$/)).toBeVisible();
+    const open = page.getByRole("button", { name: /^(Deploy|Switch) model$/ });
+    await expect(open).toBeVisible();
+    await open.click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByLabel("Hugging Face model id")).toHaveValue("openai/whisper-small");
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    expect(errors).toEqual([]);
+  });
+
+  test("the Speech tab is reachable from the Deploy tab bar", async ({ page }) => {
+    await page.goto(`${BASE}/deploy`, { waitUntil: "networkidle" });
+    await page.getByRole("tab", { name: "Speech" }).click();
+    await expect(page).toHaveURL(/tab=speech/);
+  });
+});
