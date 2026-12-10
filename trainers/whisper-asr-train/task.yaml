@@ -12,11 +12,16 @@ resources:
 # peft 0.21.2, accelerate 1.15.0. No Unsloth.
 #  - datasets is pinned to 3.6.0 ON PURPOSE: 4.x decodes Audio through torchcodec, which is broken on aarch64 +
 #    torch 2.10. This trainer decodes with soundfile and resamples with soxr instead.
+#  - torchvision is installed from the cu130 index too: the Transformer Lab venv has a CPU torchvision and
+#    transformers imports it ("operator torchvision::nms does not exist" next to torch 2.10+cu130).
+#  - the venv also has a CPU torchaudio that transformers imports and that cannot load next to torch 2.10+cu130
+#    ("Could not load this library: libtorchaudio"): it is uninstalled.
 #  - do NOT add torchaudio, torchcodec, librosa or evaluate: they are the packages that break on this box (the TTS
 #    trainer went through six layers of them). WER is computed in asr_train_utils.py.
 #  - s3fs lets `dataset` be an s3:// prefix (with audio/) from MinIO.
 setup: >-
-  uv pip install --index-url https://download.pytorch.org/whl/cu130 --extra-index-url https://pypi.org/simple --index-strategy unsafe-best-match "torch==2.10.0+cu130"
+  uv pip install --index-url https://download.pytorch.org/whl/cu130 --extra-index-url https://pypi.org/simple --index-strategy unsafe-best-match "torch==2.10.0+cu130" "torchvision==0.25.0+cu130"
+  && (uv pip uninstall torchaudio || true)
   && uv pip install --index-strategy unsafe-best-match "transformers==5.17.0" "peft==0.21.2" "accelerate==1.15.0" "datasets==3.6.0" soundfile soxr huggingface-hub s3fs safetensors
 run: "python whisper-asr-train/train.py"
 envs:

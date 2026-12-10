@@ -28,6 +28,15 @@ const base: SubmitFinetuneParams = {
   method: "asr",
 };
 
+describe("ASR_SETUP", () => {
+  it("installs torchvision from the cu130 index and removes the CPU torchaudio (both break transformers next to torch 2.10+cu130)", () => {
+    expect(ASR_SETUP).toContain('"torch==2.10.0+cu130" "torchvision==0.25.0+cu130"');
+    expect(ASR_SETUP).toMatch(/uv pip uninstall torchaudio/);
+    expect(ASR_SETUP).not.toMatch(/torchcodec|librosa|evaluate/);
+    expect(ASR_SETUP).toContain('"datasets==3.6.0"');
+  });
+});
+
 describe("buildAsrParameters", () => {
   it("maps the defaults", () => {
     expect(buildAsrParameters(base)).toEqual({

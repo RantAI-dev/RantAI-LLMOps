@@ -198,7 +198,12 @@ export const VISION_DEFAULT_MODEL = "aisingapore/Gemma-SEA-LION-v4-4B-VL";
 export const ASR_GITHUB_DIR = "trainers/whisper-asr-train";
 export const ASR_SETUP =
   "uv pip install --index-url https://download.pytorch.org/whl/cu130 --extra-index-url https://pypi.org/simple " +
-  '--index-strategy unsafe-best-match "torch==2.10.0+cu130" ' +
+  // torchvision from the same index: the Transformer Lab venv ships a CPU torchvision, and transformers imports it,
+  // which fails with "operator torchvision::nms does not exist" next to torch 2.10+cu130 (seen on the box).
+  '--index-strategy unsafe-best-match "torch==2.10.0+cu130" "torchvision==0.25.0+cu130" ' +
+  // The venv also ships a CPU torchaudio, which transformers imports and which cannot load next to torch 2.10+cu130
+  // ("Could not load this library: libtorchaudio"). Whisper needs neither it nor torchcodec: audio is read with soundfile.
+  '&& (uv pip uninstall torchaudio || true) ' +
   '&& uv pip install --index-strategy unsafe-best-match "transformers==5.17.0" "peft==0.21.2" "accelerate==1.15.0" ' +
   '"datasets==3.6.0" soundfile soxr huggingface-hub s3fs safetensors';
 export const ASR_RUN = "python whisper-asr-train/train.py";
