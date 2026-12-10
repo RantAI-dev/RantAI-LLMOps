@@ -428,6 +428,9 @@ def train_asr():
         log("Saving the merged model, processor and marker...")
         model.save_pretrained(FINAL_DIR)
         processor.save_pretrained(FINAL_DIR)
+        # Transformers 5 writes the feature extractor settings inside processor_config.json; vLLM and older readers
+        # still look for preprocessor_config.json, so write that file too (seen on the box: it was missing).
+        processor.feature_extractor.save_pretrained(FINAL_DIR)
         try:
             model.generation_config.save_pretrained(FINAL_DIR)
         except Exception as e:  # noqa: BLE001
