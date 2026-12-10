@@ -41,7 +41,7 @@ import {
 
 const HF_MODEL_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 /** A model a fine-tune saved under Transformer Lab (mounted read-only at /root/.transformerlab in the container). */
-const TL_MODEL_PATH_RE = /^\/root\/\.transformerlab\/orgs\/[A-Za-z0-9._-]+\/workspace\/experiments\/[A-Za-z0-9._-]+\/jobs\/[A-Za-z0-9-]+\/models\/[A-Za-z0-9._-]+$/;
+export const TL_MODEL_PATH_RE = /^\/root\/\.transformerlab\/orgs\/[A-Za-z0-9._-]+\/workspace\/experiments\/[A-Za-z0-9._-]+\/jobs\/[A-Za-z0-9-]+\/models\/[A-Za-z0-9._-]+$/;
 const SERVED_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 /** Extra `vllm serve` flags from the deployer's own env (never from a request): for example `--task transcription`. */
 const EXTRA_ARGS_RE = /^[A-Za-z0-9 _.=:,/-]*$/;

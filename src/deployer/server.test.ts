@@ -25,6 +25,8 @@ const asr = vi.hoisted(() => ({
   startAsrDeploy: vi.fn(),
   stopAsr: vi.fn(),
 }));
+const trained = vi.hoisted(() => ({ scanTrainedModels: vi.fn() }));
+vi.mock("@/lib/serve-trained-models", async (orig) => ({ ...(await orig<typeof import("@/lib/serve-trained-models")>()), ...trained }));
 vi.mock("@/lib/serve-speech-deployer", async (orig) => ({ ...(await orig<typeof import("@/lib/serve-speech-deployer")>()), ...asr }));
 vi.mock("@/lib/duo-deploy", async (orig) => ({ ...(await orig<typeof import("@/lib/duo-deploy")>()), ...lib }));
 vi.mock("@/lib/engine-deployer", async (orig) => ({ ...(await orig<typeof import("@/lib/engine-deployer")>()), ...eng }));
@@ -190,5 +192,35 @@ describe("speech recognition engine", () => {
     const r = await call("/engines/asr/deploy", { method: "POST", body: "{}" });
     expect(r.status).toBe(409);
     expect(r.json.violations).toHaveLength(1);
+  });
+});
+
+describe("trained model scan", () => {
+  it("routes the speech and adapter scans", async () => {
+    trained.scanTrainedModels.mockImplementation(async (kind: string) => ({ kind, scannedAt: "t", models: [], truncated: false, skipped: 0 }));
+    expect((await call("/models/trained/speech")).json).toMatchObject({ kind: "speech", models: [] });
+    expect((await call("/models/trained/adapters")).json).toMatchObject({ kind: "adapters" });
+    expect(trained.scanTrainedModels.mock.calls.map((c) => c[0])).toEqual(["speech", "adapters"]);
+  });
+
+  it("routes are behind the bearer token", async () => {
+    expect((await call("/models/trained/speech", { auth: false })).status).toBe(401);
+    expect((await call("/models/trained/adapters", { auth: false })).status).toBe(401);
+    expect(trained.scanTrainedModels).not.toHaveBeenCalled();
+  });
+
+  it("an unknown /models/trained/<x> path is 404 and never scans", async () => {
+    expect((await call("/models/trained/llm")).status).toBe(404);
+    expect((await call("/models/trained/speech/extra")).status).toBe(404);
+    expect((await call("/models/trained")).status).toBe(404);
+    expect((await call("/models/trained/speech", { method: "POST", body: "{}" })).status).toBe(404);
+    expect(trained.scanTrainedModels).not.toHaveBeenCalled();
+  });
+
+  it("a failed scan is a 502 with its reason", async () => {
+    trained.scanTrainedModels.mockRejectedValue(new DeployerError("Could not scan the Transformer Lab volume: x", 502));
+    const r = await call("/models/trained/speech");
+    expect(r.status).toBe(502);
+    expect(r.json.error).toMatch(/Could not scan/);
   });
 });

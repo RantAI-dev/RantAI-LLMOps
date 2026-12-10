@@ -21,6 +21,8 @@
  *   POST /engines/asr/deploy               { model, servedName?, gpuUtil?, hfToken? }, 202
  *   POST /engines/asr/stop                 stops it, keeps the container
  *   GET  /artifacts/finetune?tag=&quant=   stream a fine-tune's GGUF export (signed links are made by the frontend)
+ *   GET  /models/trained/speech            fine-tuned speech models in the Transformer Lab volume (read-only scan, cached 30 s)
+ *   GET  /models/trained/adapters          trained LoRA adapters in the Transformer Lab volume (same scan)
  *
  *   -- Semantic Duo (backward-compatible with older duo-deployer callers) --
  *   GET  /status          System 1 & System 2 status (duoPairStatus)
@@ -43,6 +45,7 @@ import { streamFineTuneExport } from "@/lib/serve-artifacts";
 import { getPeregrineBenchStatus, startPeregrineBench } from "@/lib/serve-peregrine-bench";
 import { getPeregrineDeployStatus, startPeregrineDeploy } from "@/lib/serve-peregrine-deployer";
 import { getAsrDeployStatus, startAsrDeploy, stopAsr } from "@/lib/serve-speech-deployer";
+import { scanTrainedModels } from "@/lib/serve-trained-models";
 
 const MAX_BODY = 16 * 1024;
 
@@ -115,6 +118,12 @@ export function createDeployerServer(token: string): http.Server {
       if (req.method === "GET" && path === "/artifacts/finetune") {
         const q = new URL(req.url ?? "", "http://deployer").searchParams;
         return await streamFineTuneExport(q.get("tag") ?? "", q.get("quant") ?? "", req, res);
+      }
+      if (req.method === "GET" && path === "/models/trained/speech") {
+        return send(res, 200, await scanTrainedModels("speech"));
+      }
+      if (req.method === "GET" && path === "/models/trained/adapters") {
+        return send(res, 200, await scanTrainedModels("adapters"));
       }
       if (req.method === "GET" && path === "/engines/vllm/status") {
         return send(res, 200, await getGpuDeployStatus("vllm"));

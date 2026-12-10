@@ -150,8 +150,8 @@ export async function dockerWait(nameOrId: string, timeoutMs = 600_000): Promise
   return dockerRequest("POST", `/containers/${encodeURIComponent(nameOrId)}/wait`, undefined, { timeoutMs });
 }
 
-/** Read container logs tail (plain text). */
-export async function dockerLogs(nameOrId: string, tail = 40): Promise<DockerResult> {
+/** Read container logs tail (plain text). `tail: "all"` returns the whole log. */
+export async function dockerLogs(nameOrId: string, tail: number | "all" = 40): Promise<DockerResult> {
   return dockerRequest(
     "GET",
     `/containers/${encodeURIComponent(nameOrId)}/logs?stdout=1&stderr=1&tail=${tail}`,

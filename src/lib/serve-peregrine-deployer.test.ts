@@ -43,6 +43,7 @@ import {
   parsePeregrineDeployRequest,
   peregrineChatProblem,
   pickPeregrineImage,
+  runHelperContainer,
   startPeregrineDeploy,
 } from "@/lib/serve-peregrine-deployer";
 
@@ -207,6 +208,37 @@ describe("serving an exported fine-tune", () => {
       expect(sh(FINETUNE_COPY_SCRIPT, env).code).toBe(0);
       expect(readFileSync(dst, "utf8")).toBe("v2-longer");
     });
+  });
+});
+
+describe("runHelperContainer options", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    docker.dockerRemove.mockResolvedValue({ status: 200, text: "", json: null });
+    docker.dockerCreate.mockResolvedValue({ status: 201, text: "", json: { Id: "x" } });
+    docker.dockerStart.mockResolvedValue({ status: 204, text: "", json: null });
+    docker.dockerWait.mockResolvedValue({ status: 200, text: "", json: { StatusCode: 0 } });
+    docker.dockerLogs.mockResolvedValue({ status: 200, text: "\u0001\u0000\r\nhello\r\n", json: null });
+  });
+
+  it("existing helpers keep tail 20 and no Tty", async () => {
+    const out = await runHelperContainer("h", "true", ["A=1"], ["v:/x:ro"], 1000);
+    expect(docker.dockerLogs).toHaveBeenCalledWith("h", 20);
+    const cfg = docker.dockerCreate.mock.calls[0]![1] as { Tty?: boolean; HostConfig: { NetworkMode?: string } };
+    expect(cfg.Tty).toBeUndefined();
+    expect(cfg.HostConfig.NetworkMode).toBeUndefined();
+    expect(out.logs).toBe("\nhello\n"); // control bytes (frame headers, CR) are stripped as before
+    expect(docker.dockerRemove).toHaveBeenLastCalledWith("h");
+  });
+
+  it("a tty helper keeps its log verbatim apart from CRLF, and honours tail all and maxLogBytes", async () => {
+    docker.dockerLogs.mockResolvedValue({ status: 200, text: "\u0001abc\r\ndef\r\n", json: null });
+    const out = await runHelperContainer("h", "true", [], [], 1000, { tty: true, networkNone: true, tail: "all", maxLogBytes: 8 });
+    expect(docker.dockerLogs).toHaveBeenCalledWith("h", "all");
+    const cfg = docker.dockerCreate.mock.calls[0]![1] as { Tty?: boolean; HostConfig: { NetworkMode?: string } };
+    expect(cfg.Tty).toBe(true);
+    expect(cfg.HostConfig.NetworkMode).toBe("none");
+    expect(out.logs).toBe("\u0001abc\ndef");
   });
 });
 

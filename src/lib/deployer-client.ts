@@ -43,7 +43,9 @@ export type DeployerPath =
   | "/engines/sglang/deploy"
   | "/engines/asr/status"
   | "/engines/asr/deploy"
-  | "/engines/asr/stop";
+  | "/engines/asr/stop"
+  | "/models/trained/speech"
+  | "/models/trained/adapters";
 
 export async function engineDeployerCall<T = unknown>(
   path: DeployerPath,

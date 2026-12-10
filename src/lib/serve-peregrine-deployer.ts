@@ -320,13 +320,26 @@ export const FETCH_GGUF_SCRIPT = [
   "chown -R 65532:65532 /home/nonroot",
 ].join("\n");
 
+/** Options for `runHelperContainer`; with none, the helper behaves exactly as it always has (log tail 20, no Tty, network on). */
+export type HelperOptions = {
+  /** How many log lines to read back. Default 20. */
+  tail?: number | "all";
+  /** Run with a pseudo-terminal: the log is then one raw stream (no 8-byte Docker frame headers), safe to parse as text or JSON. */
+  tty?: boolean;
+  /** `NetworkMode: none`: the helper only reads a volume and needs no network. */
+  networkNone?: boolean;
+  /** Keep at most this many characters of the log (the start of it). */
+  maxLogBytes?: number;
+};
+
 /** Run a short-lived helper container from FETCH_IMAGE to completion; returns its exit code and log tail. */
 export async function runHelperContainer(
   name: string,
   script: string,
   env: string[],
   binds: string[],
-  timeoutMs: number
+  timeoutMs: number,
+  opts: HelperOptions = {}
 ): Promise<{ code: number; logs: string }> {
   await dockerRemove(name).catch(() => {});
   const cfg = {
@@ -335,7 +348,12 @@ export async function runHelperContainer(
     Entrypoint: ["/bin/sh", "-c"],
     Cmd: [script],
     Env: env,
-    HostConfig: { Binds: binds, RestartPolicy: { Name: "no" } },
+    ...(opts.tty ? { Tty: true } : {}),
+    HostConfig: {
+      Binds: binds,
+      RestartPolicy: { Name: "no" },
+      ...(opts.networkNone ? { NetworkMode: "none" } : {}),
+    },
   };
   try {
     let created = await dockerCreate(name, cfg);
@@ -348,9 +366,17 @@ export async function runHelperContainer(
     if (started.status >= 400) throw new Error(`Could not start helper container ${name} (Docker ${started.status})`);
     const waited = await dockerWait(name, timeoutMs);
     const code = (waited.json as { StatusCode?: number } | null)?.StatusCode ?? 1;
-    const logs = await dockerLogs(name, 20).catch(() => null);
-    // Docker multiplexes stdout/stderr with 8-byte binary frame headers; keep printable text only.
-    return { code, logs: (logs?.text ?? "").replace(/[\x00-\x08\x0b-\x1f]+/g, "") };
+    const logs = await dockerLogs(name, opts.tail ?? 20).catch(() => null);
+    let text = logs?.text ?? "";
+    if (opts.tty) {
+      // A Tty log has no frame headers; only the terminal's CRLF line endings need undoing. Everything else is kept.
+      text = text.replace(/\r\n/g, "\n");
+    } else {
+      // Docker multiplexes stdout/stderr with 8-byte binary frame headers; keep printable text only.
+      text = text.replace(/[\x00-\x08\x0b-\x1f]+/g, "");
+    }
+    if (opts.maxLogBytes !== undefined && text.length > opts.maxLogBytes) text = text.slice(0, opts.maxLogBytes);
+    return { code, logs: text };
   } finally {
     await dockerRemove(name).catch(() => {});
   }
