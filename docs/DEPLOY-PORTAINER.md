@@ -266,6 +266,17 @@ curl -F file=@klip.wav -F model=whisper-small -H "Authorization: Bearer <kunci>"
 | `ASR_EVAL_MAX_ROWS`, `ASR_EVAL_MAX_BYTES`, `ASR_EVAL_MAX_CLIP_BYTES` | frontend | 1000, 314572800, 10485760 |
 | `ASR_TRAINER_BRANCH` | frontend | kosong (= `main`) |
 | `ASR_CONTAINER_NAME`, `ASR_IMAGE`, `ASR_HEALTH_URL`, `ASR_VLLM_EXTRA_ARGS` | deployer | `rantai-asr`, image vLLM, `http://asr:8000/v1/models`, kosong |
+| `ASR_WARMUP_URL`, `DEPLOYER_ASR_WARMUP_TIMEOUT_MS` | deployer | `ASR_HEALTH_URL` dengan `/models` diganti `/audio/transcriptions`, 180000 |
+| `TRAINED_SCAN_TL_VOLUME` | deployer | `PEREGRINE_TL_VOLUME`, lalu `rantai-llmops_tl_data` |
+
+**Pencari model terlatih tidak lagi lewat sidecar backend.** Daftar model suara (`rantai_speech.json`) dan adapter LoRA
+(`adapter_config.json`) dibaca **deployer**: `GET /models/trained/speech` dan `/models/trained/adapters` menjalankan
+satu kontainer pembantu sekali pakai (`curlimages/curl`, volume TL **read-only**, tanpa jaringan, nama
+`rantai-trained-scan-<jenis>`, dihapus sesudahnya; hasil di-cache 30 detik). Allowlist sidecar
+(`docker/backend/export-server.py`) tidak diubah, dan image backend tidak perlu dibangun ulang. Tanpa deployer di mode
+`HOST_RUNNER=sidecar`, Deploy > Speech menampilkan pesan "Finding saved models needs rantai-deployer" (bukan daftar kosong).
+Setelah deploy, deployer mengirim satu transkripsi uji (1 detik hening); gagal atau lewat batas waktu = rollback ke `rantai-asr-prev`.
+Kontainer pembantu tidak terlihat oleh token Portainer; periksa lewat `GET /api/serve/speech/models?details=1`.
 
 Memperbarui antarmuka dan deployer sekaligus (rilis yang membawa Speech): ganti **dua** kontainer, `rantai-frontend` dan
 `rantai-deployer`, dengan cara "Memperbarui hanya antarmuka" di atas; simpan yang lama sebagai rollback.

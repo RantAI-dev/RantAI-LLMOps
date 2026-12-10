@@ -167,7 +167,7 @@ let COOKIE = "";
   add("Vision", "EDGE image path traversal refused", trav.s >= 400 && trav.s < 500, `HTTP ${trav.s}`);
 
   // --- SPEECH (read-only: nothing is transcribed, deployed or trained) ---
-  for (const [m, p] of [["GET", "/api/speech/engines"], ["POST", "/api/speech/transcribe"], ["GET", "/api/serve/speech/asr"],
+  for (const [m, p] of [["GET", "/api/speech/engines"], ["POST", "/api/speech/transcribe"], ["GET", "/api/serve/speech/asr"], ["GET", "/api/serve/speech/models"],
                         ["POST", "/api/serve/speech/asr"], ["POST", "/api/serve/speech/asr/stop"], ["GET", "/api/evals/asr"],
                         ["GET", "/api/evals/asr/sets"], ["POST", "/api/evals/asr"], ["POST", "/api/datasets/speech/init"]]) {
     const r = await fetch(BASE + p, { method: m, headers: m === "POST" ? { "Content-Type": "application/json" } : {}, body: m === "POST" ? "{}" : undefined });
@@ -176,6 +176,10 @@ let COOKIE = "";
   const se = await j("/api/speech/engines");
   add("Speech", "engines have the expected shape", se.s === 200 && ["asr", "tts"].every((k) => typeof se.b?.[k]?.configured === "boolean" &&
       typeof se.b[k].available === "boolean" && Array.isArray(se.b[k].models)), `HTTP ${se.s}`);
+  const sm = await j("/api/serve/speech/models");
+  add("Speech", "speech models list has the expected shape", sm.s === 200 && Array.isArray(sm.b?.models) &&
+      sm.b.models.every((m) => typeof m.name === "string" && typeof m.served === "boolean" && ["asr", "tts"].includes(m.kind) && (m.path === null || typeof m.path === "string")) &&
+      (sm.b.error === undefined || typeof sm.b.error === "string"), `HTTP ${sm.s}`);
   const notWav = new FormData();
   notWav.append("file", new Blob(["this is not audio"], { type: "audio/webm" }), "x.webm");
   notWav.append("model", "any");

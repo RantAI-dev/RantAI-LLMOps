@@ -401,9 +401,18 @@ Endpoint yang diizinkan sangat sempit:
   `DEPLOYER_MIN_FREE_DISK_GIB` (default **20 GiB**), cap CPU Peregrine ≤
   `DEPLOYER_MAX_PEREGRINE_CPUS` (default **8 core**), serta kunci mutex satu operasi pada satu
   waktu. Di UI `/serve`, panel *Host capacity & guardrails* menampilkan rincian memori dan
-  peringatan model Gateway aktif saat hendak mematikan Ollama.
+  peringatan model Gateway aktif saat hendak mematikan Ollama. Sejak v0.60.2 `GET /capacity` juga memuat
+  `speech[]` (kontainer `rantai-asr`: memori cgroup, reservasi `gpuUtil x total + 1 GiB`, model) dan
+  `memory.speechMemoryBytes` (yang lebih besar dari keduanya, 0 bila mati); `enginesMemoryBytes` sudah termasuk itu,
+  sedangkan `engines[]` tetap 4 id (Playground, metrik, dan LoRA membaca daftar itu).
 - **Benchmark CPU Peregrine (sejak v0.59.0):** `POST /engines/peregrine/bench` (202, jalan di latar),
   `GET /engines/peregrine/bench/status`. Memakai mutex satu operasi yang sama dengan deploy.
+- **Pencari model terlatih (sejak v0.60.2):** `GET /models/trained/speech` dan `GET /models/trained/adapters`
+  (`src/lib/serve-trained-models.ts`). Satu skrip tetap di kontainer pembantu `curlimages/curl` (volume TL read-only,
+  `NetworkMode: none`, `Tty`, log dibaca utuh), setiap berkas diratakan ke satu baris bertanda `@@`; parser murni
+  `parseTrainedScan` membuang path di luar `jobs/<id>/models/<nama>` dan penanda yang bukan JSON (dihitung di `skipped`).
+  Cache 30 detik + satu pemindaian untuk pemanggil bersamaan; tidak memakai mutex engine. Frontend:
+  `src/lib/trained-locator.ts` (deployer dulu; pencari shell lama hanya di luar `HOST_RUNNER=sidecar`).
 - **Unduh export fine-tune:** `GET /artifacts/finetune?tag=&quant=` men-stream satu GGUF dari volume TL
   lewat Docker archive API (kontainer pembantu yang hanya dibuat, tidak dijalankan). Hanya dipanggil
   frontend setelah link bertanda tangan terverifikasi.
@@ -847,6 +856,20 @@ Transformers dengan antarmuka `/v1/audio/transcriptions` yang sama. Registri sua
 (`src/lib/speech-engines.ts`): `SPEECH_ASR_BASE_URL` (bawaan `http://asr:8000/v1` hanya bila deployer terpasang).
 Gerbang opsional untuk klien luar: profil compose `speech` (port 11442), lihat `docs/DEPLOY-PORTAINER.md`.
 
+Sejak v0.60.2: sesudah `/v1/models` menjawab, deployer mengirim **satu transkripsi uji** (1 detik hening, `ASR_WARMUP_URL`,
+batas `DEPLOYER_ASR_WARMUP_TIMEOUT_MS`) sebelum menyatakan `ready`, karena permintaan pertama vLLM ±60 dtk (`--enforce-eager`);
+status memuat `warmupMs`, dan transkripsi uji yang gagal (mis. pustaka audio hilang) memicu rollback ke `rantai-asr-prev`.
+
+### Model terlatih dan Registry
+
+`GET /api/serve/speech/models` (`?details=1` menambah `generation` dan `files`) menggabungkan job fine-tune `asr`/`tts`
+dengan hasil pemindaian deployer (per `jobId`) dan menandai `served` bila `rantai-asr` siap dan melayani path itu; base
+Hugging Face yang sedang dilayani ikut sebagai baris `source: "hf"`. Job COMPLETE tanpa penanda `rantai_speech.json` tetap
+muncul dengan `path: null` ("No saved model found for this job"); bila pemindaian gagal, `error` berisi sebabnya.
+Deploy > Speech (sumber Fine-tune) dan Model Registry memakai rute ini. Registry menampilkan baris
+`speech-ft-<jobId>` / `speech-hf-<owner>--<repo>` sebagai "Speech Recognition" atau "Text-to-Speech", **baca-saja**
+(tanpa Hapus, Fine-tune, Compare), dan `deleteModels` menjawab id `speech-*` sebagai gagal.
+
 ### Eval
 
 `Evaluate > Advanced > Speech (ASR)` meniru eval Vision: set uji di `$RANTAI_DATA_DIR/asr-eval-sets/<id>/`
@@ -854,6 +877,10 @@ Gerbang opsional untuk klien luar: profil compose `speech` (port 11442), lihat `
 sekaligus). Set dibuat dari ZIP yang sudah dinormalkan browser; server menolak apa pun yang bukan PCM16 mono 16 kHz 0,3-30 dtk
 (batas: `ASR_EVAL_MAX_ROWS` 1000, `ASR_EVAL_MAX_BYTES` 300 MB, `ASR_EVAL_MAX_CLIP_BYTES` 10 MB; unggahan 100 MiB karena
 `proxyClientMaxBodySize` 110 MB). Permintaan yang gagal = `case.error`, **bukan** salah ucap, dan tidak masuk angka; semua gagal = run `error`.
+Sejak v0.60.2 run mengirim **satu permintaan pemanasan** (klip pertama, tidak dinilai dan tidak disimpan) sebelum worker mulai,
+dan laporan memuat `medianLatencyMs`, `p90LatencyMs`, `maxLatencyMs` (opsional, run lama tetap terbaca) di samping mean dan RTF.
+Mean menyesatkan bila ada klip yang kena pemanasan: run fine-tune `43ade15f` ber-mean 601 ms padahal median 174 ms
+(dua klip pertama 63 dtk, satu per worker), sama dengan base.
 
 ### Jebakan baru
 
@@ -861,6 +888,8 @@ sekaligus). Set dibuat dari ZIP yang sudah dinormalkan browser; server menolak a
 - **Whisper memotong label** di 448 token: baris yang lebih panjang dibuang, dan trainer gagal bila lebih dari 2% baris terbuang.
 - **Label diberi `-100`** pada padding, dan token awal decoder tidak boleh ikut dilatih (`strip_leading_decoder_start`).
 - **Image vLLM tanpa `soundfile` dan `av`**: setiap transkripsi menjawab 400 "Invalid or unsupported audio file" meski WAV-nya sah. Entrypoint `rantai-asr` memasangnya (pip, perlu internet saat start pertama) dan server baru jalan setelah itu. Hasil Fase 0 lengkap di `docs/RENCANA-SPEECH.md`.
+- **Latensi eval yang melonjak = pemanasan, bukan model**: permintaan pertama ke vLLM ±60 dtk; baca median, bukan mean (diagnosis L0 di `docs/RENCANA-SPEECH-LANJUTAN.md`).
+- **Pencari model lewat sidecar selalu kosong di box** (allowlist substring): pencari kini lewat deployer, jangan menambah entri `_ALLOWED`.
 - **Model speech bukan model chat**: `withoutSpeech()` (`model-capabilities.ts`) menyaring Whisper/Orpheus dari pemilih chat, eval lm-eval, dan Deploy vLLM.
 
 ---

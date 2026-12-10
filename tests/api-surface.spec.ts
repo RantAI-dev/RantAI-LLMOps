@@ -32,6 +32,7 @@ const READ_ROUTES = [
   "/api/evals/asr/sets",
   "/api/speech/engines",
   "/api/serve/speech/asr",
+  "/api/serve/speech/models",
   "/api/finetune/jobs",
   "/api/finetune/options",
   "/api/hub/base-models",

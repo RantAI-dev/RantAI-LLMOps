@@ -17,7 +17,7 @@
 | Model keputusan (System One) | Fine-tune, serve, eval | ✅ Selesai |
 | **Weight edit** | Model Claude mengedit bobot model langsung, tanpa training | 🎯 **Prioritas 1**, belum dimulai |
 | CPU/Edge (benchmark, mesin edge, perintah pasang) | Tab CPU / Edge di Deploy, lihat §2 | ✅ Rilis v0.59.0, diuji di box 9 Des 2026 (perbaikan RAM benchmark: v0.59.1); belum dicoba di mesin x86 non-GPU sungguhan |
-| Speech (ASR) | Dataset suara, fine-tune Whisper, serving `rantai-asr`, Playground > Speech, Evaluate > Speech (ASR), gerbang suara | 🛠️ Kode selesai di cabang main (rilis v0.60.0 menyusul setelah uji di box); TTS baru pemutar sampel latihan (T1) |
+| Speech (ASR) | Dataset suara, fine-tune Whisper, serving `rantai-asr`, Playground > Speech, Evaluate > Speech (ASR), gerbang suara | ✅ Rilis v0.60.1 (diuji di box 10 Des 2026); v0.60.2: pencari model lewat deployer, Registry, kapasitas, pemanasan (lihat `docs/RENCANA-SPEECH-LANJUTAN.md`); TTS baru pemutar sampel latihan (T1) |
 | VLM, OCR, Platform | Lihat "Setelah Weight edit" | ⏳ Antre |
 
 ---
@@ -266,7 +266,7 @@ melayani di 4 core CPU. Selain itu, model keputusan (System One) kecil dan cocok
    atau jalur ONNX bila GGUF tidak bisa; ukur latensi per keputusan.
 5. **Registrasi mesin edge:** daftar mesin tujuan, versi model yang terpasang, dan status hidup.
 
-**Status (9 Desember 2026).** Engine CPU yang dipakai ternyata Peregrine (bukan `llama-server`); rencana
+**Status (10 Desember 2026; tabel di bawah ditulis 9 Desember, baris yang berubah diberi tanggal).** Engine CPU yang dipakai ternyata Peregrine (bukan `llama-server`); rencana
 rinci sisa butir: `docs/RENCANA-CPU-EDGE.md`. Kondisi per butir:
 
 | Butir | Status |
@@ -334,7 +334,7 @@ lambat diuji.
 |---|---|
 | Dataset suara (ZIP ke WAV 16 kHz di browser, unggah, pemutar) | Kode selesai, tes hijau |
 | Trainer Whisper (Transformers + PEFT, hasil merge, WER sebelum/sesudah) | Kode selesai, tes CPU hijau; latihan di GB10 belum dijalankan |
-| Serving ASR (`rantai-asr` lewat deployer, Deploy > Speech) | Kode selesai; belum diuji di box |
+| Serving ASR (`rantai-asr` lewat deployer, Deploy > Speech) | Rilis v0.60.1, diuji di box 10 Des 2026 (Whisper-small dasar dan fine-tune, WER 0,180 menjadi 0,166). Tindak lanjut v0.60.2 (`docs/RENCANA-SPEECH-LANJUTAN.md`): pencari model lewat deployer, daftar fine-tune di Deploy, baris Registry, kapasitas, pemanasan |
 | Playground > Speech (mikrofon, unggah) | Kode selesai; diuji dengan server tiruan |
 | Evaluate > Advanced > Speech (ASR), perbandingan dengan interval 95% | Kode selesai, tes hijau |
 | Gerbang suara (profil compose `speech`, port 11442) | Kode dan tes pytest selesai; belum dibuat di box |
