@@ -20,6 +20,8 @@ import os from "node:os";
 import { dockerAvailable, dockerInfo, dockerInspect, dockerStart, dockerStats, dockerStop } from "@/lib/docker-client";
 import { ENGINE_IDS, isEngineId, type EngineId } from "@/lib/engine-catalog";
 import {
+  asrContainerName,
+  estimateAsrMemoryBytes,
   formatGiB,
   GIB,
   type EngineControlAction,
@@ -28,6 +30,7 @@ import {
   type GuardrailViolation,
   type HostCapacity,
   type ManagedEngineStatus,
+  type SpeechServiceStatus,
 } from "@/lib/engine-deployer-types";
 
 export class DeployerError extends Error {
@@ -262,7 +265,62 @@ async function inspectManagedEngine(
   };
 }
 
-/** Collect real-time host memory, CPU, disk, guardrails, and the 4 managed engines' state. */
+/**
+ * The speech recognition container (`rantai-asr`). It is not a managed engine, so it is read on its own. Its memory is
+ * the larger of what its cgroup reports and what it reserves (GPU share of the unified memory plus ~1 GiB): CUDA
+ * allocations on a unified-memory host do not always show up in the cgroup.
+ */
+async function inspectSpeechService(totalMemBytes: number): Promise<SpeechServiceStatus> {
+  const containerName = asrContainerName();
+  const base: SpeechServiceStatus = {
+    id: "asr",
+    label: "Speech recognition",
+    containerName,
+    exists: false,
+    running: false,
+    state: "missing",
+    image: null,
+    memoryBytes: 0,
+    reservedBytes: 0,
+    gpuUtil: null,
+    model: null,
+    servedName: null,
+  };
+  const res = await dockerInspect(containerName).catch(() => null);
+  if (!res || res.status === 404 || !res.json || typeof res.json !== "object") return base;
+  const data = res.json as InspectShape;
+  const running = Boolean(data.State?.Running);
+  const env = new Map<string, string>();
+  for (const e of data.Config?.Env ?? []) {
+    const i = e.indexOf("=");
+    if (i > 0) env.set(e.slice(0, i), e.slice(i + 1));
+  }
+  const util = Number(env.get("ASR_GPU_UTIL"));
+  const gpuUtil = Number.isFinite(util) && util > 0 ? util : null;
+  let memoryBytes = 0;
+  if (running) {
+    try {
+      const st = await dockerStats(containerName);
+      if (st.status >= 200 && st.status < 300) memoryBytes = extractContainerMemoryBytes(st.json as StatsShape | null);
+    } catch {
+      /* stats best-effort */
+    }
+  }
+  return {
+    ...base,
+    exists: true,
+    running,
+    state: data.State?.Status ?? (running ? "running" : "exited"),
+    image: data.Config?.Image ?? null,
+    memoryBytes,
+    reservedBytes: gpuUtil && totalMemBytes > 0 ? estimateAsrMemoryBytes(gpuUtil, totalMemBytes) : 0,
+    gpuUtil,
+    model: env.get("ASR_MODEL") || null,
+    servedName: env.get("ASR_SERVED_NAME") || null,
+  };
+}
+
+/** Collect real-time host memory, CPU, disk, guardrails, the 4 managed engines' state and the speech service. */
 export async function getHostCapacity(): Promise<HostCapacity> {
   if (!dockerAvailable()) {
     throw new DeployerError("Docker socket is not mounted in the deployer container.", 503);
@@ -286,12 +344,16 @@ export async function getHostCapacity(): Promise<HostCapacity> {
   const [load1m, load5m, load15m] = os.loadavg();
   const totalCores = dockerNcpu || os.cpus().length || 1;
 
-  const rawEngines = await Promise.all(ENGINE_IDS.map((id) => inspectManagedEngine(id, hostMem.totalBytes)));
+  const [rawEngines, asr] = await Promise.all([
+    Promise.all(ENGINE_IDS.map((id) => inspectManagedEngine(id, hostMem.totalBytes))),
+    inspectSpeechService(hostMem.totalBytes),
+  ]);
 
   const usedBytes = Math.max(0, hostMem.totalBytes - hostMem.availableBytes);
   const reservedBufferBytes = Math.round(guardrails.minFreeMemoryGiB * GIB);
   const allocatableBytes = Math.max(0, hostMem.availableBytes - reservedBufferBytes);
-  const enginesMemoryBytes = rawEngines.reduce((sum, e) => sum + (e.running ? e.memoryBytes : 0), 0);
+  const speechMemoryBytes = asr.running ? Math.max(asr.memoryBytes, asr.reservedBytes) : 0;
+  const enginesMemoryBytes = rawEngines.reduce((sum, e) => sum + (e.running ? e.memoryBytes : 0), 0) + speechMemoryBytes;
   const otherHostMemoryBytes = Math.max(0, usedBytes - enginesMemoryBytes);
   const allocatedEngineCores =
     Math.round(rawEngines.reduce((sum, e) => sum + (e.running && e.cpuLimitCores ? e.cpuLimitCores : 0), 0) * 100) /
@@ -311,6 +373,7 @@ export async function getHostCapacity(): Promise<HostCapacity> {
     reservedBufferBytes,
     allocatableBytes,
     enginesMemoryBytes,
+    speechMemoryBytes,
     otherHostMemoryBytes,
   };
 
@@ -334,6 +397,7 @@ export async function getHostCapacity(): Promise<HostCapacity> {
     disk: diskInfo,
     guardrails,
     engines,
+    speech: [asr],
   };
 }
 

@@ -24,7 +24,7 @@ vi.mock("@/lib/engine-deployer", async (orig) => {
 });
 
 import { _resetInFlightForTest, acquireEngineOp } from "@/lib/engine-deployer";
-import { GIB, type HostCapacity } from "@/lib/engine-deployer-types";
+import { estimateAsrMemoryBytes, GIB, type HostCapacity } from "@/lib/engine-deployer-types";
 import {
   _resetAsrDeployForTest,
   ASR_ENTRYPOINT,
@@ -52,6 +52,15 @@ function makeCapacity(o: { totalGiB?: number; availableGiB?: number; diskFreeGiB
 }
 
 const ok = (json: unknown = null) => ({ status: 200, text: "", json });
+
+describe("ASR memory estimate", () => {
+  it("ASR guardrail and capacity use the same estimate", () => {
+    const cap = makeCapacity({ totalGiB: 128, availableGiB: 40 });
+    const { estimatedRamBytes } = evaluateAsrDeployGuardrails(cap, { gpuUtil: 0.05, fromHub: false });
+    expect(estimatedRamBytes).toBe(estimateAsrMemoryBytes(0.05, cap.memory.totalBytes));
+    expect(estimatedRamBytes).toBe(Math.ceil(0.05 * 128 * GIB + GIB));
+  });
+});
 
 describe("parseAsrDeployRequest", () => {
   it("rejects a path outside /root/.transformerlab", () => {

@@ -44,6 +44,27 @@ export type ManagedEngineStatus = {
   startViolations: GuardrailViolation[];
 };
 
+/**
+ * The speech recognition service (`rantai-asr`). It is not one of the four managed inference engines
+ * (the Playground, metrics and LoRA tools read that list), so it is reported next to them, never inside `engines`.
+ */
+export type SpeechServiceStatus = {
+  id: "asr";
+  label: "Speech recognition";
+  containerName: string;
+  exists: boolean;
+  running: boolean;
+  state: string;
+  image: string | null;
+  /** Live memory of the container (cgroup working set), 0 when not running. */
+  memoryBytes: number;
+  /** What the container reserves on the unified memory: its GPU share of total plus about 1 GiB (0 when unknown). */
+  reservedBytes: number;
+  gpuUtil: number | null;
+  model: string | null;
+  servedName: string | null;
+};
+
 export type HostCapacity = {
   ts: string;
   memory: {
@@ -53,8 +74,10 @@ export type HostCapacity = {
     reservedBufferBytes: number;
     /** Safe memory available above the mandatory buffer (`max(0, available - buffer)`). */
     allocatableBytes: number;
-    /** Sum of live memory used by the 4 managed inference engines. */
+    /** Sum of live memory used by the 4 managed inference engines, plus `speechMemoryBytes`. */
     enginesMemoryBytes: number;
+    /** Memory counted for the speech recognition service: the larger of its cgroup memory and its reservation, 0 when it is not running. */
+    speechMemoryBytes?: number;
     /** Host memory used outside the 4 managed engines (OS, Socratic, RantAI Agents, etc.). */
     otherHostMemoryBytes: number;
   };
@@ -75,6 +98,8 @@ export type HostCapacity = {
   };
   guardrails: GuardrailConfig;
   engines: ManagedEngineStatus[];
+  /** Speech services outside `engines`. Absent when the deployer is older than the frontend. */
+  speech?: SpeechServiceStatus[];
 };
 
 export type EngineControlAction = "start" | "stop";
@@ -307,3 +332,12 @@ export type AsrDeployStatus = {
 export const ASR_GPU_UTIL_MIN = 0.02;
 export const ASR_GPU_UTIL_MAX = 0.12;
 export const ASR_GPU_UTIL_DEFAULT = 0.05;
+
+/** Host memory the speech container reserves: its GPU share of total (unified) memory plus about 1 GiB. */
+export const ASR_BASE_OVERHEAD_BYTES = 1 * GIB;
+export function estimateAsrMemoryBytes(gpuUtil: number, totalBytes: number): number {
+  return Math.ceil(gpuUtil * totalBytes + ASR_BASE_OVERHEAD_BYTES);
+}
+
+/** Name of the speech recognition container (`rantai-asr`, or `ASR_CONTAINER_NAME`). */
+export const asrContainerName = () => process.env.ASR_CONTAINER_NAME?.trim() || "rantai-asr";

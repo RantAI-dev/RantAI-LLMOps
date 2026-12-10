@@ -31,6 +31,8 @@ import {
   ASR_GPU_UTIL_DEFAULT,
   ASR_GPU_UTIL_MAX,
   ASR_GPU_UTIL_MIN,
+  asrContainerName,
+  estimateAsrMemoryBytes,
   formatGiB,
   GIB,
   type AsrDeployPhase,
@@ -47,7 +49,6 @@ const SERVED_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 const EXTRA_ARGS_RE = /^[A-Za-z0-9 _.=:,/-]*$/;
 
 const HF_DISK_MIN_BYTES = 10 * GIB;
-const BASE_OVERHEAD_BYTES = 1 * GIB;
 
 const DEFAULT_NETWORK = process.env.VLLM_NETWORK ?? "rantai-llmops_llmops";
 const HF_CACHE_VOL = process.env.VLLM_HF_CACHE_VOLUME ?? "rantai-llmops_vllm_hf_cache";
@@ -55,7 +56,7 @@ const TL_DATA_VOL = process.env.VLLM_TL_DATA_VOLUME ?? "rantai-llmops_tl_data";
 const HEALTH_TIMEOUT_MS = Number(process.env.DEPLOYER_ASR_HEALTH_TIMEOUT_MS) || 600_000;
 const POLL_MS = Number(process.env.DEPLOYER_ASR_POLL_MS) || 3000;
 
-export const asrContainerName = () => process.env.ASR_CONTAINER_NAME?.trim() || "rantai-asr";
+export { asrContainerName, estimateAsrMemoryBytes };
 const asrImage = () => process.env.ASR_IMAGE?.trim() || process.env.VLLM_IMAGE?.trim() || "vllm/vllm-openai:cu130-nightly";
 const asrHealthUrl = () => process.env.ASR_HEALTH_URL?.trim() || "http://asr:8000/v1/models";
 const ASR_ALIASES = ["asr", "rantai-asr"];
@@ -124,7 +125,7 @@ export function evaluateAsrDeployGuardrails(
   freedBytes = 0
 ): { estimatedRamBytes: number; violations: GuardrailViolation[] } {
   const violations: GuardrailViolation[] = [];
-  const estimatedRamBytes = Math.ceil(req.gpuUtil * capacity.memory.totalBytes + BASE_OVERHEAD_BYTES);
+  const estimatedRamBytes = estimateAsrMemoryBytes(req.gpuUtil, capacity.memory.totalBytes);
   const available = capacity.memory.availableBytes + Math.max(0, freedBytes);
   if (available - estimatedRamBytes < capacity.memory.reservedBufferBytes) {
     const allocatable = Math.max(0, available - capacity.memory.reservedBufferBytes);

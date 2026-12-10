@@ -210,6 +210,92 @@ describe("getHostCapacity & controlEngine", () => {
     ]);
   });
 
+  /** Add a rantai-asr container (ASR_GPU_UTIL 0.05 by default) on top of setupContainers(). */
+  function withAsr(opts: { running?: boolean; cgroupGiB?: number; gpuUtil?: string } = {}) {
+    const { running = true, cgroupGiB = 0.4, gpuUtil = "0.05" } = opts;
+    const inspect = docker.dockerInspect.getMockImplementation()!;
+    const stats = docker.dockerStats.getMockImplementation()!;
+    docker.dockerInspect.mockImplementation(async (name: string) =>
+      name === "rantai-asr"
+        ? {
+            status: 200,
+            text: "",
+            json: {
+              State: { Running: running, Status: running ? "running" : "exited" },
+              Config: { Image: "vllm/vllm-openai:cu130-nightly", Env: [`ASR_GPU_UTIL=${gpuUtil}`, "ASR_MODEL=openai/whisper-small", "ASR_SERVED_NAME=whisper-small"] },
+              HostConfig: {},
+            },
+          }
+        : inspect(name)
+    );
+    docker.dockerStats.mockImplementation(async (name: string) =>
+      name === "rantai-asr" ? { status: 200, text: "", json: { memory_stats: { usage: cgroupGiB * GIB } } } : stats(name)
+    );
+  }
+
+  it("capacity lists rantai-asr under speech, not engines", async () => {
+    setupContainers();
+    withAsr();
+    const cap = await getHostCapacity();
+    expect(cap.engines.map((e) => e.id)).toEqual(["ollama", "vllm", "sglang", "peregrine"]);
+    expect(cap.speech).toHaveLength(1);
+    expect(cap.speech![0]).toMatchObject({
+      id: "asr",
+      label: "Speech recognition",
+      containerName: "rantai-asr",
+      exists: true,
+      running: true,
+      state: "running",
+      gpuUtil: 0.05,
+      model: "openai/whisper-small",
+      servedName: "whisper-small",
+    });
+  });
+
+  it("speech memory is the larger of cgroup and reservation", async () => {
+    setupContainers();
+    withAsr({ cgroupGiB: 0.4 }); // reservation: 0.05 x 128 GiB + 1 GiB = 7.4 GiB
+    let cap = await getHostCapacity();
+    expect(cap.speech![0]!.memoryBytes).toBeCloseTo(0.4 * GIB, -3);
+    expect(cap.speech![0]!.reservedBytes).toBe(Math.ceil(0.05 * 128 * GIB + GIB));
+    expect(cap.memory.speechMemoryBytes).toBe(cap.speech![0]!.reservedBytes);
+    withAsr({ cgroupGiB: 9 }); // the cgroup is bigger than the reservation
+    cap = await getHostCapacity();
+    expect(cap.memory.speechMemoryBytes).toBe(9 * GIB);
+  });
+
+  it("engines memory includes speech", async () => {
+    setupContainers();
+    const before = await getHostCapacity();
+    withAsr({ cgroupGiB: 0.4 });
+    const after = await getHostCapacity();
+    expect(after.memory.enginesMemoryBytes).toBe(before.memory.enginesMemoryBytes + after.memory.speechMemoryBytes!);
+    expect(after.memory.otherHostMemoryBytes).toBe(before.memory.otherHostMemoryBytes - after.memory.speechMemoryBytes!);
+  });
+
+  it("a stopped rantai-asr adds nothing to memory", async () => {
+    setupContainers();
+    withAsr({ running: false });
+    const cap = await getHostCapacity();
+    expect(cap.speech![0]).toMatchObject({ exists: true, running: false, memoryBytes: 0 });
+    expect(cap.memory.speechMemoryBytes).toBe(0);
+  });
+
+  it("a missing rantai-asr gives exists false and adds nothing", async () => {
+    setupContainers();
+    const cap = await getHostCapacity();
+    expect(cap.speech![0]).toMatchObject({ id: "asr", exists: false, running: false, state: "missing", memoryBytes: 0, reservedBytes: 0 });
+    expect(cap.memory.speechMemoryBytes).toBe(0);
+    expect(cap.memory.enginesMemoryBytes).toBe(5 * GIB);
+  });
+
+  it("uses ASR_CONTAINER_NAME when it is set", async () => {
+    vi.stubEnv("ASR_CONTAINER_NAME", "my-asr");
+    setupContainers();
+    await getHostCapacity();
+    expect(docker.dockerInspect).toHaveBeenCalledWith("my-asr");
+  });
+
   it("stops a running allowlisted engine and returns refreshed capacity", async () => {
     setupContainers({ peregrineRunning: true });
     docker.dockerStop.mockImplementation(async () => {
