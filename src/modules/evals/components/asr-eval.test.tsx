@@ -124,4 +124,50 @@ describe("AsrEval", () => {
     expect(players[3]!.getAttribute("src")).toContain("path=audio%2F0002.wav");
     expect(players[0]!.getAttribute("src")).toContain("/api/evals/asr/sets/fleurs-id-test/audio");
   });
+
+  it("shows median and p90 next to the mean, and compares the medians", async () => {
+    const user = userEvent.setup();
+    render(<AsrEval />);
+    await waitFor(() => expect(screen.getByRole("option", { name: /fleurs id test · 4 clips/ })).toBeInTheDocument());
+    await user.selectOptions(screen.getByLabelText("Model (served)"), "whisper-small-id");
+    await user.click(screen.getByRole("button", { name: "Run eval" }));
+    expect(await screen.findByText(/median 0\.50 s · p90 0\.50 s/)).toBeInTheDocument();
+    await user.selectOptions(await screen.findByLabelText(/Compare with another run/), "run-a");
+    expect(await screen.findByText("Time per clip")).toBeInTheDocument();
+    expect(screen.getAllByText(/median 0\.50 s · mean 0\.50 s/)).toHaveLength(2);
+    expect(screen.getByText("1.00x the median of A")).toBeInTheDocument();
+  });
+
+  it("an old report without median still renders", async () => {
+    const user = userEvent.setup();
+    const strip = (r: AsrEvalRun): AsrEvalRun => {
+      const { medianLatencyMs: _m, p90LatencyMs: _p, maxLatencyMs: _x, ...rest } = r.report!;
+      void _m; void _p; void _x;
+      return { ...r, report: rest };
+    };
+    const old = strip(runB);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (url === "/api/evals/asr" && init?.method === "POST") return Response.json({ runId: "run-b" });
+        if (url === "/api/evals/asr") {
+          const { cases: _c, ...a } = strip(runA);
+          void _c;
+          return Response.json({ runs: [a], sets: [SET] });
+        }
+        const m = /^\/api\/evals\/asr\/([\w-]+)$/.exec(url);
+        if (m) return Response.json({ run: m[1] === "run-a" ? strip(runA) : old });
+        return Response.json({});
+      })
+    );
+    render(<AsrEval />);
+    await waitFor(() => expect(screen.getByRole("option", { name: /fleurs id test · 4 clips/ })).toBeInTheDocument());
+    await user.selectOptions(screen.getByLabelText("Model (served)"), "whisper-small-id");
+    await user.click(screen.getByRole("button", { name: "Run eval" }));
+    expect(await screen.findByText(/0\.5 s per clip/)).toBeInTheDocument();
+    expect(screen.queryByText(/median/)).toBeNull();
+    await user.selectOptions(await screen.findByLabelText(/Compare with another run/), "run-a");
+    expect(await screen.findByText("Time per clip")).toBeInTheDocument();
+    expect(screen.getAllByText("mean 0.50 s")).toHaveLength(2);
+  });
 });

@@ -35,6 +35,10 @@ export type AsrReport = {
   ins: number;
   refWords: number;
   meanLatencyMs: number;
+  /** Latency percentiles over the scored clips (absent in runs made before they were added). The mean hides a few very slow clips; these do not. */
+  medianLatencyMs?: number;
+  p90LatencyMs?: number;
+  maxLatencyMs?: number;
   /** Real-time factor: seconds of compute per second of audio (below 1 is faster than real time). */
   rtf: number;
 };
@@ -59,11 +63,21 @@ export function failedCase(base: Pick<AsrCase, "id" | "audio" | "gold">, message
   };
 }
 
+/** Median and nearest-rank 90th percentile of a list of latencies (empty list: zeros). */
+export function latencyStats(values: readonly number[]): { median: number; p90: number; max: number } {
+  if (values.length === 0) return { median: 0, p90: 0, max: 0 };
+  const s = [...values].sort((a, b) => a - b);
+  const mid = s.length >> 1;
+  const median = s.length % 2 ? s[mid]! : (s[mid - 1]! + s[mid]!) / 2;
+  return { median, p90: s[Math.ceil(0.9 * s.length) - 1]!, max: s[s.length - 1]! };
+}
+
 export function buildAsrReport(cases: readonly AsrCase[]): AsrReport {
   const scoredCases = cases.filter((c) => !c.error);
   const corpus = corpusScore(scoredCases);
   const latency = scoredCases.reduce((n, c) => n + c.latencyMs, 0);
   const seconds = scoredCases.reduce((n, c) => n + c.audioSeconds, 0);
+  const lat = latencyStats(scoredCases.map((c) => c.latencyMs));
   return {
     rows: cases.length,
     scored: scoredCases.length,
@@ -76,6 +90,9 @@ export function buildAsrReport(cases: readonly AsrCase[]): AsrReport {
     ins: corpus.ins,
     refWords: corpus.refWords,
     meanLatencyMs: scoredCases.length ? latency / scoredCases.length : 0,
+    medianLatencyMs: lat.median,
+    p90LatencyMs: lat.p90,
+    maxLatencyMs: lat.max,
     rtf: seconds > 0 ? latency / 1000 / seconds : 0,
   };
 }

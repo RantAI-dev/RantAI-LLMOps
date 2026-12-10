@@ -130,6 +130,19 @@ function CaseTable({ run }: { run: AsrEvalRun }) {
 
 const werTone = (v: number): Tone => (v <= 0.1 ? "good" : v > 0.4 ? "bad" : "neutral");
 
+/** " · median 0.17 s · p90 0.24 s", or nothing for a run made before the percentiles were recorded. */
+function latencySpread(r: NonNullable<AsrEvalRun["report"]>): string {
+  if (r.medianLatencyMs === undefined || r.p90LatencyMs === undefined) return "";
+  return ` · median ${(r.medianLatencyMs / 1000).toFixed(2)} s · p90 ${(r.p90LatencyMs / 1000).toFixed(2)} s`;
+}
+
+/** "median 0.17 s · mean 0.18 s" for the comparison table. */
+function latencyCell(r: AsrEvalRun["report"]): string {
+  if (!r) return "—";
+  const mean = `mean ${(r.meanLatencyMs / 1000).toFixed(2)} s`;
+  return r.medianLatencyMs === undefined ? mean : `median ${(r.medianLatencyMs / 1000).toFixed(2)} s · ${mean}`;
+}
+
 function Report({ run }: { run: AsrEvalRun }) {
   const r = run.report;
   if (!r) return null;
@@ -140,7 +153,7 @@ function Report({ run }: { run: AsrEvalRun }) {
         <Metric label="Character error rate (CER)" value={pct(r.cer)} hint="lower is better" />
         <Metric label="Clips scored" value={`${r.scored} / ${r.rows}`} hint={`${r.sub} wrong, ${r.del} missed, ${r.ins} extra words`} />
         {r.empty > 0 ? <Metric label="Empty answers" value={String(r.empty)} hint="clips where the model heard nothing" tone={r.empty > r.scored * 0.1 ? "bad" : "neutral"} /> : null}
-        <Metric label="Speed" value={`${r.rtf.toFixed(2)}x`} hint={`real-time factor (below 1 is faster than the audio) · ${(r.meanLatencyMs / 1000).toFixed(1)} s per clip`} />
+        <Metric label="Speed" value={`${r.rtf.toFixed(2)}x`} hint={`real-time factor (below 1 is faster than the audio) · ${(r.meanLatencyMs / 1000).toFixed(1)} s per clip${latencySpread(r)}`} />
       </div>
       {r.errors > 0 ? (
         <div role="alert" className="rounded-md border border-warning/40 bg-warning-soft px-3 py-2 text-[12px] text-warning">
@@ -233,6 +246,14 @@ function Compare({ a, b }: { a: AsrEvalRun; b: AsrEvalRun }) {
               <td className="px-3 py-1.5 tabular-nums">{ra ? pct(ra.cer) : "—"}</td>
               <td className="px-3 py-1.5 tabular-nums">{rb ? pct(rb.cer) : "—"}</td>
               <td className="px-3 py-1.5 tabular-nums text-ink-soft">{signed(cmp.deltaCer)} points</td>
+            </tr>
+            <tr className="border-t border-border">
+              <td className="px-3 py-1.5 font-medium text-ink">Time per clip</td>
+              <td className="px-3 py-1.5 tabular-nums">{latencyCell(ra)}</td>
+              <td className="px-3 py-1.5 tabular-nums">{latencyCell(rb)}</td>
+              <td className="px-3 py-1.5 tabular-nums text-ink-soft">
+                {ra?.medianLatencyMs && rb?.medianLatencyMs ? `${(rb.medianLatencyMs / ra.medianLatencyMs).toFixed(2)}x the median of A` : "—"}
+              </td>
             </tr>
             <tr className="border-t border-border">
               <td className="px-3 py-1.5 font-medium text-ink">Clips compared</td>

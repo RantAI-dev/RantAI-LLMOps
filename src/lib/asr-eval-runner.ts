@@ -25,7 +25,20 @@ export type AsrPredict = (row: AsrEvalRow) => Promise<AsrAnswer>;
 
 const clip = (s: string, max: number): string => (s.length > max ? s.slice(0, max) : s);
 
-export async function runAsrEval(run: AsrEvalRun, rows: AsrEvalRow[], predict: AsrPredict): Promise<void> {
+export type AsrEvalOptions = {
+  /**
+   * Send the first clip once before the run, unscored and unsaved (default true). A speech engine's first request is
+   * slow (about a minute on the GB10), and with two workers the first two clips would both pay for it and drag the
+   * mean latency of a 300-clip run up by more than 100 ms.
+   */
+  warmup?: boolean;
+};
+
+export async function runAsrEval(run: AsrEvalRun, rows: AsrEvalRow[], predict: AsrPredict, opts: AsrEvalOptions = {}): Promise<void> {
+  if (opts.warmup !== false && rows.length > 0) {
+    // Never part of the result: not scored, not stored, and a failure does not stop the run (the clips then report it).
+    await predict(rows[0]!).catch((err) => logServerError("asr eval warm-up", err));
+  }
   const cases: AsrCase[] = new Array(rows.length);
   let next = 0;
   let completed = 0;

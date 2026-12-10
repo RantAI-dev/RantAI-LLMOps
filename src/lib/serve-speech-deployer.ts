@@ -40,6 +40,7 @@ import {
   type GuardrailViolation,
   type HostCapacity,
 } from "@/lib/engine-deployer-types";
+import { encodeWavPcm16 } from "@/lib/wav";
 
 const HF_MODEL_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 /** A model a fine-tune saved under Transformer Lab (mounted read-only at /root/.transformerlab in the container). */
@@ -55,10 +56,19 @@ const HF_CACHE_VOL = process.env.VLLM_HF_CACHE_VOLUME ?? "rantai-llmops_vllm_hf_
 const TL_DATA_VOL = process.env.VLLM_TL_DATA_VOLUME ?? "rantai-llmops_tl_data";
 const HEALTH_TIMEOUT_MS = Number(process.env.DEPLOYER_ASR_HEALTH_TIMEOUT_MS) || 600_000;
 const POLL_MS = Number(process.env.DEPLOYER_ASR_POLL_MS) || 3000;
+/** The engine's first transcription is slow (about a minute on the GB10); it is made once here, not by a user. */
+const warmupTimeoutMs = () => Number(process.env.DEPLOYER_ASR_WARMUP_TIMEOUT_MS) || 180_000;
 
 export { asrContainerName, estimateAsrMemoryBytes };
 const asrImage = () => process.env.ASR_IMAGE?.trim() || process.env.VLLM_IMAGE?.trim() || "vllm/vllm-openai:cu130-nightly";
 const asrHealthUrl = () => process.env.ASR_HEALTH_URL?.trim() || "http://asr:8000/v1/models";
+/** Where the warm-up transcription goes: `ASR_WARMUP_URL`, else the health URL's `/models` swapped for `/audio/transcriptions`. */
+export function asrTranscribeUrl(): string {
+  const explicit = process.env.ASR_WARMUP_URL?.trim();
+  if (explicit) return explicit;
+  const health = asrHealthUrl();
+  return /\/models\/?$/.test(health) ? health.replace(/\/models\/?$/, "/audio/transcriptions") : new URL("/v1/audio/transcriptions", health).toString();
+}
 const ASR_ALIASES = ["asr", "rantai-asr"];
 
 /**
@@ -249,6 +259,36 @@ async function waitForHealth(containerName: string, url: string, timeoutMs: numb
   return { ok: false, reason: `The speech engine did not answer /v1/models within ${Math.round(timeoutMs / 1000)}s` };
 }
 
+/**
+ * One transcription of a second of silence, so the engine's slow first request is made here and not by the first user
+ * (or the first two eval workers). It also proves the whole path works: a missing audio library is a 400 right away
+ * (Fase 0.2) and the deploy is rolled back instead of reporting ready.
+ */
+async function warmUpAsr(servedName: string): Promise<{ ok: true; ms: number } | { ok: false; reason: string }> {
+  const form = new FormData();
+  const silence = encodeWavPcm16(new Float32Array(16_000), 16_000);
+  form.append("file", new Blob([silence as BlobPart], { type: "audio/wav" }), "warmup.wav");
+  form.append("model", servedName);
+  form.append("language", "en");
+  const started = Date.now();
+  try {
+    const res = await fetch(asrTranscribeUrl(), { method: "POST", body: form, signal: AbortSignal.timeout(warmupTimeoutMs()), cache: "no-store" });
+    if (!res.ok) {
+      const body = (await res.text().catch(() => "")).replace(/\s+/g, " ").slice(0, 240);
+      return { ok: false, reason: `The speech engine started but its first test transcription failed (HTTP ${res.status})${body ? `: ${body}` : ""}` };
+    }
+    return { ok: true, ms: Date.now() - started };
+  } catch (err) {
+    const timedOut = err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError");
+    return {
+      ok: false,
+      reason: timedOut
+        ? `The speech engine's first test transcription did not finish within ${Math.round(warmupTimeoutMs() / 1000)}s`
+        : `The speech engine's first test transcription could not be sent: ${err instanceof Error ? err.message : "network error"}`,
+    };
+  }
+}
+
 /** The first log line that names the real error, else the tail (the same selection the chat GPU deployer uses). */
 function errorLine(text: string): string {
   const lines = text
@@ -317,6 +357,10 @@ async function runAsrDeploy(req: ParsedAsrDeployRequest): Promise<void> {
         const tail = errorLine(logs?.text ?? "");
         throw new Error(`${health.reason}${tail ? `: ${tail}` : ""}`);
       }
+      state = { ...state, message: "Warming up the model (first transcription)…" };
+      const warm = await warmUpAsr(req.servedName);
+      if (!warm.ok) throw new Error(warm.reason);
+      state = { ...state, warmupMs: warm.ms };
       await dockerUpdate(containerName, { RestartPolicy: { Name: "unless-stopped" } }).catch(() => {});
     } catch (swapErr) {
       await dockerStop(containerName, 10).catch(() => {});
@@ -387,7 +431,7 @@ export async function stopAsr(): Promise<AsrDeployStatus> {
     // Not unless-stopped any more: a stopped engine must stay stopped when Docker restarts.
     await dockerUpdate(asrContainerName(), { RestartPolicy: { Name: "no" } }).catch(() => {});
     await dockerStop(asrContainerName(), 20);
-    state = { ...state, phase: "stopped", message: "The speech engine is stopped (its container is kept).", error: null, finishedAt: new Date().toISOString() };
+    state = { ...state, phase: "stopped", message: "The speech engine is stopped (its container is kept).", error: null, warmupMs: undefined, finishedAt: new Date().toISOString() };
   } finally {
     releaseEngineOp();
   }

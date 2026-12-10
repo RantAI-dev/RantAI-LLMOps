@@ -174,6 +174,102 @@ describe("startAsrDeploy workflow", () => {
     expect(docker.dockerPull).not.toHaveBeenCalled();
   });
 
+  /** A fetch that answers the health check and the warm-up (`warm` decides how the second one ends). */
+  const stubEngine = (warm: () => Response | Promise<Response>) => {
+    const f = vi.fn(async (url: string | URL | Request) => {
+      const u = String(url);
+      return u.endsWith("/audio/transcriptions") ? warm() : Response.json({ data: [{ id: "whisper" }] });
+    });
+    vi.stubGlobal("fetch", f);
+    return f;
+  };
+  const warmCalls = (f: ReturnType<typeof stubEngine>) => f.mock.calls.filter(([u]) => String(u).endsWith("/audio/transcriptions"));
+
+  it("deploy sends one warm-up transcription before ready", async () => {
+    const f = stubEngine(() => Response.json({ text: "" }));
+    await startAsrDeploy({ model: "openai/whisper-small", servedName: "whisper-small-id" });
+    expect((await getAsrDeployStatus()).phase).toBe("starting");
+    await settle();
+    expect((await getAsrDeployStatus()).phase).toBe("ready");
+    const warm = warmCalls(f);
+    expect(warm).toHaveLength(1);
+    expect(String(warm[0]![0])).toBe("http://asr:8000/v1/audio/transcriptions");
+    const init = warm[0]![1] as RequestInit;
+    expect(init.method).toBe("POST");
+    const form = init.body as FormData;
+    expect(form.get("model")).toBe("whisper-small-id");
+    expect(form.get("language")).toBe("en");
+    const file = form.get("file") as File;
+    expect(file.type).toBe("audio/wav");
+    // one second of 16 kHz mono 16-bit silence: a 44-byte header and 32000 bytes of zeros
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    expect(bytes.length).toBe(44 + 32_000);
+    expect(String.fromCharCode(...bytes.slice(0, 4))).toBe("RIFF");
+    expect(bytes.slice(44).every((b) => b === 0)).toBe(true);
+    // the restart policy is only promoted after the warm-up
+    expect(docker.dockerUpdate).toHaveBeenCalledWith("rantai-asr", { RestartPolicy: { Name: "unless-stopped" } });
+  });
+
+  it("warmupMs is in the status", async () => {
+    stubEngine(async () => {
+      await new Promise((r) => setTimeout(r, 25));
+      return Response.json({ text: "" });
+    });
+    await startAsrDeploy({ model: "openai/whisper-small" });
+    await settle();
+    const done = await getAsrDeployStatus();
+    expect(done.phase).toBe("ready");
+    expect(done.warmupMs).toBeGreaterThanOrEqual(20);
+    expect(done.warmupMs).toBeLessThan(5_000);
+    // a new deploy starts without the old number
+    stubEngine(() => new Promise(() => {}));
+    await startAsrDeploy({ model: "openai/whisper-tiny" });
+    expect((await getAsrDeployStatus()).warmupMs).toBeUndefined();
+  });
+
+  it("uses ASR_WARMUP_URL when it is set", async () => {
+    vi.stubEnv("ASR_WARMUP_URL", "http://asr-test:9000/v1/audio/transcriptions");
+    const f = stubEngine(() => Response.json({ text: "" }));
+    await startAsrDeploy({ model: "openai/whisper-small" });
+    await settle();
+    expect(String(warmCalls(f)[0]![0])).toBe("http://asr-test:9000/v1/audio/transcriptions");
+  });
+
+  it("a warm-up 400 rolls back to rantai-asr-prev", async () => {
+    docker.dockerInspect.mockImplementation(async () =>
+      ok({ State: { Running: true, Status: "running" }, Config: { Image: "vllm/vllm-openai:cu130-nightly", Env: ["ASR_MODEL=old/model"] }, NetworkSettings: { Networks: { "rantai-llmops_llmops": {} } } })
+    );
+    stubEngine(() => Response.json({ error: { message: "No module named soundfile" } }, { status: 400 }));
+    await startAsrDeploy({ model: "openai/whisper-small" });
+    await settle();
+    const done = await getAsrDeployStatus();
+    expect(done.phase).toBe("failed");
+    expect(done.error).toMatch(/first test transcription failed \(HTTP 400\).*soundfile/);
+    expect(done.warmupMs).toBeUndefined();
+    expect(docker.dockerRename).toHaveBeenCalledWith("rantai-asr", "rantai-asr-prev");
+    expect(docker.dockerRename).toHaveBeenCalledWith("rantai-asr-prev", "rantai-asr");
+    expect(docker.dockerRemove).toHaveBeenCalledWith("rantai-asr");
+    expect(docker.dockerUpdate).not.toHaveBeenCalledWith("rantai-asr", { RestartPolicy: { Name: "unless-stopped" } });
+  });
+
+  it("a warm-up timeout fails the deploy", async () => {
+    vi.stubEnv("DEPLOYER_ASR_WARMUP_TIMEOUT_MS", "40");
+    // The warm-up never answers; only the AbortSignal ends it.
+    const f = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+      if (String(url).endsWith("/audio/transcriptions")) {
+        return new Promise<Response>((_, reject) => init?.signal?.addEventListener("abort", () => reject(init.signal!.reason)));
+      }
+      return Response.json({ data: [] });
+    });
+    vi.stubGlobal("fetch", f);
+    await startAsrDeploy({ model: "openai/whisper-small" });
+    await new Promise((r) => setTimeout(r, 200));
+    const done = await getAsrDeployStatus();
+    expect(done.phase).toBe("failed");
+    expect(done.error).toMatch(/did not finish within/);
+    expect(docker.dockerRemove).toHaveBeenCalledWith("rantai-asr");
+  });
+
   it("ignores extra args that carry shell syntax", async () => {
     vi.stubEnv("ASR_VLLM_EXTRA_ARGS", "--x; rm -rf /");
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({})));

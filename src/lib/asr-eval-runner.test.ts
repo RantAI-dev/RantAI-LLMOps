@@ -47,6 +47,55 @@ describe("runAsrEval", () => {
     expect("cases" in listed).toBe(false);
   });
 
+  it("sends one unscored warm-up request first", async () => {
+    const run = await start(6);
+    const seen: number[] = [];
+    let slowFirst = true;
+    await runAsrEval(run, rows(6), async (row) => {
+      seen.push(row.id);
+      // the first request is the slow one (the engine warming up): 60 000 ms in the answer
+      const latencyMs = slowFirst ? 60_000 : 150;
+      slowFirst = false;
+      return { text: "halo dunia apa kabar", audioSeconds: 2, latencyMs };
+    });
+    expect(seen).toHaveLength(7); // 1 warm-up + 6 clips
+    expect(seen[0]).toBe(0); // the warm-up is the first clip of the set
+    const done = (await readAsrEvalRun(run.id))!;
+    expect(done.progress).toEqual({ completed: 6, total: 6, errors: 0 });
+    expect(done.cases).toHaveLength(6);
+    expect(done.report).toMatchObject({ scored: 6, meanLatencyMs: 150, medianLatencyMs: 150, maxLatencyMs: 150 });
+  });
+
+  it("a failed warm-up does not fail the run", async () => {
+    const run = await start(4);
+    let calls = 0;
+    await runAsrEval(run, rows(4), async () => {
+      if (calls++ === 0) throw new Error("engine still loading");
+      return { text: "halo dunia apa kabar", audioSeconds: 1, latencyMs: 100 };
+    });
+    const done = (await readAsrEvalRun(run.id))!;
+    expect(done.status).toBe("done");
+    expect(done.progress).toEqual({ completed: 4, total: 4, errors: 0 });
+    expect(done.report).toMatchObject({ scored: 4, errors: 0, wer: 0 });
+  });
+
+  it("warm-up can be turned off", async () => {
+    const run = await start(5);
+    let calls = 0;
+    await runAsrEval(run, rows(5), async () => {
+      calls++;
+      return { text: "halo dunia apa kabar", audioSeconds: 1, latencyMs: 100 };
+    }, { warmup: false });
+    expect(calls).toBe(5);
+  });
+
+  it("no rows means no warm-up either", async () => {
+    const run = await start(0);
+    const predict = vi.fn();
+    await runAsrEval(run, [], predict);
+    expect(predict).not.toHaveBeenCalled();
+  });
+
   it("a failed request is an error, not a wrong answer", async () => {
     const run = await start();
     await runAsrEval(run, rows(), async (row) => {
@@ -120,5 +169,50 @@ describe("createAsrPredict", () => {
     // "auto" is not forwarded
     await createAsrPredict({ model: "whisper", setId: set.id, language: "auto" })((await readAsrEvalRows(set.id))![0]!);
     expect((f.mock.calls[1]![1].body as FormData).has("language")).toBe(false);
+  });
+});
+
+describe("latency in the report", () => {
+  const c = (id: number, latencyMs: number, error?: string) => ({
+    id,
+    audio: `audio/${id}.wav`,
+    gold: "a b",
+    pred: "a b",
+    wer: 0,
+    cer: 0,
+    sub: 0,
+    del: 0,
+    ins: 0,
+    refWords: 2,
+    refChars: 3,
+    wordEdits: 0,
+    charEdits: 0,
+    audioSeconds: 1,
+    latencyMs,
+    ...(error ? { error } : {}),
+  });
+
+  it("median, p90 and max latency over scored clips", () => {
+    // ten clips 100..1000 ms; the failed one (99 999 ms) is left out of every number
+    const cases = [...Array.from({ length: 10 }, (_, i) => c(i, (i + 1) * 100)), c(10, 99_999, "boom")];
+    const r = buildAsrReport(cases);
+    expect(r.medianLatencyMs).toBe(550);
+    expect(r.p90LatencyMs).toBe(900); // nearest rank: the 9th of 10
+    expect(r.maxLatencyMs).toBe(1000);
+    expect(r.meanLatencyMs).toBe(550);
+  });
+
+  it("a cold start moves the mean but not the median", () => {
+    const cases = [c(0, 60_000), c(1, 60_000), ...Array.from({ length: 298 }, (_, i) => c(i + 2, 170))];
+    const r = buildAsrReport(cases);
+    expect(r.meanLatencyMs).toBeGreaterThan(3 * 170); // 569 ms against a 170 ms median
+    expect(r.medianLatencyMs).toBe(170);
+    expect(r.p90LatencyMs).toBe(170);
+    expect(r.maxLatencyMs).toBe(60_000);
+  });
+
+  it("is zero for no cases and the one value for one case", () => {
+    expect(buildAsrReport([])).toMatchObject({ medianLatencyMs: 0, p90LatencyMs: 0, maxLatencyMs: 0 });
+    expect(buildAsrReport([c(0, 321)])).toMatchObject({ medianLatencyMs: 321, p90LatencyMs: 321, maxLatencyMs: 321 });
   });
 });

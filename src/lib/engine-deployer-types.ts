@@ -325,6 +325,8 @@ export type AsrDeployStatus = {
   gpuUtil: number | null;
   startedAt: string | null;
   finishedAt: string | null;
+  /** How long the warm-up transcription took (the engine's first request is slow); set once the deploy is ready. */
+  warmupMs?: number;
   container: { exists: boolean; running: boolean };
 };
 
