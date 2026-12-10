@@ -3,7 +3,11 @@ import { describe, expect, it, vi } from "vitest";
 const tlFetch = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/tl-fetch", () => ({ tlFetch }));
 
+const ollama = vi.hoisted(() => ({ listOllamaModels: vi.fn(), deleteOllamaModel: vi.fn() }));
+vi.mock("@/lib/ollama", () => ollama);
+
 import {
+  deleteModels,
   fetchDownloaded,
   loaderForArchitecture,
   recommendedWithStatus,
@@ -70,5 +74,17 @@ describe("fetchDownloaded speech", () => {
       ["orpheus", "tts"],
       ["qwen", undefined],
     ]);
+  });
+});
+
+describe("deleteModels speech", () => {
+  it("deleteModels reports speech ids as failed", async () => {
+    ollama.listOllamaModels.mockResolvedValue([{ id: "qwen2.5:0.5b" }]);
+    ollama.deleteOllamaModel.mockResolvedValue(true);
+    tlFetch.mockClear();
+    const out = await deleteModels(["speech-ft-57e9b57e", "speech-hf-openai--whisper-small", "qwen2.5:0.5b"]);
+    expect(out.failed).toEqual(["speech-ft-57e9b57e", "speech-hf-openai--whisper-small"]);
+    expect(out.deleted).toEqual(["qwen2.5:0.5b"]);
+    expect(tlFetch).not.toHaveBeenCalled();
   });
 });

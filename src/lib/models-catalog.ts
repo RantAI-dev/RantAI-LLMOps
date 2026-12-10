@@ -236,6 +236,9 @@ export async function deleteModels(
       if (ollamaTags.has(tag)) {
         return { id, ok: await deleteOllamaModel(tag) };
       }
+      // Speech models (registry ids `speech-ft-…` / `speech-hf-…`) live outside Ollama and Transformer Lab's
+      // registry; nothing here can delete them, so never answer "deleted".
+      if (/^speech-(ft|hf)-/.test(id)) return { id, ok: false };
       // TL registry ids look like "Org/Model"; anything else isn't a model.
       if (!id.includes("/")) return { id, ok: true };
       try {

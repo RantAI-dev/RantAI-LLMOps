@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { paramSizeFromName, tlToRegistryModel } from "@/modules/model-registry/lib/from-tl";
+import type { SpeechModelRow } from "@/lib/speech-models";
+import { isSpeechRegistryId, paramSizeFromName, speechToRegistryModel, tlToRegistryModel } from "@/modules/model-registry/lib/from-tl";
 
 describe("paramSizeFromName", () => {
   it("reads the parameter size from clean HF model names", () => {
@@ -44,5 +45,68 @@ describe("tlToRegistryModel speech tasks", () => {
   it("speech wins over vision, and a plain chat model stays Chat", () => {
     expect(tlToRegistryModel({ ...base, speech: "asr", vision: true }, "2026-12-09").task).toBe("Speech Recognition");
     expect(tlToRegistryModel({ ...base, name: "qwen2.5-3b", architecture: "Qwen2ForCausalLM" }, "2026-12-09").task).toBe("Chat");
+  });
+});
+
+describe("speechToRegistryModel", () => {
+  const PATH = "/root/.transformerlab/orgs/t/workspace/experiments/rantai-ft/jobs/57e9b57e-6437/models/m";
+  const ft: SpeechModelRow = {
+    source: "finetune",
+    jobId: "57e9b57e-6437",
+    name: "whisper-id-fleurs-1000",
+    status: "COMPLETE",
+    base: "openai/whisper-small",
+    kind: "asr",
+    path: PATH,
+    language: "id",
+    werBefore: 0.1724,
+    werAfter: 0.1487,
+    dtype: "bfloat16",
+    weightsBytes: 483525680,
+    served: true,
+  };
+  const now = "2026-12-10T00:00:00Z";
+
+  it("a fine-tuned whisper becomes Speech Recognition", () => {
+    const m = speechToRegistryModel(ft, now);
+    expect(m).toMatchObject({
+      id: "speech-ft-57e9b57e-6437",
+      modelName: "whisper-id-fleurs-1000",
+      task: "Speech Recognition",
+      libraryName: "transformers",
+      modelFormat: "Safetensors",
+      localPath: PATH,
+      totalModelSize: "461 MB",
+      supportsChatTemplate: false,
+      supportsStreaming: false,
+      repoId: "openai/whisper-small",
+      language: ["Indonesian"],
+    });
+    expect(m.tags).toEqual(["speech", "fine-tuned", "bfloat16"]);
+    expect(m.deployment).toMatchObject({ servingEngine: "vLLM", status: "Running" });
+    expect(speechToRegistryModel({ ...ft, served: false }, now).deployment.status).toBe("Not Deployed");
+  });
+
+  it("the served HF whisper is Running", () => {
+    const m = speechToRegistryModel({ ...ft, source: "hf", jobId: null, name: "openai/whisper-small", path: null, weightsBytes: null, dtype: null, language: null }, now);
+    expect(m).toMatchObject({ id: "speech-hf-openai--whisper-small", modelName: "openai/whisper-small", task: "Speech Recognition", author: "Hugging Face", totalModelSize: "—", language: ["—"] });
+    expect(m.deployment.status).toBe("Running");
+    expect(m.tags).toEqual(["speech"]);
+  });
+
+  it("a tts marker becomes Text-to-Speech", () => {
+    const m = speechToRegistryModel({ ...ft, kind: "tts", served: false }, now);
+    expect(m.task).toBe("Text-to-Speech");
+    expect(m.deployment).toMatchObject({ servingEngine: "Custom", status: "Not Deployed" });
+  });
+
+  it("speech ids carry no slash or colon", () => {
+    for (const row of [ft, { ...ft, source: "hf" as const, jobId: null, base: "Systran/faster-whisper:small" }]) {
+      const id = speechToRegistryModel(row, now).id;
+      expect(id).not.toMatch(/[/:]/);
+      expect(isSpeechRegistryId(id)).toBe(true);
+    }
+    expect(isSpeechRegistryId("qwen2.5:0.5b")).toBe(false);
+    expect(isSpeechRegistryId("openai/whisper-small")).toBe(false);
   });
 });

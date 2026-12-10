@@ -11,6 +11,7 @@ import {
 import { toast } from "sonner";
 
 import { useResourceFetch } from "@/lib/use-resource-fetch";
+import { isSpeechRegistryId } from "@/modules/model-registry/lib/from-tl";
 import { computeSummaryStats } from "@/modules/model-registry/lib/utils";
 import {
   fetchModels,
@@ -75,6 +76,10 @@ export function ModelRegistryProvider({ children }: { children: ReactNode }) {
       // button can't be double-clicked during the request — a second delete of an
       // already-removed tag would 502 and fire a spurious error toast.
       setDeleteTargetId(null);
+      if (isSpeechRegistryId(id)) {
+        showToast({ title: "Speech models cannot be deleted here", description: "Stop the speech engine in Deploy, or remove the fine-tune job.", variant: "error" });
+        return;
+      }
       if (selectedModelId === id) setSelectedModelId(null);
       try {
         const res = await fetch("/api/models/delete", {

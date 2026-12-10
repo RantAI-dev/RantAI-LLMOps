@@ -1,4 +1,5 @@
 import { speechTask, type SpeechTask } from "@/lib/model-capabilities";
+import type { SpeechModelRow } from "@/lib/speech-models";
 import type { ModelTask, RegistryModel } from "@/modules/model-registry/types";
 
 /**
@@ -147,6 +148,77 @@ export function tlToRegistryModel(m: TlCatalogModel, now: string): RegistryModel
         timestamp: now,
         status: "Info",
         notes: "Model found on disk via Transformer Lab.",
+      },
+    ],
+  };
+}
+
+/** True for the registry rows that come from the speech engine (`speech-ft-…`, `speech-hf-…`). They are read-only. */
+export function isSpeechRegistryId(id: string): boolean {
+  return /^speech-(ft|hf)-/.test(id);
+}
+
+function formatBytes(bytes: number | null): string {
+  if (bytes == null || bytes <= 0) return "—";
+  const mb = bytes / 1024 ** 2;
+  return mb >= 1024 ? `${(mb / 1024).toFixed(1)} GB` : `${Math.round(mb)} MB`;
+}
+
+function languageName(code: string | null): string {
+  if (!code) return "—";
+  try {
+    return new Intl.DisplayNames(["en"], { type: "language" }).of(code) ?? code;
+  } catch {
+    return code;
+  }
+}
+
+/**
+ * Map a speech model (from `/api/serve/speech/models`) into a registry row: a fine-tune a Transformer Lab job saved,
+ * or the Hugging Face model `rantai-asr` is serving. The id has no `:` or `/` (so it is never an Ollama tag or a
+ * Transformer Lab model id), and the row is read-only: nothing here can be deleted or fine-tuned from the registry.
+ */
+export function speechToRegistryModel(m: SpeechModelRow, now: string): RegistryModel {
+  const fromHub = m.source === "hf";
+  const id = fromHub ? `speech-hf-${m.base.replace(/[/:]/g, "--")}` : `speech-ft-${m.jobId}`;
+  const asr = m.kind === "asr";
+  const base = tlToRegistryModel({ id, name: m.name, architecture: "WhisperForConditionalGeneration", sizeMb: null, isGguf: false, downloaded: fromHub || m.path !== null, speech: asr ? "asr" : "tts" }, now);
+  return {
+    ...base,
+    id,
+    modelName: fromHub ? m.base : m.name,
+    repoId: m.base || id,
+    repoUrl: m.base ? `https://huggingface.co/${m.base}` : null,
+    author: fromHub ? "Hugging Face" : "Internal ML Team",
+    task: asr ? "Speech Recognition" : "Text-to-Speech",
+    libraryName: "transformers",
+    modelFormat: "Safetensors",
+    parameterSize: paramSizeFromName(m.base || m.name),
+    language: [languageName(m.language)],
+    tags: ["speech", ...(fromHub ? [] : ["fine-tuned"]), ...(m.dtype ? [m.dtype] : [])],
+    localPath: m.path,
+    totalModelSize: formatBytes(m.weightsBytes),
+    compatibilityStatus: "Transformers Compatible",
+    deploymentReadiness: "Ready",
+    vllmCompatible: asr ? "Yes" : "No",
+    transformersCompatible: "Yes",
+    quantization: null,
+    supportsStreaming: false,
+    supportsChatTemplate: false,
+    deployment: {
+      ...base.deployment,
+      servingEngine: asr ? "vLLM" : "Custom",
+      status: m.served ? "Running" : "Not Deployed",
+    },
+    auditLogs: [
+      {
+        id: `audit-${id}`,
+        modelId: id,
+        action: fromHub ? "Served by the speech engine" : "Saved by a speech fine-tune",
+        actor: "System",
+        timestamp: now,
+        status: "Info",
+        notes: fromHub ? "Hugging Face model served by rantai-asr." : `Fine-tune job ${m.jobId}${m.werAfter !== null ? `, WER ${(m.werAfter * 100).toFixed(1)}%` : ""}.`,
       },
     ],
   };

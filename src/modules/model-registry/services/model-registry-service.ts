@@ -1,4 +1,5 @@
-import { tlToRegistryModel } from "@/modules/model-registry/lib/from-tl";
+import type { SpeechModelsResponse } from "@/lib/speech-models";
+import { speechToRegistryModel, tlToRegistryModel } from "@/modules/model-registry/lib/from-tl";
 import type { RegistryModel } from "@/modules/model-registry/types";
 
 /**
@@ -10,6 +11,9 @@ import type { RegistryModel } from "@/modules/model-registry/types";
  * BFF (server-side permanent key, works regardless of the app login). The
  * deployment / usage / evaluation analytics in the detail drawer have no backend
  * yet, so they stay as honest zeroed placeholders (not fabricated numbers).
+ *
+ * Speech models (fine-tuned Whisper and the one `rantai-asr` serves) are not in Ollama; they come from
+ * `/api/serve/speech/models` and are listed as read-only "Speech Recognition" rows.
  */
 
 /** Empty until the real list loads — we never seed fake models. */
@@ -30,11 +34,26 @@ type CatalogResponse = {
   }>;
 };
 
-/** Async load — the real Ollama-resident models via the catalog BFF. */
+/** The speech models, or none when the route fails: a speech problem never empties the registry. */
+async function fetchSpeechModels(): Promise<SpeechModelsResponse["models"]> {
+  try {
+    const res = await fetch("/api/serve/speech/models", { cache: "no-store" });
+    if (!res.ok) return [];
+    const data = (await res.json()) as Partial<SpeechModelsResponse> | null;
+    return Array.isArray(data?.models) ? data.models : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Async load: the real Ollama-resident models via the catalog BFF, plus the speech models. */
 export async function fetchModels(): Promise<RegistryModel[]> {
-  const res = await fetch("/api/models/catalog", { cache: "no-store" });
+  const [res, speech] = await Promise.all([fetch("/api/models/catalog", { cache: "no-store" }), fetchSpeechModels()]);
   if (!res.ok) throw new Error(`catalog ${res.status}`);
   const data = (await res.json()) as CatalogResponse;
   const now = new Date().toISOString();
-  return (data.servable ?? []).map((m) => tlToRegistryModel(m, now));
+  const chat = (data.servable ?? []).map((m) => tlToRegistryModel(m, now));
+  // A speech model is listed once: a fine-tune with no saved model on disk (path null) is not a model yet.
+  const speechRows = speech.filter((m) => m.source === "hf" || m.path !== null).map((m) => speechToRegistryModel(m, now));
+  return [...chat, ...speechRows];
 }
