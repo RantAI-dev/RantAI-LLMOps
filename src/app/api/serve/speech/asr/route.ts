@@ -5,7 +5,7 @@ import { DeployerClientError, engineDeployerCall, engineDeployerConfigured } fro
 import type { AsrDeployStatus } from "@/lib/engine-deployer-types";
 import { fetchTrainingJob } from "@/lib/finetune";
 import { getHfToken } from "@/lib/settings-store";
-import { listTrainedSpeechModels } from "@/lib/trained-speech-models";
+import { locateTrainedSpeechModels } from "@/lib/trained-speech-models";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -61,7 +61,10 @@ export async function POST(req: NextRequest) {
     if (!["COMPLETE", "COMPLETED"].includes(job.status.toUpperCase())) {
       return Response.json({ error: `Fine-tune job ${id} has not finished (${job.status})` }, { status: 409 });
     }
-    const found = (await listTrainedSpeechModels()).find((m) => m.kind === "asr" && m.jobId === id);
+    const located = await locateTrainedSpeechModels();
+    // A failed look is not "no model": say why it failed so the user does not retrain a model that is on disk.
+    if (located.error) return Response.json({ error: located.error }, { status: 502 });
+    const found = located.models.find((m) => m.kind === "asr" && m.jobId === id);
     if (!found) {
       return Response.json({ error: `Job ${id} has no speech model saved (no rantai_speech.json). Did the training finish without errors?` }, { status: 400 });
     }

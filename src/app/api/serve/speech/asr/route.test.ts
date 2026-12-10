@@ -9,7 +9,7 @@ const m = vi.hoisted(() => ({
 vi.mock("@/lib/auth", () => ({ guardApi: vi.fn(async () => m.denied) }));
 vi.mock("@/lib/settings-store", () => ({ getHfToken: vi.fn(async () => "hf_test_secret") }));
 vi.mock("@/lib/finetune", () => ({ fetchTrainingJob: vi.fn(async () => m.job) }));
-vi.mock("@/lib/trained-speech-models", () => ({ listTrainedSpeechModels: vi.fn(async () => m.models) }));
+vi.mock("@/lib/trained-speech-models", () => ({ locateTrainedSpeechModels: vi.fn(async () => ({ models: m.models, ...(m.error ? { error: m.error } : {}) })) }));
 
 import { GET, POST } from "@/app/api/serve/speech/asr/route";
 import { POST as STOP } from "@/app/api/serve/speech/asr/stop/route";
@@ -25,6 +25,7 @@ describe("/api/serve/speech/asr", () => {
     m.denied = null;
     m.job = null;
     m.models = [];
+    m.error = undefined;
     vi.stubEnv("DEPLOYER_URL", "http://deployer:8097");
     vi.stubEnv("DEPLOYER_TOKEN", "secret-token-12345678901234567890");
     vi.stubGlobal("fetch", fetchMock);
@@ -67,6 +68,26 @@ describe("/api/serve/speech/asr", () => {
     const sent = JSON.parse(fetchMock.mock.calls[0][1].body);
     expect(sent.model).toBe(PATH);
     expect(sent).not.toHaveProperty("hfToken");
+  });
+
+  it("asr deploy finds the job through the deployer list", async () => {
+    m.job = { id: "42", kind: "asr", status: "COMPLETE" };
+    m.models = [
+      { jobId: "7", path: PATH.replace("42", "7"), kind: "asr", base: "openai/whisper-small" },
+      { jobId: "42", path: PATH, kind: "asr", base: "openai/whisper-small" },
+    ];
+    fetchMock.mockResolvedValueOnce(Response.json({ phase: "starting" }, { status: 202 }));
+    expect((await POST(req({ source: "finetune", fineTuneJobId: "42", servedName: "whisper-small-id" }))).status).toBe(202);
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toMatchObject({ model: PATH, servedName: "whisper-small-id" });
+  });
+
+  it("asr deploy from a fine-tune returns 502 with the locator error", async () => {
+    m.job = { id: "42", kind: "asr", status: "COMPLETE" };
+    m.error = "Could not scan the Transformer Lab volume: docker socket timeout";
+    const res = await POST(req({ source: "finetune", fineTuneJobId: "42" }));
+    expect(res.status).toBe(502);
+    expect((await res.json()).error).toMatch(/Could not scan the Transformer Lab volume/);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("a fine-tune job without an ASR model is 400; a missing, unfinished or non-ASR job is refused", async () => {

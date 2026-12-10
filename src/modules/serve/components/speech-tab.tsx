@@ -15,7 +15,7 @@ import {
   type AsrDeployStatus,
   type HostCapacity,
 } from "@/lib/engine-deployer-types";
-import type { TrainingJob } from "@/lib/finetune";
+import type { SpeechModelRow, SpeechModelsResponse } from "@/lib/speech-models";
 import { cn } from "@/lib/utils";
 import { asrBusy, useAsrEngine } from "@/modules/serve/hooks/use-speech";
 
@@ -39,6 +39,10 @@ function badgeOf(s: AsrDeployStatus | null): Badge {
   }
 }
 
+/** " · WER 17.2% → 14.9%" when the trainer recorded both numbers. */
+const werLabel = (m: SpeechModelRow) =>
+  m.werBefore !== null && m.werAfter !== null ? ` · WER ${(m.werBefore * 100).toFixed(1)}% → ${(m.werAfter * 100).toFixed(1)}%` : "";
+
 /** Host memory the speech container reserves: its GPU share of total memory plus about 1 GiB (the deployer's estimate). */
 export const asrMemoryEstimate = (gpuUtil: number, totalBytes: number) => Math.ceil(gpuUtil * totalBytes + GIB);
 
@@ -59,26 +63,33 @@ function DeployDialog({
 }) {
   const [source, setSource] = useState<"hf" | "finetune">(presetJobId ? "finetune" : "hf");
   const [hfModel, setHfModel] = useState(ASR_DEFAULT_MODEL);
-  const [jobs, setJobs] = useState<TrainingJob[] | null>(null);
+  const [rows, setRows] = useState<SpeechModelRow[] | null>(null);
+  const [listError, setListError] = useState<string | null>(null);
   const [jobId, setJobId] = useState(presetJobId ?? "");
   const [servedName, setServedName] = useState(current?.servedName ?? "whisper");
   const [gpuUtil, setGpuUtil] = useState(current?.gpuUtil ?? ASR_GPU_UTIL_DEFAULT);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Finished speech-recognition fine-tunes, loaded when the dialog opens.
+  // Finished speech-recognition fine-tunes and the model each one saved, loaded when the dialog opens.
   useEffect(() => {
     if (!open) return;
     let alive = true;
-    fetch("/api/finetune/jobs", { cache: "no-store" })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d: { jobs?: TrainingJob[] } | null) => {
+    fetch("/api/serve/speech/models", { cache: "no-store" })
+      .then(async (r) => {
+        const d = (await r.json().catch(() => null)) as (Partial<SpeechModelsResponse> & { error?: string }) | null;
         if (!alive) return;
-        const done = (d?.jobs ?? []).filter((j) => j.kind === "asr" && ["COMPLETE", "COMPLETED"].includes(j.status.toUpperCase()));
-        setJobs(done);
-        setJobId((prev) => prev || done[0]?.id || "");
+        const done = (d?.models ?? []).filter((m) => m.source === "finetune" && m.kind === "asr" && ["COMPLETE", "COMPLETED"].includes(m.status.toUpperCase()));
+        setRows(done);
+        setListError(d?.error ?? (r.ok ? null : `Could not list the fine-tunes (${r.status}).`));
+        // Keep a job chosen before (or from ?job=) if it can be deployed, otherwise pick the first one that can.
+        setJobId((prev) => (done.some((m) => m.jobId === prev && m.path) ? prev : (done.find((m) => m.path)?.jobId ?? "")));
       })
-      .catch(() => alive && setJobs([]));
+      .catch(() => {
+        if (!alive) return;
+        setRows([]);
+        setListError("Could not reach the server to list the fine-tunes.");
+      });
     return () => {
       alive = false;
     };
@@ -175,27 +186,39 @@ function DeployDialog({
               </div>
             ) : (
               <div className="mt-2">
-                {jobs === null ? (
+                {rows === null ? (
                   <p className="flex items-center gap-2 text-ink-soft">
                     <Loader2 className="size-3.5 animate-spin" aria-hidden /> Loading fine-tunes…
                   </p>
-                ) : jobs.length === 0 ? (
-                  <p className="rounded-lg border border-border bg-surface-2/60 px-3 py-2 text-ink-soft">
-                    No finished speech-recognition fine-tunes yet. Train one in Fine-tune (Speech recognition), then come back.
-                  </p>
                 ) : (
-                  <select
-                    value={jobId}
-                    onChange={(e) => setJobId(e.target.value)}
-                    aria-label="Fine-tuned model"
-                    className="h-8 w-full rounded-md border border-border bg-background px-2 text-[12px] text-ink"
-                  >
-                    {jobs.map((j) => (
-                      <option key={j.id} value={j.id}>
-                        {j.name} · {j.model ?? "Whisper"}
-                      </option>
-                    ))}
-                  </select>
+                  <>
+                    {listError ? (
+                      <p role="alert" className="mb-1.5 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-destructive">
+                        {listError}
+                      </p>
+                    ) : null}
+                    {rows.length === 0 ? (
+                      listError ? null : (
+                        <p className="rounded-lg border border-border bg-surface-2/60 px-3 py-2 text-ink-soft">
+                          No finished speech-recognition fine-tunes yet. Train one in Fine-tune (Speech recognition), then come back.
+                        </p>
+                      )
+                    ) : (
+                      <select
+                        value={jobId}
+                        onChange={(e) => setJobId(e.target.value)}
+                        aria-label="Fine-tuned model"
+                        className="h-8 w-full rounded-md border border-border bg-background px-2 text-[12px] text-ink"
+                      >
+                        {rows.map((m) => (
+                          <option key={m.jobId ?? m.name} value={m.jobId ?? ""} disabled={!m.path}>
+                            {m.name} · {m.base || "Whisper"}
+                            {m.path ? werLabel(m) : " · No saved model found for this job"}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                  </>
                 )}
               </div>
             )}

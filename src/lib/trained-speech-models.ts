@@ -1,4 +1,8 @@
 import { runHostScript } from "@/lib/host-runner";
+import { type LocatedModels, locateTrained } from "@/lib/trained-locator";
+import type { TrainedSpeechModelInfo } from "@/lib/serve-trained-models";
+
+export type { TrainedSpeechModelInfo };
 
 /**
  * A fine-tuned speech model on disk: the job that made it, its directory as the speech engine's container sees it
@@ -40,12 +44,35 @@ export function parseTrainedSpeechModels(stdout: string): TrainedSpeechModel[] {
   return out;
 }
 
-/** Best effort: an unreachable host runner means "none found" (the Deploy dialog then offers Hugging Face only). */
-export async function listTrainedSpeechModels(): Promise<TrainedSpeechModel[]> {
-  try {
-    const { stdout } = await runHostScript(LIST_CMD, [], { timeoutMs: 20_000 });
-    return parseTrainedSpeechModels(stdout);
-  } catch {
-    return [];
-  }
+async function listViaHostRunner(): Promise<TrainedSpeechModel[]> {
+  const { stdout } = await runHostScript(LIST_CMD, [], { timeoutMs: 20_000 });
+  return parseTrainedSpeechModels(stdout);
+}
+
+/**
+ * Where the fine-tuned speech models are, read from each model's `rantai_speech.json` marker. Through the deployer
+ * when there is one (it also reports dtype, WER and size); the shell locator only outside sidecar mode. An `error`
+ * means the look failed: callers show it instead of "no models".
+ */
+export async function locateTrainedSpeechModels(): Promise<LocatedModels<TrainedSpeechModelInfo>> {
+  return locateTrained<TrainedSpeechModelInfo>("/models/trained/speech", async () =>
+    (await listViaHostRunner()).map((m) => ({
+      ...m,
+      language: null,
+      merged: null,
+      werBefore: null,
+      werAfter: null,
+      createdAt: null,
+      dtype: null,
+      modelType: null,
+      generation: {},
+      weightsBytes: 0,
+      files: [],
+    }))
+  );
+}
+
+/** The models only (an error counts as none). Kept for callers that do not need to tell the two apart. */
+export async function listTrainedSpeechModels(): Promise<TrainedSpeechModelInfo[]> {
+  return (await locateTrainedSpeechModels()).models;
 }
