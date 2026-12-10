@@ -440,8 +440,10 @@ def check_saved(final_dir: str) -> dict:
         raise SavedModelError(f"Saving failed: no model.safetensors weights in {final_dir} (found: {sorted(names)})")
     if "preprocessor_config.json" not in names:
         raise SavedModelError(f"Saving failed: preprocessor_config.json is missing in {final_dir}")
-    if not ({"tokenizer.json", "vocab.json"} & names):
-        raise SavedModelError(f"Saving failed: no tokenizer files in {final_dir}")
+    if "generation_config.json" not in names:
+        raise SavedModelError(f"Saving failed: generation_config.json is missing in {final_dir} (vLLM would decode with other defaults than the ones evaluated)")
+    if not ("tokenizer.json" in names or {"vocab.json", "merges.txt"} <= names):
+        raise SavedModelError(f"Saving failed: no complete tokenizer in {final_dir} (need tokenizer.json, or vocab.json and merges.txt; found: {sorted(names)})")
     if MARKER_FILE not in names:
         raise SavedModelError(f"Saving failed: {MARKER_FILE} is missing in {final_dir}")
     try:
@@ -467,9 +469,11 @@ def build_marker(
     wer_before: Optional[float],
     wer_after: Optional[float],
     created_at: str,
+    dtype: Optional[str] = None,
 ) -> dict:
     """The `rantai_speech.json` written next to the merged model (docs/RENCANA-SPEECH.md, D10): the one source of
-    truth the Deploy and Registry screens read, instead of guessing from the folder name."""
+    truth the Deploy and Registry screens read, instead of guessing from the folder name. `dtype` is the type of
+    the weights that were saved ("bfloat16", "float32"), so a slow or large model can be told apart from a heavy one."""
     return {
         "kind": "asr",
         "base": base,
@@ -483,7 +487,41 @@ def build_marker(
         "wer_before": wer_before,
         "wer_after": wer_after,
         "created_at": created_at,
+        "dtype": dtype,
     }
+
+
+# ───────────────────────────── generation settings ─────────────────────────────
+
+# Settings the trainer changes on purpose: the language and task tokens are fixed, and the forced ids are dropped.
+GENERATION_DRIFT_IGNORED = frozenset({"language", "task", "forced_decoder_ids", "transformers_version", "_from_model_config"})
+# A difference in any of these makes the saved model decode differently from the base it was measured against
+# (length, beam search, sampling, special tokens, suppressed tokens): the job fails instead of saving a model that
+# silently behaves otherwise.
+GENERATION_DRIFT_FATAL = frozenset(
+    {
+        "max_length",
+        "num_beams",
+        "do_sample",
+        "eos_token_id",
+        "decoder_start_token_id",
+        "suppress_tokens",
+        "begin_suppress_tokens",
+        "no_timestamps_token_id",
+    }
+)
+
+
+def generation_drift(base: dict, saved: dict) -> list:
+    """The generation settings that differ between the base model's `generation_config` and the saved one (a key
+    present on one side only counts), except the ones the trainer sets on purpose. Sorted."""
+    keys = (set(base) | set(saved)) - GENERATION_DRIFT_IGNORED
+    return sorted(k for k in keys if base.get(k) != saved.get(k))
+
+
+def fatal_generation_drift(drift: Sequence[str]) -> list:
+    """The part of `generation_drift` that must stop the job."""
+    return [k for k in drift if k in GENERATION_DRIFT_FATAL]
 
 
 # ───────────────────────────── housekeeping ─────────────────────────────

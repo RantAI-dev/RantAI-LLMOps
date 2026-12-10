@@ -206,6 +206,7 @@ def _write_saved(root, *, model_type="whisper", adapter=False, marker=None, weig
         weights: "x",
         "preprocessor_config.json": "{}",
         "tokenizer.json": "{}",
+        "generation_config.json": "{}",
         "rantai_speech.json": json.dumps(
             marker if marker is not None else {"kind": "asr", "base": "openai/whisper-small", "sample_rate": 16000, "merged": True}
         ),
@@ -232,6 +233,7 @@ def test_check_saved_requires_merged_whisper(tmp_path):
         "no-weights": dict(drop=("model.safetensors",)),
         "no-preproc": dict(drop=("preprocessor_config.json",)),
         "no-tokenizer": dict(drop=("tokenizer.json",)),
+        "no-generation-config": dict(drop=("generation_config.json",)),
         "no-marker": dict(drop=("rantai_speech.json",)),
         "unmerged": dict(marker={"kind": "asr", "base": "b", "sample_rate": 16000, "merged": False}),
         "wrong-kind": dict(marker={"kind": "tts", "base": "b", "sample_rate": 16000, "merged": True}),
@@ -244,6 +246,61 @@ def test_check_saved_requires_merged_whisper(tmp_path):
             au.check_saved(d)
     with pytest.raises(au.SavedModelError):
         au.check_saved(str(tmp_path / "missing-folder"))
+
+
+def test_check_saved_requires_generation_config_and_tokenizer(tmp_path):
+    # a vocab.json alone is not a tokenizer; vocab.json + merges.txt is (the slow tokenizer's files)
+    only_vocab = str(tmp_path / "only-vocab")
+    _write_saved(only_vocab, drop=("tokenizer.json",))
+    with open(os.path.join(only_vocab, "vocab.json"), "w") as f:
+        f.write("{}")
+    with pytest.raises(au.SavedModelError, match="tokenizer"):
+        au.check_saved(only_vocab)
+    with open(os.path.join(only_vocab, "merges.txt"), "w") as f:
+        f.write("")
+    assert au.check_saved(only_vocab)["model_type"] == "whisper"
+    no_gen = str(tmp_path / "no-gen")
+    _write_saved(no_gen, drop=("generation_config.json",))
+    with pytest.raises(au.SavedModelError, match="generation_config"):
+        au.check_saved(no_gen)
+
+
+def test_marker_has_dtype(tmp_path):
+    kw = dict(base="openai/whisper-small", language="id", task="transcribe", lora=None, train_rows=1, eval_rows=1,
+              wer_before=0.3, wer_after=0.2, created_at="2026-12-10T00:00:00")
+    assert au.build_marker(dtype="bfloat16", **kw)["dtype"] == "bfloat16"
+    assert au.build_marker(**kw)["dtype"] is None  # older callers still work
+    d = str(tmp_path / "m")
+    _write_saved(d, marker=au.build_marker(dtype="float32", **kw))
+    assert au.check_saved(d)["marker"]["dtype"] == "float32"
+
+
+BASE_GEN = {
+    "max_length": 448, "num_beams": 1, "do_sample": False, "eos_token_id": 50257, "decoder_start_token_id": 50258,
+    "suppress_tokens": [1, 2, 7], "begin_suppress_tokens": [220, 50257], "no_timestamps_token_id": 50363,
+    "forced_decoder_ids": [[1, None], [2, 50359]], "transformers_version": "4.31.0.dev0", "_from_model_config": True,
+}
+
+
+def test_generation_drift_ignores_language_task(tmp_path):
+    saved = dict(BASE_GEN, language="id", task="transcribe", forced_decoder_ids=None, transformers_version="5.17.0", _from_model_config=False)
+    assert au.generation_drift(BASE_GEN, saved) == []
+    assert au.generation_drift(BASE_GEN, dict(BASE_GEN)) == []
+    # a language that exists only on one side is not drift either
+    assert au.generation_drift(dict(BASE_GEN, language="en"), saved) == []
+
+
+def test_generation_drift_flags_max_length_and_suppress_tokens():
+    saved = dict(BASE_GEN, max_length=20)
+    del saved["suppress_tokens"]
+    saved["begin_suppress_tokens"] = [220]
+    drift = au.generation_drift(BASE_GEN, saved)
+    assert drift == ["begin_suppress_tokens", "max_length", "suppress_tokens"]
+    assert au.fatal_generation_drift(drift) == drift
+    # a key that only one side has counts; a harmless extra key is drift but not fatal
+    extra = dict(BASE_GEN, return_timestamps=False)
+    assert au.generation_drift(BASE_GEN, extra) == ["return_timestamps"]
+    assert au.fatal_generation_drift(["return_timestamps", "num_beams"]) == ["num_beams"]
 
 
 def test_build_marker_passes_check_saved(tmp_path):

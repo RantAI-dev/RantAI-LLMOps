@@ -212,6 +212,28 @@ def eval_wer(tag, model, processor, clips, language, task, dtype):
     return refs, hyps, summary
 
 
+def _check_generation_drift(base_name, final_dir):
+    """The saved `generation_config` must decode like the base's one (apart from the language/task the trainer sets).
+    A difference in length, beams, sampling or special tokens fails the job; any other difference is only logged."""
+    try:
+        from transformers import GenerationConfig
+
+        base = GenerationConfig.from_pretrained(base_name).to_dict()
+        saved = GenerationConfig.from_pretrained(final_dir).to_dict()
+    except Exception as e:  # noqa: BLE001 -- a base that cannot be read again must not lose a finished training
+        log(f"(generation_config check skipped: {e})")
+        return
+    drift = au.generation_drift(base, saved)
+    if not drift:
+        log("✅ generation_config matches the base (apart from language and task)")
+        return
+    fatal = au.fatal_generation_drift(drift)
+    detail = ", ".join(f"{k}: {base.get(k)!r} -> {saved.get(k)!r}" for k in drift)
+    if fatal:
+        _fail(f"The saved generation_config differs from the base in {fatal} ({detail}); the model would not decode like the one measured")
+    log(f"(generation_config differs from the base in non-critical keys: {detail})")
+
+
 def _load_model(p, dtype):
     """Whisper on one GPU. `dtype=` is the Transformers 5 spelling of the old `torch_dtype=`."""
     model = WhisperForConditionalGeneration.from_pretrained(p.model_name, dtype=dtype)
@@ -435,6 +457,7 @@ def train_asr():
             model.generation_config.save_pretrained(FINAL_DIR)
         except Exception as e:  # noqa: BLE001
             log(f"(could not save generation_config separately: {e})")
+        saved_dtype = str(next(model.parameters()).dtype).replace("torch.", "")
         marker = au.build_marker(
             base=p.model_name,
             language=language,
@@ -445,9 +468,11 @@ def train_asr():
             wer_before=round(before["wer"], 4) if before else None,
             wer_after=round(after["wer"], 4) if after else None,
             created_at=datetime.now().isoformat(),
+            dtype=saved_dtype,
         )
         with open(os.path.join(FINAL_DIR, au.MARKER_FILE), "w", encoding="utf-8") as f:
             json.dump(marker, f, indent=2)
+        _check_generation_drift(p.model_name, FINAL_DIR)
         try:
             found = au.check_saved(FINAL_DIR)
         except au.SavedModelError as e:

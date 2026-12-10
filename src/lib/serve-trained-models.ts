@@ -205,7 +205,7 @@ export function parseTrainedScan<K extends TrainedScanKind>(
       werBefore: num(marker.wer_before),
       werAfter: num(marker.wer_after),
       createdAt: str(marker.created_at),
-      dtype: str(config?.dtype) ?? str(config?.torch_dtype),
+      dtype: str(config?.dtype) ?? str(config?.torch_dtype) ?? str(marker.dtype),
       modelType: str(config?.model_type),
       generation,
       weightsBytes: b.sizes.filter((s) => s.name.endsWith(".safetensors")).reduce((sum, s) => sum + s.bytes, 0),

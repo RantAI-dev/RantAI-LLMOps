@@ -111,6 +111,11 @@ describe("parseTrainedScan", () => {
     expect(m.weightsBytes).toBe(0);
   });
 
+  it("reads the dtype from a new marker when the config has none", () => {
+    const text = ["@@MODEL " + DIR, "@@MARKER " + JSON.stringify({ kind: "asr", base: "x/y", dtype: "bfloat16" }), "@@END"].join("\n");
+    expect(parseTrainedScan(text, "speech").models[0]!.dtype).toBe("bfloat16");
+  });
+
   it("maps /tl to /root/.transformerlab", () => {
     const { models } = parseTrainedScan(speechBlock(), "speech");
     expect(models[0]!.path).toBe(`/root/.transformerlab/orgs/org-1/workspace/experiments/rantai-ft/jobs/${JOB}/models/${JOB}_whisper_asr_model`);
