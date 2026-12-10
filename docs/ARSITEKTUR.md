@@ -860,7 +860,7 @@ sekaligus). Set dibuat dari ZIP yang sudah dinormalkan browser; server menolak a
 - **`datasets` 4.x + `torchcodec`** merusak decode audio di aarch64; jangan naikkan, jangan tambah `torchaudio`/`librosa`/`evaluate`.
 - **Whisper memotong label** di 448 token: baris yang lebih panjang dibuang, dan trainer gagal bila lebih dari 2% baris terbuang.
 - **Label diberi `-100`** pada padding, dan token awal decoder tidak boleh ikut dilatih (`strip_leading_decoder_start`).
-- **`vllm serve` untuk Whisper** perlu pustaka audio di image; bila tidak ada, pakai Rencana B. Diverifikasi di box pada Fase 0 (lihat hasil di `docs/RENCANA-SPEECH.md`).
+- **Image vLLM tanpa `soundfile` dan `av`**: setiap transkripsi menjawab 400 "Invalid or unsupported audio file" meski WAV-nya sah. Entrypoint `rantai-asr` memasangnya (pip, perlu internet saat start pertama) dan server baru jalan setelah itu. Hasil Fase 0 lengkap di `docs/RENCANA-SPEECH.md`.
 - **Model speech bukan model chat**: `withoutSpeech()` (`model-capabilities.ts`) menyaring Whisper/Orpheus dari pemilih chat, eval lm-eval, dan Deploy vLLM.
 
 ---

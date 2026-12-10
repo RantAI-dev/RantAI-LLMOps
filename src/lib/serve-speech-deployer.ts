@@ -60,9 +60,17 @@ const asrImage = () => process.env.ASR_IMAGE?.trim() || process.env.VLLM_IMAGE?.
 const asrHealthUrl = () => process.env.ASR_HEALTH_URL?.trim() || "http://asr:8000/v1/models";
 const ASR_ALIASES = ["asr", "rantai-asr"];
 
-/** The container's start script: only env, no request text, reaches the command line. */
+/**
+ * The container's start script: only env, no request text, reaches the command line.
+ *
+ * The vLLM image ships without `soundfile` and `av` (checked on the box, Fase 0.2/0.3): without them every
+ * /v1/audio/transcriptions request answers 400 "Invalid or unsupported audio file", even for a valid WAV.
+ * `soundfile` reads WAV/FLAC/OGG, `av` (PyAV, bundles FFmpeg) resamples and reads webm/mp3. They are installed
+ * on first start only (a container keeps them across restarts) and a failed install stops the container loudly.
+ */
 export const ASR_ENTRYPOINT = [
   "set -eu",
+  'python3 -c "import soundfile, av" 2>/dev/null || pip install -q soundfile av >&2 || { echo "Could not install the audio libraries (soundfile, av): the speech engine needs internet on its first start" >&2; exit 1; }',
   'set -- "$ASR_MODEL" --served-model-name "$ASR_SERVED_NAME" \\',
   '  --gpu-memory-utilization "$ASR_GPU_UTIL" --max-num-seqs "$ASR_MAX_NUM_SEQS" --enforce-eager',
   'if [ -n "${ASR_VLLM_EXTRA_ARGS:-}" ]; then set -- "$@" $ASR_VLLM_EXTRA_ARGS; fi',

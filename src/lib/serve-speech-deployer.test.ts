@@ -154,6 +154,9 @@ describe("startAsrDeploy workflow", () => {
       ])
     );
     expect(cfg.Entrypoint).toEqual(["/bin/sh", "-c", ASR_ENTRYPOINT]);
+    // The vLLM image has no soundfile/av, without which every transcription is a 400 (Fase 0).
+    expect(ASR_ENTRYPOINT).toMatch(/pip install -q soundfile av/);
+    expect(ASR_ENTRYPOINT.indexOf("pip install")).toBeLessThan(ASR_ENTRYPOINT.indexOf("exec vllm serve"));
     expect(cfg.HostConfig.Binds).toEqual([expect.stringMatching(/:\/root\/\.cache\/huggingface$/), expect.stringMatching(/:\/root\/\.transformerlab:ro$/)]);
     expect(cfg.HostConfig.RestartPolicy).toEqual({ Name: "no" });
     expect(cfg.HostConfig.DeviceRequests[0].Driver).toBe("nvidia");

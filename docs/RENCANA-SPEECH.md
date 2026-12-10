@@ -298,6 +298,7 @@ type AsrStatus = {
 - Entrypoint `["/bin/sh","-c", ASR_ENTRYPOINT]`:
   ```sh
   set -eu
+  python3 -c "import soundfile, av" 2>/dev/null || pip install -q soundfile av   # hasil Fase 0: image tanpa pustaka audio
   set -- "$ASR_MODEL" --served-model-name "$ASR_SERVED_NAME" \
     --gpu-memory-utilization "$ASR_GPU_UTIL" --max-num-seqs "$ASR_MAX_NUM_SEQS" --enforce-eager
   if [ -n "${ASR_VLLM_EXTRA_ARGS:-}" ]; then set -- "$@" $ASR_VLLM_EXTRA_ARGS; fi
@@ -574,6 +575,18 @@ efektif). Waktu box adalah untuk penguji.
 | 0.5 | Format audio vLLM | Di container 0.3: kirim WAV 16 kHz, WAV 44,1 kHz stereo, dan webm/opus | Yang diterima. Memastikan D6 (WAV dari browser) |
 | 0.6 | FLEURS | Lokal (bukan box): `huggingface_hub.list_repo_files("google/fleurs", repo_type="dataset")` filter `id_id`; unduh `test.tsv` | Nama berkas, kolom TSV, jumlah baris per split, ukuran tar |
 | 0.7 | Memori dan disk | `free -g`, swap, `df -h` volume Docker | Nilai default `gpuUtil` (0,05 atau lebih kecil) dan apakah training perlu jam sepi |
+
+**Hasil Fase 0 (10 Desember 2026, dijalankan di box oleh eksekutor):**
+
+| # | Hasil |
+|---|---|
+| 0.1 | `rantai-frontend-rc` memakai image lokal `rantai-llmops-fe:rc-audio2`, dibuat 15 Nov 2026 06:24 UTC, **tanpa label revision**: asal kode tidak diketahui. Tidak dipakai. |
+| 0.2 | vLLM `0.19.2rc1.dev134+gfe9c3d6c5.cu130` (torch 2.11, transformers 5.6.0). `vllm --version` dan `--help` butuh GPU (tanpa GPU: "Failed to infer device type"). Tidak ada flag `--task` (ada `--runner` dan `--convert`); Whisper dikenali otomatis, jadi `ASR_VLLM_EXTRA_ARGS` tetap kosong. **`librosa`, `soundfile`, dan `av` tidak ada di image**: tanpa `soundfile` setiap `/v1/audio/transcriptions` menjawab 400 "Invalid or unsupported audio file", bahkan untuk WAV yang sah. Perbaikan: entrypoint memasang `soundfile` dan `av` (pip, sekali per kontainer). Server harus dimulai ulang setelah pemasangan (modul dimuat saat import). |
+| 0.3 | **Gerbang lulus.** `openai/whisper-small` (gpuUtil 0,05, enforce-eager): siap dalam 79 dtk, MemAvailable turun ±7 GiB, 0,12 dtk per klip 9 dtk (permintaan pertama ±60 dtk karena pemanasan). `openai/whisper-large-v3-turbo`: siap dalam 97 dtk, 0,17 dtk per klip, transkrip lebih baik ("Cuaca buruk adalah istilah umum untuk fenomena cuaca berbahaya yang berpotensi menyebabkan kerusakan gangguan sosial yang serius atau hilangnya nyawa manusia."). Rencana B tidak diperlukan. |
+| 0.4 | `WhisperForConditionalGeneration` mewarisi `SupportsLoRA` (desain tetap merge). |
+| 0.5 | WAV 16 kHz, WAV 44,1 kHz stereo, dan webm/opus diterima (dengan `soundfile` + `av`). Berkas yang bukan audio = 400. D6 (WAV dari browser) tetap. |
+| 0.6 | FLEURS id_id diunduh lokal; set demo dibuat dengan `scripts/speech/make_demo_dataset.py` (latih 1000, uji 300). |
+| 0.7 | RAM 125 GiB, MemAvailable 31-34 GiB sebelum uji; swap 16 GiB hampir penuh (±67 MB bebas); disk 75,7 GB bebas (91% terpakai). `gpuUtil` bawaan 0,05 cukup. |
 
 Perkiraan: 0,5 hari peninjau, ±1 jam box.
 
