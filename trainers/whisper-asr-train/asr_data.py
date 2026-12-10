@@ -488,7 +488,7 @@ class HfOptions:
 
 
 def default_hf_loader(hf_id: str, config: str, split: str, trust_remote_code: bool):  # pragma: no cover - needs `datasets` and the Hub
-    """`load_dataset` with the audio column decoded at 16 kHz. datasets is pinned to 3.6.0 on purpose: 4.x decodes
+    """`load_dataset`; the audio column is cast to undecoded bytes/paths afterwards (see cast_audio_16k). datasets is pinned to 3.6.0 on purpose: 4.x decodes
     audio through torchcodec, which is broken on aarch64 + torch 2.10."""
     from datasets import load_dataset
 
@@ -499,9 +499,12 @@ def default_hf_loader(hf_id: str, config: str, split: str, trust_remote_code: bo
 
 
 def cast_audio_16k(ds, audio_column: str):  # pragma: no cover - needs `datasets`
+    """Keep the audio column UNDECODED (`{"bytes", "path"}`): datasets 3.x decodes through librosa, which is not
+    installed (and must not be), and its error was swallowed as "unreadable clip" for every row. `decode_audio_value`
+    decodes with soundfile and resamples with soxr instead."""
     from datasets import Audio
 
-    return ds.cast_column(audio_column, Audio(sampling_rate=SAMPLE_RATE))
+    return ds.cast_column(audio_column, Audio(decode=False))
 
 
 def validate_hf_options(columns: list, features: dict, opts: HfOptions) -> HfOptions:
