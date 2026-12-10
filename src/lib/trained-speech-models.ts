@@ -30,7 +30,7 @@ export function parseTrainedSpeechModels(stdout: string): TrainedSpeechModel[] {
     const base = parts[1] ?? "";
     const dir = parts.slice(2).join("|");
     if (kind !== "asr" && kind !== "tts") continue;
-    const m = /(?:^|\/)\.transformerlab(\/orgs\/[A-Za-z0-9._-]+\/workspace\/jobs\/([A-Za-z0-9-]+)\/models\/[A-Za-z0-9._-]+)$/.exec(dir);
+    const m = /(?:^|\/)\.transformerlab(\/orgs\/[A-Za-z0-9._-]+\/workspace\/experiments\/[A-Za-z0-9._-]+\/jobs\/([A-Za-z0-9-]+)\/models\/[A-Za-z0-9._-]+)$/.exec(dir);
     if (!m) continue;
     const path = `${TL_ROOT}${m[1]}`;
     if (seen.has(path)) continue;

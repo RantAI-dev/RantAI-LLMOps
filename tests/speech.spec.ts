@@ -52,4 +52,16 @@ test.describe("Speech", () => {
     await page.getByRole("tab", { name: "Speech" }).click();
     await expect(page).toHaveURL(/tab=speech/);
   });
+
+  test("evaluate has a Speech (ASR) view with a model and a test set picker", async ({ page }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    await page.goto(`${BASE}/evals?tab=advanced&adv=asr`, { waitUntil: "networkidle" });
+    await expect(page.getByText("Speech recognition eval (your own recordings)")).toBeVisible({ timeout: 25_000 });
+    await expect(page.getByLabel("Model (served)")).toBeVisible();
+    await expect(page.getByRole("combobox", { name: "Test set" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Run eval" })).toBeVisible();
+    await expect(page.locator("body")).not.toContainText(/application error|something went wrong/i);
+    expect(errors).toEqual([]);
+  });
 });

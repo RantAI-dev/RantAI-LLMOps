@@ -35,7 +35,7 @@ import {
   stopAsr,
 } from "@/lib/serve-speech-deployer";
 
-const TL_PATH = "/root/.transformerlab/orgs/team-1/workspace/jobs/42/models/whisper_asr_model";
+const TL_PATH = "/root/.transformerlab/orgs/team-1/workspace/experiments/rantai-ft/jobs/42/models/whisper_asr_model";
 
 function makeCapacity(o: { totalGiB?: number; availableGiB?: number; diskFreeGiB?: number } = {}): HostCapacity {
   const total = (o.totalGiB ?? 120) * GIB;
@@ -57,7 +57,7 @@ describe("parseAsrDeployRequest", () => {
   it("rejects a path outside /root/.transformerlab", () => {
     expect(() => parseAsrDeployRequest({ model: "/etc/passwd" })).toThrow(/model must be/);
     expect(() => parseAsrDeployRequest({ model: "/root/.transformerlab/../../etc/x" })).toThrow(/model must be/);
-    expect(() => parseAsrDeployRequest({ model: "/root/.transformerlab/orgs/a/workspace/jobs/1/models/m/../../../x" })).toThrow(/model must be/);
+    expect(() => parseAsrDeployRequest({ model: "/root/.transformerlab/orgs/a/workspace/experiments/rantai-ft/jobs/1/models/m/../../../x" })).toThrow(/model must be/);
     expect(() => parseAsrDeployRequest({ model: "not a repo" })).toThrow(/model must be/);
   });
 

@@ -277,7 +277,7 @@ uv pip install --index-url https://download.pytorch.org/whl/cu130 --extra-index-
 ```ts
 type AsrDeployRequest = {
   model: string;        // id HF (HF_MODEL_RE) ATAU path TL:
-                        // ^/root/\.transformerlab/orgs/[A-Za-z0-9._-]+/workspace/jobs/[A-Za-z0-9-]+/models/[A-Za-z0-9._-]+$
+                        // ^/root/\.transformerlab/orgs/[A-Za-z0-9._-]+/workspace/experiments/[A-Za-z0-9._-]+/jobs/[A-Za-z0-9-]+/models/[A-Za-z0-9._-]+$
   servedName: string;   // SERVED_NAME_RE, default "whisper"
   gpuUtil?: number;     // 0.02..0.12, default 0.05
   maxNumSeqs?: number;  // 1..16, default 4

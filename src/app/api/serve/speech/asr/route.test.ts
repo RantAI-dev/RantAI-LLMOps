@@ -17,7 +17,7 @@ import { POST as STOP } from "@/app/api/serve/speech/asr/stop/route";
 const req = (body?: unknown) =>
   new Request("http://x/api/serve/speech/asr", body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }) as never;
 
-const PATH = "/root/.transformerlab/orgs/t/workspace/jobs/42/models/whisper_asr_model";
+const PATH = "/root/.transformerlab/orgs/t/workspace/experiments/rantai-ft/jobs/42/models/whisper_asr_model";
 
 describe("/api/serve/speech/asr", () => {
   const fetchMock = vi.fn();
