@@ -545,11 +545,13 @@ services:
     networks:
       - llmops
 
-  # Sixth instance of gateway.py: an API key and a model allowlist in front of the speech-recognition server
-  # (`rantai-asr`, network alias `asr`, vLLM serving Whisper). It forwards multipart uploads to
-  # /v1/audio/transcriptions (the gateway reads the `model` form field for the allowlist) and nothing else.
-  # `rantai-asr` is created by the deployer (Deploy > Speech), not by this file, so there is no depends_on:
-  # until a model is deployed the gateway answers 502.
+  # Sixth instance of gateway.py: an API key and a model allowlist in front of the speech servers: speech recognition
+  # (`rantai-asr`, network alias `asr`, vLLM serving Whisper) and text to speech (`rantai-tts`, alias `tts`).
+  # It forwards multipart uploads to /v1/audio/transcriptions and JSON to /v1/audio/speech (answered with audio/wav,
+  # routed to the TTS container by GATEWAY_ROUTES); the gateway reads the `model` for the allowlist, and nothing
+  # else is proxied. `/v1/models` lists the models of both servers.
+  # `rantai-asr` and `rantai-tts` are created by the deployer (Deploy > Speech), not by this file, so there is no
+  # depends_on: until a model is deployed the gateway answers 502 for that path.
   # Behind the profile:  docker compose --profile speech up -d rantai-gateway-speech
   rantai-gateway-speech:
     build:
@@ -561,9 +563,10 @@ services:
     environment:
       - GATEWAY_UPSTREAM=${GATEWAY_SPEECH_UPSTREAM:-http://asr:8000}
       - GATEWAY_PORT=8080
-      - GATEWAY_POST_PATHS=/v1/audio/transcriptions
+      - GATEWAY_POST_PATHS=/v1/audio/transcriptions,/v1/audio/speech
+      - GATEWAY_ROUTES=/v1/audio/speech=${GATEWAY_SPEECH_TTS_UPSTREAM:-http://tts:8300}
       - GATEWAY_API_KEYS=${GATEWAY_SPEECH_API_KEYS:-}
-      # The served names clients may call (the "service name" chosen in Deploy > Speech). Empty = whatever is served.
+      # The served names clients may call (the "service name" chosen in Deploy > Speech, for both engines). Empty = whatever is served.
       - GATEWAY_ALLOWED_MODELS=${GATEWAY_SPEECH_ALLOWED_MODELS:-}
     ports:
       - "${GATEWAY_SPEECH_HOST_PORT:-11442}:8080"

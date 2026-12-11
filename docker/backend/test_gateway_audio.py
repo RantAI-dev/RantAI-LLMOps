@@ -1,4 +1,5 @@
-"""Tests for the gateway in front of the speech server (multipart /v1/audio/transcriptions).
+"""Tests for the gateway in front of the speech servers (multipart /v1/audio/transcriptions, and /v1/audio/speech
+routed to a text-to-speech upstream with a binary reply).
 
 Run: python docker/backend/test_gateway_audio.py   (stdlib only; starts a stub upstream and the gateway)
 """
@@ -49,6 +50,34 @@ class Upstream(BaseHTTPRequestHandler):
         pass
 
 
+# What the text-to-speech server answers: a WAV, so bytes that are not UTF-8 and carry a marker we can search for.
+WAV = b"RIFF\xff\xfe\x00\x80WAVEfmt AUDIO-REPLY-MARKER\x00\x01\x02\xfa\xfb\x90" * 200
+
+
+class TtsUpstream(BaseHTTPRequestHandler):
+    seen = []  # (path, content-type, raw body)
+
+    def do_POST(self):
+        body = self.rfile.read(int(self.headers.get("Content-Length", 0) or 0))
+        TtsUpstream.seen.append((self.path, self.headers.get("Content-Type", ""), body))
+        self.send_response(200)
+        self.send_header("Content-Type", "audio/wav")
+        self.send_header("Content-Length", str(len(WAV)))
+        self.end_headers()
+        self.wfile.write(WAV)
+
+    def do_GET(self):
+        reply = json.dumps({"object": "list", "data": [{"id": "mms-tts-ind"}, {"id": "whisper-small"}]}).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(reply)))
+        self.end_headers()
+        self.wfile.write(reply)
+
+    def log_message(self, *a):
+        pass
+
+
 def start(handler):
     srv = ThreadingHTTPServer(("127.0.0.1", 0), handler)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
@@ -59,7 +88,7 @@ def gateway(**env):
     up = start(Upstream)
     Upstream.seen.clear()
     for k in ("GATEWAY_POST_PATHS", "GATEWAY_ALLOWED_MODELS", "GATEWAY_API_KEYS", "GATEWAY_CONFIG_FILE", "GATEWAY_ENGINE",
-              "GATEWAY_MAX_BODY_BYTES", "GATEWAY_TRACE_FILE", "GATEWAY_BODY_LOG_DIR"):
+              "GATEWAY_MAX_BODY_BYTES", "GATEWAY_TRACE_FILE", "GATEWAY_BODY_LOG_DIR", "GATEWAY_ROUTES"):
         os.environ.pop(k, None)
     os.environ.update({"GATEWAY_UPSTREAM": f"http://127.0.0.1:{up.server_address[1]}", "GATEWAY_API_KEYS": KEY,
                        "GATEWAY_POST_PATHS": "/v1/audio/transcriptions", **env})
@@ -67,6 +96,34 @@ def gateway(**env):
 
     gw = importlib.reload(gw)
     return start(gw.Handler).server_address[1]
+
+
+def speech_gateway(routes=None, **env):
+    """A gateway with speech recognition as its upstream and, by default, /v1/audio/speech routed to a TTS stub."""
+    tts = start(TtsUpstream)
+    TtsUpstream.seen.clear()
+    posts = env.pop("GATEWAY_POST_PATHS", "/v1/audio/transcriptions,/v1/audio/speech")
+    default = f"/v1/audio/speech=http://127.0.0.1:{tts.server_address[1]}"
+    return gateway(GATEWAY_POST_PATHS=posts, GATEWAY_ROUTES=default if routes is None else routes.replace("TTS", f"127.0.0.1:{tts.server_address[1]}"), **env)
+
+
+def post_raw(port, path, body, content_type="application/json", key=KEY):
+    """Like post() but returns the status, the Content-Type and the raw reply bytes."""
+    h = {"Content-Type": content_type}
+    if key:
+        h["Authorization"] = f"Bearer {key}"
+    r = urllib.request.Request(f"http://127.0.0.1:{port}{path}", data=body, method="POST", headers=h)
+    try:
+        with urllib.request.urlopen(r, timeout=10) as x:
+            return x.status, x.headers.get("Content-Type"), x.read()
+    except urllib.error.HTTPError as e:
+        return e.code, e.headers.get("Content-Type"), e.read()
+
+
+def get_models(port, key=KEY):
+    r = urllib.request.Request(f"http://127.0.0.1:{port}/v1/models", headers={"Authorization": f"Bearer {key}"})
+    with urllib.request.urlopen(r, timeout=20) as x:
+        return json.loads(x.read())
 
 
 def multipart(fields, audio=AUDIO):
@@ -191,6 +248,81 @@ def test_reply_without_usage_is_traced():
     event = json.loads(line)
     assert event["model"] == "whisper-small" and event["status"] == "ok"
     assert event["tokens"] == 0 and event["promptTokens"] == 0 and event["completionTokens"] == 0
+
+
+SPEECH = json.dumps({"model": "mms-tts-ind", "input": "Halo dari gerbang."}).encode()
+
+
+def test_speech_is_routed_to_the_tts_upstream():
+    port = speech_gateway(GATEWAY_ALLOWED_MODELS="whisper-small,mms-tts-ind")
+    status, ctype, raw = post_raw(port, "/v1/audio/speech", SPEECH)
+    assert (status, ctype) == (200, "audio/wav")
+    assert TtsUpstream.seen == [("/v1/audio/speech", "application/json", SPEECH)]
+    assert Upstream.seen == []  # the speech-recognition upstream never saw it
+    # and the transcription path still goes to the main upstream
+    assert post(port, "/v1/audio/transcriptions", multipart({"model": "whisper-small"}))[0] == 200
+    assert len(TtsUpstream.seen) == 1 and Upstream.seen[-1][0] == "/v1/audio/transcriptions"
+
+
+def test_binary_reply_is_forwarded_byte_for_byte():
+    import hashlib
+
+    port = speech_gateway()
+    status, ctype, raw = post_raw(port, "/v1/audio/speech", SPEECH)
+    assert status == 200 and ctype == "audio/wav"
+    assert hashlib.sha256(raw).hexdigest() == hashlib.sha256(WAV).hexdigest() and raw == WAV
+
+
+def test_binary_reply_is_not_in_the_body_log():
+    d = os.path.join(tempfile.mkdtemp(), "logs")
+    trace = os.path.join(tempfile.mkdtemp(), "inference-log.jsonl")
+    port = speech_gateway(GATEWAY_BODY_LOG_DIR=d, GATEWAY_TRACE_FILE=trace)
+    assert post_raw(port, "/v1/audio/speech", SPEECH)[0] == 200
+    (f,) = glob.glob(os.path.join(d, "bodies-*.jsonl"))
+    raw = open(f, "rb").read()
+    assert b"AUDIO-REPLY-MARKER" not in raw and b"RIFF" not in raw
+    rec = json.loads(raw.splitlines()[0])
+    assert rec["reply"] == {"bytes": len(WAV), "content_type": "audio/wav"}
+    assert rec["path"] == "/v1/audio/speech" and rec["status"] == "ok" and rec["httpStatus"] == 200
+    deadline = time.time() + 5
+    while not os.path.exists(trace) and time.time() < deadline:
+        time.sleep(0.05)
+    event = json.loads(open(trace, encoding="utf-8").read().splitlines()[0])
+    assert event["model"] == "mms-tts-ind" and event["status"] == "ok" and event["tokens"] == 0
+
+
+def test_models_are_merged_from_both_upstreams():
+    port = speech_gateway()
+    ids = [m["id"] for m in get_models(port)["data"]]
+    # whisper-small is served by both stubs and listed once
+    assert sorted(ids) == ["mms-tts-ind", "whisper-small"]
+    only = speech_gateway(GATEWAY_ALLOWED_MODELS="mms-tts-ind")
+    assert [m["id"] for m in get_models(only)["data"]] == ["mms-tts-ind"]
+
+
+def test_route_with_a_non_v1_path_is_ignored():
+    port = speech_gateway(routes="/admin/models=http://TTS,/api/speech=http://TTS,/v1/audio/../x=http://TTS")
+    assert post_raw(port, "/v1/audio/speech", SPEECH)[0] == 200
+    assert TtsUpstream.seen == []  # no route took effect: the main upstream answered
+    assert Upstream.seen[-1][0] == "/v1/audio/speech"
+    # a route whose path is not an allowed POST path is ignored too, and so is an upstream with a path
+    port = speech_gateway(routes="/v1/audio/speech=http://TTS/v1/evil", GATEWAY_POST_PATHS="/v1/audio/transcriptions")
+    assert post_raw(port, "/v1/audio/speech", SPEECH)[0] == 404 and TtsUpstream.seen == []
+
+
+def test_speech_model_outside_the_allowlist_is_403():
+    port = speech_gateway(GATEWAY_ALLOWED_MODELS="whisper-small")
+    status, _, raw = post_raw(port, "/v1/audio/speech", SPEECH)
+    assert status == 403 and json.loads(raw)["error"]["type"] == "model_not_allowed"
+    assert TtsUpstream.seen == []
+    assert post_raw(port, "/v1/audio/speech", SPEECH, key=None)[0] == 401
+
+
+def test_dead_route_upstream_does_not_break_models():
+    port = speech_gateway(routes="/v1/audio/speech=http://127.0.0.1:1")
+    assert [m["id"] for m in get_models(port)["data"]] == ["whisper-small"]
+    status, _, raw = post_raw(port, "/v1/audio/speech", SPEECH)
+    assert status == 502 and "error" in json.loads(raw)
 
 
 if __name__ == "__main__":

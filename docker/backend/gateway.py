@@ -20,6 +20,13 @@ writes it, so access changes live with no restart):
   GATEWAY_PORT            listen port (default 8080).
   GATEWAY_POST_PATHS      comma-separated EXTRA POST paths to proxy, e.g. /v1/systemone for a gateway
                           in front of the decision server. Only /v1/... paths are accepted.
+  GATEWAY_ROUTES          comma-separated `path=upstream` pairs: a POST to that path goes to another upstream than
+                          GATEWAY_UPSTREAM, e.g. `/v1/audio/speech=http://tts:8300` (text to speech next to speech
+                          recognition behind one key). The path must be a /v1/ path that is allowed (listed in
+                          GATEWAY_POST_PATHS); the upstream is `http(s)://host[:port]` with no path. Invalid entries
+                          are ignored with a log line. `/v1/models` lists the models of every upstream.
+  (binary replies)        an audio reply (anything that is not JSON or text) is forwarded byte for byte and is never
+                          captured: the body log keeps only {bytes, content_type}.
   (multipart)             a multipart/form-data POST (an audio upload to /v1/audio/transcriptions, listed in
                           GATEWAY_POST_PATHS) has its `model` read from the form field; the body is forwarded
                           byte for byte and the body log keeps only {multipart, bytes, sha256, model}.
@@ -100,6 +107,34 @@ def _extra_post_paths():
 
 
 _POST_ALLOWED = _POST_ALLOWED + _extra_post_paths()
+
+_UPSTREAM_RE = re.compile(r"^https?://[A-Za-z0-9.-]+(:[0-9]{1,5})?$")
+
+
+def _extra_routes():
+    """`path=upstream` pairs of GATEWAY_ROUTES: {path: upstream base URL}. The path must already be an allowed POST
+    path (so a route can never open a path the allowlist logic does not know), start with /v1/ and carry no
+    `admin`; the upstream is scheme://host[:port] and nothing else. Anything else is ignored with a log line."""
+    routes = {}
+    for entry in os.environ.get("GATEWAY_ROUTES", "").split(","):
+        entry = entry.strip()
+        if not entry:
+            continue
+        path, _, upstream = entry.partition("=")
+        path, upstream = path.strip().rstrip("/"), upstream.strip().rstrip("/")
+        if path.startswith("/v1/") and ".." not in path and "admin" not in path.lower() and path in _POST_ALLOWED and _UPSTREAM_RE.match(upstream):
+            routes[path] = upstream
+        else:
+            print(f"[rantai-gateway] ignoring GATEWAY_ROUTES entry {entry!r}: need an allowed /v1/ path and http(s)://host[:port]", flush=True)
+    return routes
+
+
+ROUTES = _extra_routes()
+
+
+def _upstream_for(path):
+    """The upstream that serves a POST path: its route, else GATEWAY_UPSTREAM."""
+    return ROUTES.get(path.split("?")[0].rstrip("/"), UPSTREAM)
 
 
 def _is_multipart(content_type):
@@ -426,8 +461,9 @@ class CiteGuard:
 _body_log_pruned = {"at": 0.0}
 
 
-def _body_log(key_id, path, request, status, http_status, started, captured, streamed, guard=None):
-    """Append one full request/reply record. Never raises: logging must not break a request."""
+def _body_log(key_id, path, request, status, http_status, started, captured, streamed, guard=None, reply_meta=None):
+    """Append one full request/reply record. Never raises: logging must not break a request.
+    `reply_meta` replaces the reply text for a binary reply (audio): only its size and type are kept."""
     if not BODY_LOG_DIR:
         return
     try:
@@ -443,7 +479,7 @@ def _body_log(key_id, path, request, status, http_status, started, captured, str
                 "httpStatus": http_status,
                 "totalMs": round((time.time() - started) * 1000),
                 "request": _redact_images(request),
-                "reply": _reply_text(captured, streamed),
+                "reply": reply_meta if reply_meta is not None else _reply_text(captured, streamed),
             }
             if guard is not None:
                 record["guard"] = {"sources": guard.n_sources, "figures": sorted(guard.figures), "removed": guard.removed,
@@ -612,7 +648,7 @@ class Handler(BaseHTTPRequestHandler):
     def _proxy(self, method, body=None, model="", streamed=False, request=None, guard=None, content_type="application/json"):
         started = time.time()
         path = self.path.split("?")[0]
-        req = urllib.request.Request(UPSTREAM + self.path, data=body, method=method)
+        req = urllib.request.Request(_upstream_for(path) + self.path, data=body, method=method)
         req.add_header("Content-Type", content_type)  # multipart keeps its boundary: the body is forwarded as is
         try:
             resp = urllib.request.urlopen(req, timeout=600)
@@ -645,6 +681,10 @@ class Handler(BaseHTTPRequestHandler):
         first_byte = None
         captured = bytearray()
         ok = True
+        reply_type = resp.headers.get("Content-Type", "application/json")
+        # Audio and other binary replies are passed on and never held: the log keeps their size and type only.
+        binary = not re.match(r"\s*(application/(json|x-ndjson)|text/)", reply_type, re.I)
+        sent = 0
         guard = guard if resp.status < 400 else None
         if guard is not None and not streamed:
             raw = resp.read()  # a whole JSON reply: fix it once, then send it
@@ -677,7 +717,8 @@ class Handler(BaseHTTPRequestHandler):
                         continue
             if first_byte is None:
                 first_byte = time.time()
-            if (TRACE_FILE or BODY_LOG_DIR) and len(captured) < _TRACE_CAPTURE:
+            sent += len(chunk)
+            if (TRACE_FILE or BODY_LOG_DIR) and not binary and len(captured) < _TRACE_CAPTURE:
                 captured += chunk
             try:
                 self.wfile.write(chunk)
@@ -688,7 +729,7 @@ class Handler(BaseHTTPRequestHandler):
         status = "ok" if ok and resp.status < 400 else "error"
         _trace(model, status, started, first_byte, bytes(captured), streamed)
         _body_log(self._key_id(), path, request, status if ok else "client_left", resp.status, started, bytes(captured),
-                  streamed, guard=guard)
+                  streamed, guard=guard, reply_meta={"bytes": sent, "content_type": reply_type} if binary else None)
 
     # ---- routes -------------------------------------------------------------
     def do_GET(self):
@@ -760,13 +801,20 @@ class Handler(BaseHTTPRequestHandler):
                     request=request, guard=guard, content_type=content_type if multipart else "application/json")
 
     def _list_models(self, allowed):
-        # OpenAI /v1/models, but only the allowed tags (empty allowlist => all).
-        try:
-            with urllib.request.urlopen(UPSTREAM + "/v1/models", timeout=30) as r:
-                data = json.loads(r.read())
-        except Exception:
-            data = {"object": "list", "data": []}
-        items = [m for m in data.get("data", []) if not allowed or m.get("id") in allowed]
+        # OpenAI /v1/models: the models of the main upstream and of every routed upstream (text to speech next to
+        # speech recognition), de-duplicated by id and filtered to the allowed tags (empty allowlist => all).
+        # An upstream that is down is skipped: it must not hide what the others serve.
+        items, seen = [], set()
+        for i, base in enumerate(dict.fromkeys([UPSTREAM, *ROUTES.values()])):
+            try:
+                with urllib.request.urlopen(base + "/v1/models", timeout=30 if i == 0 else 10) as r:
+                    data = json.loads(r.read())
+            except Exception:
+                continue
+            for m in data.get("data", []) if isinstance(data, dict) else []:
+                if isinstance(m, dict) and m.get("id") not in seen and (not allowed or m.get("id") in allowed):
+                    seen.add(m.get("id"))
+                    items.append(m)
         self._json(200, {"object": "list", "data": items})
 
     def log_message(self, *args):  # silence access logs
