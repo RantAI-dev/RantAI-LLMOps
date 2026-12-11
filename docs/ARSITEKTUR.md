@@ -798,6 +798,46 @@ Penilaian murni di `src/lib/vlm-eval.ts`: `exact`, `latex` (buang `$`, `\[ \]`, 
 `numeric` (±5% seperti ChartQA, jadi "2019" vs "2017" dihitung benar), `anls`, `choice`.
 Prompt set ChartQA harus meminta jawaban pendek, kalau tidak model menjawab kalimat dan semua baris salah.
 
+### Teks ke suara (TTS)
+
+```
+Dataset teks+audio (ZIP, format yang sama dengan ASR) -> Fine-tune "Text to speech" (VITS) -> model VitsModel + rantai_speech.json kind:"tts"
+   -> Deploy > Speech > Text to speech (rantai-tts, CPU) -> Playground > Speech > Speak dan Evaluate > Advanced > Speech (TTS)
+```
+
+- **Model.** `facebook/mms-tts-ind` (VITS, ±36 juta parameter, 16 kHz, satu pembicara, 35 simbol kosakata). Hasil fine-tune
+  juga `VitsModel`, ditandai `rantai_speech.json` dengan `kind: "tts"`. Pencari model terlatih (`locateTrainedSpeechModels`) dan
+  `GET /api/serve/speech/models` melayani ASR dan TTS dengan rute yang sama.
+- **Trainer** `trainers/vits-tts-train/`: berbasis `ylacombe/finetune-hf-vits` (Apache-2.0), diskriminator dikonversi dari
+  `facebook/mms-tts` (`full_models/ind/D_100000.pth`). Validator dataset kembar `src/lib/speech-schema.ts` dan
+  `speech_schema.py`; pembuat dataset `scripts/speech/make_tts_dataset.py`. Normalisasi teks (angka menjadi kata, `%` menjadi
+  "persen", karakter di luar kosakata dibuang dan dihitung) ada di `tts_train_utils.py` dan **disalin apa adanya** ke
+  `docker/speech/tts_server.py`; tes `test_text_functions_are_a_verbatim_copy_of_the_trainer_helpers` memastikan keduanya sama.
+  Fixture bersama: `trainers/vits-tts-train/fixtures/{id_numbers.json,id_text_cases.json}`.
+- **Serving.** `rantai-deployer` membuat `rantai-tts` (alias `tts` dan `rantai-tts`, port 8300) dari image vLLM yang sama,
+  tetapi menjalankan `python3 -c "$TTS_SERVER_PY"` (`src/lib/tts-server-script.ts`, dihasilkan oleh
+  `scripts/gen-tts-server-script.mjs` dari `docker/speech/tts_server.py`) di **CPU**, bukan vLLM. Sampai tiga suara per kontainer,
+  `Memory` = `MemorySwap` = `TTS_MEMORY_LIMIT_BYTES` (bawaan 4 GiB), sisa memori host harus tetap >= 8 GiB, satu operasi engine
+  pada satu waktu (`acquireEngineOp`, dibagi dengan ASR). Sesudah `/health` ok, deployer menyintesis "Halo." per model; gagal =
+  rollback ke `rantai-tts-prev`. Kapasitas host menjumlahkan kedua layanan suara (`capacity.speech` berisi dua entri).
+- **Rute.** Deployer: `GET /engines/tts/status`, `POST /engines/tts/deploy`, `POST /engines/tts/stop`. BFF:
+  `GET/POST /api/serve/speech/tts`, `POST /api/serve/speech/tts/stop`, dan `POST /api/speech/speak` (JSON `{model,input,speed?,seed?}`,
+  maks 1000 karakter, balasan `audio/wav` dengan `X-Audio-Seconds`, `X-Synth-Ms`, `X-Dropped-Chars`). Klien: `synthesize()` di `speech-engines.ts`,
+  bawaan `http://tts:8300/v1` bila deployer terpasang (`SPEECH_TTS_BASE_URL` menimpa).
+- **Gerbang.** `gateway.py` mendapat `GATEWAY_ROUTES` (`path=upstream`): `/v1/audio/speech` ke `tts:8300`, jalur lain ke upstream
+  bawaan; `/v1/models` digabung dari semua upstream; balasan biner tidak ditangkap log isi. Lihat `docs/DEPLOY-PORTAINER.md`.
+- **Eval** (`Evaluate > Advanced > Speech (TTS)`, `src/lib/tts-eval*.ts`, rute `/api/evals/tts`): TTS mengucapkan tiap kalimat,
+  hakim Whisper (`rantai-asr`) menuliskannya kembali, lalu **CER/WER** terhadap teks asli dihitung (bolak-balik). Set teks di
+  `$RANTAI_DATA_DIR/tts-eval-sets`, run (beserta audio) di `tts-eval-runs`. Pembanding memakai bootstrap berpasangan dengan
+  `metric: "cer"` dan hanya membandingkan run dengan set **dan** hakim yang sama. Skor MOS-lite (1-5) diisi pengguna per klip.
+  Bendera otomatis per klip memakai `TTS_THRESHOLDS`; **nama bendera mengikuti audionya**: `too_short` = lebih dari 25 karakter/dtk
+  (audio terlalu pendek untuk teksnya), `too_long` = kurang dari 2,5 karakter/dtk (rencana awal menuliskannya terbalik). Ambang itu belum
+  diukur pada keluaran asli (TODO box).
+- **UI.** Deploy > Speech memuat kartu TTS (`tts-card.tsx`); Playground > Speech punya sub-tab Transcribe dan Speak (`tts-panel.tsx`),
+  termasuk tombol "Check with speech recognition" yang memutar balik hasil lewat ASR dan menampilkan CER.
+- **Lisensi.** MMS-TTS CC-BY-NC 4.0 dan data SEACrowd `indspeech_news_tts` CC-BY-NC-SA 4.0: hanya demo/internal, tidak komersial.
+  Dialog Deploy dan dokumen ini menyebutkannya; pemilik sudah menyetujui pemakaian itu.
+
 ### Jebakan baru
 
 - **`SFTTrainer` hanya menerima `datasets.Dataset`/`IterableDataset`** — dataset map-style buatan sendiri gagal
@@ -813,7 +853,7 @@ Prompt set ChartQA harus meminta jawaban pendek, kalau tidak model menjawab kali
 ## 11. Suara (Speech)
 
 Pengenalan suara (ASR, Whisper) dilatih, dilayani, dinilai, dan dipakai dari Playground lewat LLMOps. Rencana,
-keputusan, dan hasil uji: `docs/RENCANA-SPEECH.md`. TTS baru sampai pemutar sampel latihan (T1); serving dan eval TTS belum ada.
+keputusan, dan hasil uji: `docs/RENCANA-SPEECH.md`. TTS (MMS-VITS Indonesia) memakai jalur yang sama: dilatih (`trainers/vits-tts-train/`), dilayani di CPU (`rantai-tts`), dinilai, dan dipakai dari tab Speak; rencana dan keputusannya di `docs/RENCANA-TTS.md`. Lihat "Teks ke suara (TTS)" di bawah.
 
 ```
 Dataset (ZIP -> WAV 16 kHz mono di browser) -> Fine-tune "Speech recognition" -> model Whisper hasil merge
@@ -891,6 +931,13 @@ Mean menyesatkan bila ada klip yang kena pemanasan: run fine-tune `43ade15f` ber
 - **Latensi eval yang melonjak = pemanasan, bukan model**: permintaan pertama ke vLLM ±60 dtk; baca median, bukan mean (diagnosis L0 di `docs/RENCANA-SPEECH-LANJUTAN.md`).
 - **Pencari model lewat sidecar selalu kosong di box** (allowlist substring): pencari kini lewat deployer, jangan menambah entri `_ALLOWED`.
 - **Model speech bukan model chat**: `withoutSpeech()` (`model-capabilities.ts`) menyaring Whisper/Orpheus dari pemilih chat, eval lm-eval, dan Deploy vLLM.
+- **Normaliser teks TTS ada dua salinan** (`tts_train_utils.py` dan `docker/speech/tts_server.py`): ubah yang pertama, lalu jalankan ulang
+  `node scripts/gen-tts-server-script.mjs` agar `tts-server-script.ts` ikut, dan biarkan tes salinan-apa-adanya lulus.
+- **Env `TTS_SERVER_PY` harus < 128 KB** (batas satu argumen/env Linux); tes `tts-server-script.test.ts` membatasinya 100 KB.
+- **Angka harus jadi kata sebelum VITS**: kosakata MMS tidak punya digit, jadi "2026" tanpa normalisasi diam-diam hilang. `X-Dropped-Chars` menghitung sisanya.
+- **`MemorySwap` harus sama dengan `Memory`** untuk `rantai-tts`; tanpa itu batas 4 GiB bisa dilewati lewat swap dan CPU box ikut tersendat.
+- **Dua lencana status di tab Speech** (ASR dan TTS): tes dan e2e memakai `data-testid` `asr-card`/`tts-card`, jangan mencari teks "Not deployed" saja.
+- **Nama bendera eval TTS terbalik di rencana** (lihat atas); jangan "memperbaiki" ke arah rencana.
 
 ---
 

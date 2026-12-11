@@ -25,6 +25,14 @@ test.describe("Speech", () => {
     await expect(page.locator("body")).not.toContainText(/application error|something went wrong/i);
     expect(errors).toEqual([]);
 
+    // Speak (text to speech) opens next to Transcribe, with the form or what to do about it.
+    await page.getByRole("tab", { name: "Speak" }).click();
+    await expect(
+      page.getByRole("button", { name: "Speak", exact: true }).or(page.getByText(/Text to speech is not set up|The text-to-speech engine is not answering|No voice is being served/))
+    ).toBeVisible({ timeout: 25_000 });
+    await expect(page.locator("body")).not.toContainText(/application error|something went wrong/i);
+    expect(errors).toEqual([]);
+
     // Chat is still there.
     await page.getByRole("tab", { name: "Chat" }).click();
     await expect(page).not.toHaveURL(/tab=speech/);
@@ -35,7 +43,7 @@ test.describe("Speech", () => {
     page.on("pageerror", (e) => errors.push(e.message));
     await page.goto(`${BASE}/deploy?tab=speech`, { waitUntil: "networkidle" });
     await expect(page.getByText("Speech recognition", { exact: true })).toBeVisible({ timeout: 25_000 });
-    await expect(page.getByText(/^(Ready|Starting|Pulling image|Failed|Stopped|Not deployed)$/)).toBeVisible();
+    await expect(page.getByText(/^(Ready|Starting|Pulling image|Failed|Stopped|Not deployed)$/).first()).toBeVisible();
     const open = page.getByRole("button", { name: /^(Deploy|Switch) model$/ });
     await expect(open).toBeVisible();
     await open.click();
@@ -44,6 +52,17 @@ test.describe("Speech", () => {
     await expect(dialog.getByLabel("Hugging Face model id")).toHaveValue("openai/whisper-small");
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
+
+    // The Text to speech card is next to it (only when the deployer is connected); its dialog shows the licence note.
+    const tts = page.getByTestId("tts-card");
+    await expect(tts).toBeVisible();
+    await expect(tts.getByText("Text to speech", { exact: true })).toBeVisible();
+    await tts.getByRole("button", { name: /^(Deploy|Switch) voices?$/ }).click();
+    const ttsDialog = page.getByRole("dialog");
+    await expect(ttsDialog).toBeVisible();
+    await expect(ttsDialog.getByText(/CC-BY-NC 4\.0 \(non-commercial\)/)).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(ttsDialog).toBeHidden();
     expect(errors).toEqual([]);
   });
 
@@ -60,6 +79,16 @@ test.describe("Speech", () => {
     await expect(page.getByText("Speech recognition eval (your own recordings)")).toBeVisible({ timeout: 25_000 });
     await expect(page.getByLabel("Model (served)")).toBeVisible();
     await expect(page.getByRole("combobox", { name: "Test set" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Run eval" })).toBeVisible();
+    await expect(page.locator("body")).not.toContainText(/application error|something went wrong/i);
+    expect(errors).toEqual([]);
+  });
+
+  test("evaluate has a Speech (TTS) view with a voice, a judge and a text set picker", async ({ page }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    await page.goto(`${BASE}/evals?tab=advanced&adv=tts`, { waitUntil: "networkidle" });
+    await expect(page.getByText("Text to speech eval (your own sentences)")).toBeVisible({ timeout: 25_000 });
     await expect(page.getByRole("button", { name: "Run eval" })).toBeVisible();
     await expect(page.locator("body")).not.toContainText(/application error|something went wrong/i);
     expect(errors).toEqual([]);

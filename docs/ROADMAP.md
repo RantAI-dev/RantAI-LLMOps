@@ -337,9 +337,11 @@ lambat diuji.
 | Serving ASR (`rantai-asr` lewat deployer, Deploy > Speech) | Rilis v0.60.1, diuji di box 10 Des 2026 (Whisper-small dasar dan fine-tune, WER 0,180 menjadi 0,166). Tindak lanjut v0.60.2 (`docs/RENCANA-SPEECH-LANJUTAN.md`): pencari model lewat deployer, daftar fine-tune di Deploy, baris Registry, kapasitas, pemanasan |
 | Playground > Speech (mikrofon, unggah) | Kode selesai; diuji dengan server tiruan |
 | Evaluate > Advanced > Speech (ASR), perbandingan dengan interval 95% | Kode selesai, tes hijau |
-| Gerbang suara (profil compose `speech`, port 11442) | Kode dan tes pytest selesai; belum dibuat di box |
+| Gerbang suara (profil compose `speech`, port 11442; kini dua jalur: transkripsi dan `/v1/audio/speech` lewat `GATEWAY_ROUTES`) | Kode dan tes pytest selesai; belum dibuat di box |
 | TTS: pemutar sampel Before/After di daftar job (T1) | Kode selesai, tes hijau; belum dicoba di box |
-| TTS: serving, eval, trainer sendiri (T2-T4) | Belum |
+| TTS: serving CPU `rantai-tts` (MMS-VITS, sampai 3 suara), `/api/speech/speak`, kartu Deploy dan tab Speak di Playground (T3) | Kode selesai, tes hijau, server dicoba dengan model asli di CPU lokal; belum dirilis atau diuji di box (`docs/RENCANA-TTS.md` bagian 5-6) |
+| TTS: eval bolak-balik CER/WER, skor MOS-lite, perbandingan (T4) | Kode selesai, tes hijau; ambang bendera belum diukur pada keluaran asli |
+| TTS: trainer VITS sendiri (`trainers/vits-tts-train/`, T2) | Kode dan tes CPU; latihan di GB10 belum dijalankan |
 
 **Titik awal (sudah ada).**
 - Fine-tune **TTS** sudah ada sebagai metode (trainer Unsloth TTS dari galeri Transformer Lab,

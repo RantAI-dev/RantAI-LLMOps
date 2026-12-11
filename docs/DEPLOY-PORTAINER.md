@@ -201,7 +201,7 @@ Kalau `GATEWAY_VLLM_ALLOWED_MODELS` terhapus saat menaikkan ulang, adapter
 | `rantai-gateway-vllm` | 11436 | vllm4b (dihentikan) | `GATEWAY_VLLM_API_KEYS` |
 | `rantai-gateway-8b` | 11438 | vllm8b (`rantai-vllm-8b`) | variabel lingkungan kontainer |
 | `rantai-gateway-peregrine` | 11441 | Peregrine (`rantai-peregrine`), profil `peregrine` | `GATEWAY_PEREGRINE_API_KEYS` (ada di compose, belum dibuat di box) |
-| `rantai-gateway-speech` | 11442 | ASR Whisper (`rantai-asr`, dibuat deployer), profil `speech` | `GATEWAY_SPEECH_API_KEYS` (ada di compose, belum dibuat di box) |
+| `rantai-gateway-speech` | 11442 | ASR Whisper (`rantai-asr`) dan TTS (`rantai-tts`), keduanya dibuat deployer, profil `speech` | `GATEWAY_SPEECH_API_KEYS` (ada di compose, belum dibuat di box) |
 
 Halaman **Deployments** hanya mengelola yang 11435. Kunci untuk 11436 dan 11438 diatur
 lewat variabel lingkungan dan tidak pernah tampil di antarmuka. Kunci yang satu
@@ -246,13 +246,23 @@ curl -F file=@klip.wav -F model=whisper-small -H "Authorization: Bearer <kunci>"
      http://<box>:11442/v1/audio/transcriptions
 ```
 
-- Hanya `POST /v1/audio/transcriptions` (multipart) yang diteruskan, dan `/v1/models`. Gateway membaca field `model`
-  dari form untuk daftar-izin; badan multipart diteruskan apa adanya.
+- Dua jalur POST yang diteruskan: `POST /v1/audio/transcriptions` (multipart, ke `rantai-asr`) dan
+  `POST /v1/audio/speech` (JSON, ke `rantai-tts`), ditambah `/v1/models`. Gateway membaca field `model` dari form
+  (transkripsi) atau dari JSON (speech) untuk daftar-izin; badan multipart diteruskan apa adanya.
+- **Dua upstream, satu gerbang** (sejak Speech TTS): `GATEWAY_POST_PATHS=/v1/audio/transcriptions,/v1/audio/speech`
+  dan `GATEWAY_ROUTES=/v1/audio/speech=${GATEWAY_SPEECH_TTS_UPSTREAM:-http://tts:8300}` (format `path=upstream`,
+  dipisah koma). Jalur tanpa entri di `GATEWAY_ROUTES` memakai `GATEWAY_UPSTREAM`. `/v1/models` digabung dari
+  semua upstream tanpa duplikat; upstream yang mati dilewati (bukan 502).
+- Balasan audio (`audio/wav`) diteruskan tanpa disimpan; log isi hanya mencatat `{bytes, content_type}`.
 - Tanpa kunci → 401. Model di luar `GATEWAY_SPEECH_ALLOWED_MODELS` (atau tanpa field `model`) → 403. Daftar-izin
   kosong berarti semua model yang dilayani diizinkan (lihat bagian di atas).
 - Log isi (`GATEWAY_BODY_LOG_DIR`) tidak pernah menyimpan audio: untuk multipart hanya `{multipart, bytes, sha256, model}`.
 - Variabel: `GATEWAY_SPEECH_API_KEYS`, `GATEWAY_SPEECH_ALLOWED_MODELS`, `GATEWAY_SPEECH_UPSTREAM`
-  (default `http://asr:8000`), `GATEWAY_SPEECH_HOST_PORT` (default 11442).
+  (default `http://asr:8000`), `GATEWAY_SPEECH_TTS_UPSTREAM` (default `http://tts:8300`), `GATEWAY_SPEECH_HOST_PORT`
+  (default 11442).
+- **TODO box (belum diverifikasi):** image `rantai-gateway` harus di-build ulang (`gateway.py` berubah: `GATEWAY_ROUTES`,
+  `/v1/models` gabungan, balasan biner) lalu `rantai-gateway-speech` dibuat ulang dengan dua env di atas.
+  Uji: `curl -H "Authorization: Bearer <kunci>" -H 'Content-Type: application/json' -d '{"model":"mms-tts-ind","input":"Halo."}' http://<box>:11442/v1/audio/speech -o halo.wav`.
 
 ## Suara: kontainer `rantai-asr` dan env-nya
 
@@ -280,6 +290,36 @@ Kontainer pembantu tidak terlihat oleh token Portainer; periksa lewat `GET /api/
 
 Memperbarui antarmuka dan deployer sekaligus (rilis yang membawa Speech): ganti **dua** kontainer, `rantai-frontend` dan
 `rantai-deployer`, dengan cara "Memperbarui hanya antarmuka" di atas; simpan yang lama sebagai rollback.
+
+## Suara: kontainer `rantai-tts` (teks ke suara)
+
+`rantai-tts` juga **tidak ada di compose**: `rantai-deployer` membuatnya dari Deploy > Speech > Text to speech (alias
+jaringan `tts` dan `rantai-tts`, port 8300). Isinya server Python kecil (`docker/speech/tts_server.py`, dikirim ke
+kontainer lewat env `TTS_SERVER_PY`) yang dijalankan di image vLLM yang sama, **di CPU**, dengan `torch` +
+`transformers` (`VitsModel`). Sampai tiga suara dalam satu kontainer; kontainer lama disimpan sebagai `rantai-tts-prev`.
+Memori dibatasi `TTS_MEMORY_LIMIT_BYTES` (bawaan 4 GiB, `MemorySwap` disamakan) dan dihitung dalam kapasitas host.
+
+API: `POST /v1/audio/speech` `{model, input, speed?, seed?}` membalas `audio/wav` (16 kHz mono). Angka ditulis sebagai
+kata ("25 ribu rupiah"), `%` menjadi "persen", karakter di luar kosakata dibuang dan dihitung (header `X-Dropped-Chars`).
+
+| Env | Di mana | Bawaan |
+|---|---|---|
+| `SPEECH_TTS_BASE_URL`, `SPEECH_TTS_API_KEY` | frontend | kosong = `http://tts:8300/v1` bila deployer dikonfigurasi |
+| `TTS_EVAL_MAX_ROWS` | frontend | 500 |
+| `TTS_TRAINER_BRANCH` | frontend | kosong (= `main`) |
+| `TTS_CONTAINER_NAME`, `TTS_IMAGE`, `TTS_HEALTH_URL` | deployer | `rantai-tts`, image vLLM, `http://tts:8300/health` |
+| `TTS_MEMORY_LIMIT_BYTES` | deployer | 4294967296 |
+| `TTS_WARMUP_URL`, `DEPLOYER_TTS_HEALTH_TIMEOUT_MS`, `DEPLOYER_TTS_WARMUP_TIMEOUT_MS` | deployer | `http://tts:8300/v1/audio/speech`, lihat `.env.example` |
+| `GATEWAY_SPEECH_TTS_UPSTREAM` | compose | `http://tts:8300` |
+
+Endpoint deployer: `GET /engines/tts/status`, `POST /engines/tts/deploy`, `POST /engines/tts/stop`. Setelah deploy,
+deployer menyintesis "Halo." untuk tiap model; gagal = rollback ke `rantai-tts-prev`.
+
+**Lisensi.** Model MMS-TTS (`facebook/mms-tts-ind`) berlisensi CC-BY-NC 4.0 dan data SEACrowd `indspeech_news_tts`
+CC-BY-NC-SA 4.0: hanya untuk demo/internal, bukan komersial. Pernyataan ini juga tampil di dialog Deploy.
+
+**TODO box (belum diverifikasi):** probe Fase 0.4 (image vLLM dengan transformers 5.6.0 memuat `VitsModel`; ukur RTF dan
+RSS), waktu muat beberapa suara bersamaan dengan Whisper hakim, dan ambang bendera eval TTS (`TTS_THRESHOLDS`).
 
 ## GPU bisa lepas dari kontainer yang sedang berjalan
 

@@ -32,7 +32,10 @@ const READ_ROUTES = [
   "/api/evals/asr/sets",
   "/api/speech/engines",
   "/api/serve/speech/asr",
+  "/api/serve/speech/tts",
   "/api/serve/speech/models",
+  "/api/evals/tts",
+  "/api/evals/tts/sets",
   "/api/finetune/jobs",
   "/api/finetune/options",
   "/api/hub/base-models",
@@ -100,7 +103,7 @@ test.describe("Auth gate", () => {
       const res = await anon.post(BASE + path, { data: {} });
       if (res.status() !== 401) leaks.push(`POST ${path} -> ${res.status()}`);
     }
-    for (const path of ["/api/adapters/reconcile", "/api/serve/vllm/stop", "/api/chat-images", "/api/evals/vlm", "/api/evals/vlm/sets", "/api/evals/asr", "/api/evals/asr/sets", "/api/speech/transcribe", "/api/serve/speech/asr", "/api/serve/speech/asr/stop", "/api/datasets/speech/init", "/api/duo/gw/v1/chat/stream", "/api/duo/gw/v1/kb", "/api/duo/rooms/00000000-0000-0000-0000-000000000000/live"]) {
+    for (const path of ["/api/adapters/reconcile", "/api/serve/vllm/stop", "/api/chat-images", "/api/evals/vlm", "/api/evals/vlm/sets", "/api/evals/asr", "/api/evals/asr/sets", "/api/speech/transcribe", "/api/speech/speak", "/api/serve/speech/asr", "/api/serve/speech/asr/stop", "/api/serve/speech/tts", "/api/serve/speech/tts/stop", "/api/evals/tts", "/api/evals/tts/sets", "/api/datasets/speech/init", "/api/duo/gw/v1/chat/stream", "/api/duo/gw/v1/kb", "/api/duo/rooms/00000000-0000-0000-0000-000000000000/live"]) {
       const res = await anon.post(BASE + path, { data: {} });
       if (res.status() !== 401) leaks.push(`POST ${path} -> ${res.status()}`);
     }
@@ -289,6 +292,22 @@ test.describe("Per-id routes", () => {
     const bad = await request.post(`${BASE}/api/evals/asr`, { data: {} });
     expect(bad.status()).toBe(400);
     expect(await bad.text()).toMatch(/model/i);
+  });
+
+  test("tts eval and speak routes answer an unknown or unsafe id without a 5xx", async ({ request }) => {
+    expect((await request.get(`${BASE}/api/evals/tts/no-such-run-xyz`)).status()).toBe(404);
+    expect([400, 404]).toContain((await request.get(`${BASE}/api/evals/tts/..%2F..%2Fetc`)).status());
+    expect([400, 404]).toContain((await request.get(`${BASE}/api/evals/tts/no-such-run-xyz/audio?n=0`)).status());
+    expect([400, 404]).toContain((await request.get(`${BASE}/api/evals/tts/no-such-run-xyz/audio?n=-1`)).status());
+    // Starting a run needs a model, a set and a judge; nothing is started here.
+    const bad = await request.post(`${BASE}/api/evals/tts`, { data: {} });
+    expect(bad.status()).toBe(400);
+    expect(await bad.text()).toMatch(/model/i);
+    // Nothing is spoken: the body is refused before any engine is called (503 only on an instance without a TTS engine).
+    const empty = await request.post(`${BASE}/api/speech/speak`, { data: { model: "any", input: "   " } });
+    expect([400, 503]).toContain(empty.status());
+    const long = await request.post(`${BASE}/api/speech/speak`, { data: { model: "any", input: "a".repeat(1001) } });
+    expect([413, 503]).toContain(long.status());
   });
 
   test("vision eval routes answer an unknown or unsafe id without a 5xx", async ({ request }) => {

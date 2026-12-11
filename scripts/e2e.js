@@ -169,7 +169,9 @@ let COOKIE = "";
   // --- SPEECH (read-only: nothing is transcribed, deployed or trained) ---
   for (const [m, p] of [["GET", "/api/speech/engines"], ["POST", "/api/speech/transcribe"], ["GET", "/api/serve/speech/asr"], ["GET", "/api/serve/speech/models"],
                         ["POST", "/api/serve/speech/asr"], ["POST", "/api/serve/speech/asr/stop"], ["GET", "/api/evals/asr"],
-                        ["GET", "/api/evals/asr/sets"], ["POST", "/api/evals/asr"], ["POST", "/api/datasets/speech/init"]]) {
+                        ["GET", "/api/evals/asr/sets"], ["POST", "/api/evals/asr"], ["POST", "/api/datasets/speech/init"],
+                        ["POST", "/api/speech/speak"], ["GET", "/api/serve/speech/tts"], ["POST", "/api/serve/speech/tts"], ["POST", "/api/serve/speech/tts/stop"],
+                        ["GET", "/api/evals/tts"], ["GET", "/api/evals/tts/sets"], ["POST", "/api/evals/tts"]]) {
     const r = await fetch(BASE + p, { method: m, headers: m === "POST" ? { "Content-Type": "application/json" } : {}, body: m === "POST" ? "{}" : undefined });
     add("Speech", `signed-out ${m} ${p} -> 401`, r.status === 401, `HTTP ${r.status}`);
   }
@@ -180,6 +182,22 @@ let COOKIE = "";
   add("Speech", "speech models list has the expected shape", sm.s === 200 && Array.isArray(sm.b?.models) &&
       sm.b.models.every((m) => typeof m.name === "string" && typeof m.served === "boolean" && ["asr", "tts"].includes(m.kind) && (m.path === null || typeof m.path === "string")) &&
       (sm.b.error === undefined || typeof sm.b.error === "string"), `HTTP ${sm.s}`);
+  add("Speech", "engines list each tts model as an id", Array.isArray(se.b?.tts?.models) && se.b.tts.models.every((m) => typeof m.id === "string"), `HTTP ${se.s}`);
+  // 400 = the body is checked first; 503 would only come before it on an instance without a TTS engine, so an empty input is 400 either way.
+  const spkEmpty = await j("/api/speech/speak", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ model: "any", input: "" }) });
+  add("Speech", "EDGE speak with empty input -> 400 (503 when TTS is not set up)", spkEmpty.s === 400 || spkEmpty.s === 503, `HTTP ${spkEmpty.s}`);
+  const spkLong = await j("/api/speech/speak", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ model: "any", input: "a".repeat(1001) }) });
+  add("Speech", "EDGE speak above 1000 characters -> 413 (503 when TTS is not set up)", spkLong.s === 413 || spkLong.s === 503, `HTTP ${spkLong.s}`);
+  const ttsDeploy = await j("/api/serve/speech/tts");
+  add("Speech", "tts engine status has the expected shape", ttsDeploy.s === 200 && typeof ttsDeploy.b?.configured === "boolean", `HTTP ${ttsDeploy.s}`);
+  const ttsBadDeploy = await j("/api/serve/speech/tts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ models: [] }) });
+  add("Speech", "EDGE tts deploy without a model -> 400 (503 without the deployer)", ttsBadDeploy.s === 400 || ttsBadDeploy.s === 503, `HTTP ${ttsBadDeploy.s}`);
+  const et = await j("/api/evals/tts");
+  add("Speech", "TTS eval runs and sets list", et.s === 200 && Array.isArray(et.b?.runs) && Array.isArray(et.b?.sets), `HTTP ${et.s}`);
+  const etNoRun = await j("/api/evals/tts/no-such-run-xyz");
+  add("Speech", "EDGE unknown TTS eval run -> 404", etNoRun.s === 404, `HTTP ${etNoRun.s}`);
+  const etBad = await j("/api/evals/tts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({}) });
+  add("Speech", "EDGE TTS eval without a model -> 400", etBad.s === 400, `HTTP ${etBad.s}`);
   const notWav = new FormData();
   notWav.append("file", new Blob(["this is not audio"], { type: "audio/webm" }), "x.webm");
   notWav.append("model", "any");
@@ -194,7 +212,7 @@ let COOKIE = "";
   add("Speech", "EDGE ASR eval without a model -> 400", eaBad.s === 400, `HTTP ${eaBad.s}`);
 
   // --- PAGES render ---
-  for (const p of ["/dashboard","/tasks","/datasets","/models","/serve","/interact","/finetune","/evals","/evals?tab=vision","/evals?tab=advanced&adv=asr","/playground?tab=speech","/deploy?tab=speech","/prompts","/traces","/compute","/hub","/notes","/workflows","/generations","/settings"]) {
+  for (const p of ["/dashboard","/tasks","/datasets","/models","/serve","/interact","/finetune","/evals","/evals?tab=vision","/evals?tab=advanced&adv=asr","/evals?tab=advanced&adv=tts","/playground?tab=speech","/deploy?tab=speech","/prompts","/traces","/compute","/hub","/notes","/workflows","/generations","/settings"]) {
     const r = await fetch(BASE + p, { headers: { Cookie: COOKIE } });
     add("Pages", `${p} renders`, r.status === 200, `HTTP ${r.status}`);
   }
