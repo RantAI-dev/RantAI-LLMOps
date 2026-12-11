@@ -1,0 +1,67 @@
+name: vits-tts-train-task
+# Voice fine-tuning of MMS-TTS (VITS, facebook/mms-tts-ind): a plain PyTorch GAN loop (generator + the official Meta
+# discriminator), one speaker, 16 kHz, the whole model saved at the end. Dataset: a speech JSONL ({audio, text,
+# speaker?} + audio/*.wav) or a Hugging Face dataset with an Audio column. See train.py's docstring. Transformer Lab
+# sparse-clones this directory per job from the repo's DEFAULT branch, unless the launch names a branch
+# (github_repo_branch; src/lib/finetune.ts reads TTS_TRAINER_BRANCH). The app sends setup/run/parameters inline;
+# this file mirrors them.
+# Licences: MMS-TTS weights CC-BY-NC 4.0, the INDspeech demo data CC-BY-NC-SA 4.0 (non-commercial). Training code adapted
+# from ylacombe/finetune-hf-vits (MIT) and transformers' VITS (Apache-2.0); see vits_training/.
+github_repo_url: https://github.com/RantAI-dev/RantAI-LLMOps
+github_repo_dir: trainers/vits-tts-train
+resources:
+  accelerators: "NVIDIA:1"
+# Same stack as the speech-recognition trainer (proven on the GB10, aarch64 + CUDA 13): torch 2.10.0+cu130,
+# transformers 5.17.0 (also checked on CPU: a model saved by it loads and speaks under transformers 5.6.0, the version
+# of the TTS server image).
+#  - datasets stays on 3.6.0 (4.x decodes Audio through torchcodec, broken on aarch64 + torch 2.10); audio is read
+#    with soundfile and resampled with soxr.
+#  - torchvision from the cu130 index and torchaudio removed, as in the ASR trainer.
+#  - do NOT add torchaudio, torchcodec, librosa, evaluate, phonemizer, wandb, tensorboard or matplotlib.
+#  - Cython + setuptools build the monotonic-align extension when the job starts. If the build fails the trainer
+#    falls back to numpy (slower, same result).
+setup: >-
+  uv pip install --index-url https://download.pytorch.org/whl/cu130 --extra-index-url https://pypi.org/simple --index-strategy unsafe-best-match "torch==2.10.0+cu130" "torchvision==0.25.0+cu130"
+  && (uv pip uninstall torchaudio || true)
+  && uv pip install --index-strategy unsafe-best-match "transformers==5.17.0" "accelerate==1.15.0" "datasets==3.6.0" soundfile soxr huggingface-hub safetensors Cython numpy setuptools
+run: "python vits-tts-train/train.py"
+envs:
+  PYTHONUNBUFFERED: "1"
+  HF_TOKEN: "{{secret._HF_TOKEN}}"
+parameters:
+  # An MMS-TTS checkpoint (facebook/mms-tts-ind). The first job downloads the official discriminator too (561 MB, cached
+  # under ~/.cache/rantai).
+  model_name: "facebook/mms-tts-ind"
+  # A workspace dataset name (uploaded through the Datasets page), a path, s3://bucket/prefix/ holding train.jsonl
+  # (+ eval.jsonl) and audio/, or a Hugging Face dataset id with an Audio column.
+  dataset: ""
+  language: "ind"
+  # Hugging Face datasets only.
+  audio_column: "audio"
+  text_column: "text"
+  speaker_column: ""
+  speaker_value: ""
+  hf_config: ""
+  hf_split: "train"
+  # 200 epochs over ~150 clips is the upstream recipe. -1 = let num_train_epochs drive the run.
+  num_train_epochs: 200
+  max_steps: -1
+  batch_size: 16
+  gradient_accumulation_steps: 1
+  learning_rate: 0.00002
+  adam_beta1: 0.8
+  adam_beta2: 0.99
+  warmup_ratio: 0.01
+  lr_decay: 0.999875
+  weight_mel: 35
+  weight_kl: 1.5
+  weight_duration: 1
+  weight_disc: 3
+  weight_fmaps: 1
+  weight_gen: 1
+  max_audio_seconds: 20
+  min_audio_seconds: 0.5
+  # 0 = every row.
+  max_train_rows: 0
+  logging_steps: 10
+  seed: 3407
