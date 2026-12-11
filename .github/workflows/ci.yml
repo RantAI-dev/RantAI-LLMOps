@@ -67,4 +67,6 @@ jobs:
         run: |
           python3 -m py_compile \
             trainers/unsloth-llm-train/train.py \
-            trainers/eleutherai-lm-evaluation-harness/train.py
+            trainers/eleutherai-lm-evaluation-harness/train.py \
+            trainers/vits-tts-train/train.py \
+            docker/speech/tts_server.py
