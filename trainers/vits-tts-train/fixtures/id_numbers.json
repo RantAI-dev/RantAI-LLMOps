@@ -1,0 +1,213 @@
+{
+ "comment": "number_to_words_id cases, written by hand (not generated). Read by trainers/vits-tts-train/test_tts_train_utils.py and docker/speech/test_tts_server.py.",
+ "cases": [
+  [
+   0,
+   "nol"
+  ],
+  [
+   1,
+   "satu"
+  ],
+  [
+   2,
+   "dua"
+  ],
+  [
+   7,
+   "tujuh"
+  ],
+  [
+   9,
+   "sembilan"
+  ],
+  [
+   10,
+   "sepuluh"
+  ],
+  [
+   11,
+   "sebelas"
+  ],
+  [
+   12,
+   "dua belas"
+  ],
+  [
+   15,
+   "lima belas"
+  ],
+  [
+   19,
+   "sembilan belas"
+  ],
+  [
+   20,
+   "dua puluh"
+  ],
+  [
+   21,
+   "dua puluh satu"
+  ],
+  [
+   25,
+   "dua puluh lima"
+  ],
+  [
+   40,
+   "empat puluh"
+  ],
+  [
+   99,
+   "sembilan puluh sembilan"
+  ],
+  [
+   100,
+   "seratus"
+  ],
+  [
+   101,
+   "seratus satu"
+  ],
+  [
+   110,
+   "seratus sepuluh"
+  ],
+  [
+   111,
+   "seratus sebelas"
+  ],
+  [
+   119,
+   "seratus sembilan belas"
+  ],
+  [
+   120,
+   "seratus dua puluh"
+  ],
+  [
+   200,
+   "dua ratus"
+  ],
+  [
+   256,
+   "dua ratus lima puluh enam"
+  ],
+  [
+   999,
+   "sembilan ratus sembilan puluh sembilan"
+  ],
+  [
+   1000,
+   "seribu"
+  ],
+  [
+   1001,
+   "seribu satu"
+  ],
+  [
+   1011,
+   "seribu sebelas"
+  ],
+  [
+   1100,
+   "seribu seratus"
+  ],
+  [
+   1999,
+   "seribu sembilan ratus sembilan puluh sembilan"
+  ],
+  [
+   2000,
+   "dua ribu"
+  ],
+  [
+   2025,
+   "dua ribu dua puluh lima"
+  ],
+  [
+   2026,
+   "dua ribu dua puluh enam"
+  ],
+  [
+   2500,
+   "dua ribu lima ratus"
+  ],
+  [
+   10000,
+   "sepuluh ribu"
+  ],
+  [
+   11000,
+   "sebelas ribu"
+  ],
+  [
+   12345,
+   "dua belas ribu tiga ratus empat puluh lima"
+  ],
+  [
+   25000,
+   "dua puluh lima ribu"
+  ],
+  [
+   100000,
+   "seratus ribu"
+  ],
+  [
+   100001,
+   "seratus ribu satu"
+  ],
+  [
+   111000,
+   "seratus sebelas ribu"
+  ],
+  [
+   200000,
+   "dua ratus ribu"
+  ],
+  [
+   999999,
+   "sembilan ratus sembilan puluh sembilan ribu sembilan ratus sembilan puluh sembilan"
+  ],
+  [
+   1000000,
+   "satu juta"
+  ],
+  [
+   1000001,
+   "satu juta satu"
+  ],
+  [
+   1001000,
+   "satu juta seribu"
+  ],
+  [
+   1100000,
+   "satu juta seratus ribu"
+  ],
+  [
+   2500000,
+   "dua juta lima ratus ribu"
+  ],
+  [
+   17000000,
+   "tujuh belas juta"
+  ],
+  [
+   100000000,
+   "seratus juta"
+  ],
+  [
+   123456789,
+   "seratus dua puluh tiga juta empat ratus lima puluh enam ribu tujuh ratus delapan puluh sembilan"
+  ],
+  [
+   999999999,
+   "sembilan ratus sembilan puluh sembilan juta sembilan ratus sembilan puluh sembilan ribu sembilan ratus sembilan puluh sembilan"
+  ]
+ ],
+ "rejects": [
+  -1,
+  1000000000
+ ]
+}

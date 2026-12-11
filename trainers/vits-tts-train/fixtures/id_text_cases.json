@@ -1,0 +1,229 @@
+{
+ "comment": "normalize_text_id and split_sentences cases, written by hand. vocab is the key set of facebook/mms-tts-ind vocab.json. Read by trainers/vits-tts-train/test_tts_train_utils.py and docker/speech/test_tts_server.py.",
+ "vocab": " '-012456_abcdefghijklmnoprstuvwyz—",
+ "normalize": [
+  {
+   "input": "Selamat pagi, apa kabar?",
+   "text": "selamat pagi apa kabar",
+   "dropped": 0
+  },
+  {
+   "input": "Harganya 25 ribu rupiah.",
+   "text": "harganya dua puluh lima ribu rupiah",
+   "dropped": 0
+  },
+  {
+   "input": "Tahun 2026",
+   "text": "tahun dua ribu dua puluh enam",
+   "dropped": 0
+  },
+  {
+   "input": "Rp 25.000",
+   "text": "dua puluh lima ribu rupiah",
+   "dropped": 0
+  },
+  {
+   "input": "Rp. 1.500.000 per bulan",
+   "text": "satu juta lima ratus ribu rupiah per bulan",
+   "dropped": 0
+  },
+  {
+   "input": "Diskon 50%",
+   "text": "diskon lima puluh persen",
+   "dropped": 0
+  },
+  {
+   "input": "suhu 3,5 derajat",
+   "text": "suhu tiga koma lima derajat",
+   "dropped": 0
+  },
+  {
+   "input": "2.500 orang hadir",
+   "text": "dua ribu lima ratus orang hadir",
+   "dropped": 0
+  },
+  {
+   "input": "1.234.567,89",
+   "text": "satu juta dua ratus tiga puluh empat ribu lima ratus enam puluh tujuh koma delapan sembilan",
+   "dropped": 0
+  },
+  {
+   "input": "12.345,6",
+   "text": "dua belas ribu tiga ratus empat puluh lima koma enam",
+   "dropped": 0
+  },
+  {
+   "input": "pi 3.14",
+   "text": "pi tiga koma satu empat",
+   "dropped": 0
+  },
+  {
+   "input": "kode 007",
+   "text": "kode nol nol tujuh",
+   "dropped": 0
+  },
+  {
+   "input": "suhu -5 derajat",
+   "text": "suhu minus lima derajat",
+   "dropped": 0
+  },
+  {
+   "input": "tahun 1945-1950",
+   "text": "tahun seribu sembilan ratus empat puluh lima seribu sembilan ratus lima puluh",
+   "dropped": 0
+  },
+  {
+   "input": "ke-2",
+   "text": "ke-dua",
+   "dropped": 0
+  },
+  {
+   "input": "1,2,3",
+   "text": "satu dua tiga",
+   "dropped": 0
+  },
+  {
+   "input": "10 kg",
+   "text": "sepuluh kg",
+   "dropped": 0
+  },
+  {
+   "input": "mp3",
+   "text": "mp tiga",
+   "dropped": 0
+  },
+  {
+   "input": "1234567890123",
+   "text": "satu dua tiga empat lima enam tujuh delapan sembilan nol satu dua tiga",
+   "dropped": 0
+  },
+  {
+   "input": "don't",
+   "text": "don't",
+   "dropped": 0
+  },
+  {
+   "input": "it’s",
+   "text": "it's",
+   "dropped": 0
+  },
+  {
+   "input": "Café",
+   "text": "cafe",
+   "dropped": 0
+  },
+  {
+   "input": "taxi quiz",
+   "text": "taksi kuiz",
+   "dropped": 0
+  },
+  {
+   "input": "你好 halo",
+   "text": "halo",
+   "dropped": 2
+  },
+  {
+   "input": "١٢ halo",
+   "text": "halo",
+   "dropped": 2
+  },
+  {
+   "input": "SELAMAT",
+   "text": "selamat",
+   "dropped": 0
+  },
+  {
+   "input": "A&B",
+   "text": "a dan b",
+   "dropped": 0
+  },
+  {
+   "input": "Halo!!!  dunia...\n",
+   "text": "halo dunia",
+   "dropped": 0
+  },
+  {
+   "input": "Dr. Budi (45 tahun) berkata: \"halo\"",
+   "text": "dr budi empat puluh lima tahun berkata halo",
+   "dropped": 0
+  },
+  {
+   "input": "  - ' — _ ",
+   "text": "",
+   "dropped": 0
+  },
+  {
+   "input": "",
+   "text": "",
+   "dropped": 0
+  },
+  {
+   "input": "tiga—empat",
+   "text": "tiga empat",
+   "dropped": 0
+  }
+ ],
+ "split": [
+  {
+   "input": "Halo. Apa kabar? Baik.",
+   "max": 400,
+   "chunks": [
+    "Halo.",
+    "Apa kabar?",
+    "Baik."
+   ]
+  },
+  {
+   "input": "Harga 2.500 rupiah.",
+   "max": 400,
+   "chunks": [
+    "Harga 2.500 rupiah."
+   ]
+  },
+  {
+   "input": "Satu baris\nDua baris",
+   "max": 400,
+   "chunks": [
+    "Satu baris",
+    "Dua baris"
+   ]
+  },
+  {
+   "input": "",
+   "max": 400,
+   "chunks": []
+  },
+  {
+   "input": "   ",
+   "max": 400,
+   "chunks": []
+  },
+  {
+   "input": "satu dua tiga, empat lima enam, tujuh delapan",
+   "max": 20,
+   "chunks": [
+    "satu dua tiga,",
+    "empat lima enam,",
+    "tujuh delapan"
+   ]
+  },
+  {
+   "input": "aaaa bbbb cccc dddd",
+   "max": 10,
+   "chunks": [
+    "aaaa bbbb",
+    "cccc dddd"
+   ]
+  },
+  {
+   "input": "abcdefghijklmnop",
+   "max": 5,
+   "chunks": [
+    "abcde",
+    "fghij",
+    "klmno",
+    "p"
+   ]
+  }
+ ]
+}
