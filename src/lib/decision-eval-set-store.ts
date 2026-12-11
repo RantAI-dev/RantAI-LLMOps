@@ -76,6 +76,7 @@ export async function saveDecisionEvalSet(input: {
 }
 
 export async function listDecisionEvalSets(): Promise<DecisionEvalSet[]> {
+  if (process.env.NEXT_PUBLIC_DEMO_MODE === "true") return (await import("@/lib/demo/evals")).demoDecisionSets();
   let names: string[];
   try {
     names = await fs.readdir(/*turbopackIgnore: true*/ dir());
@@ -96,6 +97,11 @@ export async function listDecisionEvalSets(): Promise<DecisionEvalSet[]> {
 
 export async function readDecisionEvalSet(id: string): Promise<{ meta: DecisionEvalSet; jsonl: string } | null> {
   checkId(id);
+  if (process.env.NEXT_PUBLIC_DEMO_MODE === "true") {
+    const m = await import("@/lib/demo/evals");
+    const meta = m.demoDecisionSets().find((s) => s.id === id);
+    return meta ? { meta, jsonl: m.demoDecisionSetJsonl() } : null;
+  }
   try {
     const [meta, jsonl] = await Promise.all([fs.readFile(/*turbopackIgnore: true*/ metaFile(id), "utf8"), fs.readFile(/*turbopackIgnore: true*/ dataFile(id), "utf8")]);
     return { meta: JSON.parse(meta) as DecisionEvalSet, jsonl };

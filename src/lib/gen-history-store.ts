@@ -123,6 +123,7 @@ function mutate(fn: (entries: GenHistoryEntry[]) => GenHistoryEntry[]): Promise<
 
 /** All saved runs, newest first. */
 export async function listGenHistory(): Promise<GenHistoryEntry[]> {
+  if (process.env.NEXT_PUBLIC_DEMO_MODE === "true") return (await import("@/lib/demo/evals")).demoGenHistory();
   await queue;
   return sortCap(await readAll());
 }

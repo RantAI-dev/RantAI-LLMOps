@@ -8,6 +8,7 @@
  * `rantai-tts` container at http://tts:8300/v1; otherwise not configured.
  */
 import { engineDeployerConfigured } from "@/lib/deployer-client";
+import { DEMO_MODE } from "@/lib/demo";
 
 export type SpeechKind = "asr" | "tts";
 
@@ -43,6 +44,10 @@ export type SpeechModelList = { available: boolean; models: { id: string }[]; er
 export async function listSpeechModels(kind: SpeechKind): Promise<SpeechModelList> {
   const eng = speechEngine(kind);
   if (!eng.configured) return { available: false, models: [], error: "The speech engine is not configured." };
+  if (DEMO_MODE) {
+    const { DEMO_ASR_SERVED, DEMO_TTS_SERVED } = await import("@/lib/demo/speech");
+    return { available: true, models: (kind === "asr" ? [DEMO_ASR_SERVED] : [...DEMO_TTS_SERVED]).map((id) => ({ id })) };
+  }
   try {
     const res = await fetch(`${eng.v1BaseUrl}/models`, { headers: eng.headers, signal: AbortSignal.timeout(LIST_TIMEOUT_MS), cache: "no-store" });
     if (!res.ok) return { available: false, models: [], error: `The speech engine answered ${res.status}.` };
@@ -76,6 +81,10 @@ export async function transcribe(input: {
 }): Promise<{ text: string; latencyMs: number }> {
   const eng = speechEngine("asr");
   if (!eng.configured) throw new SpeechEngineError("The speech engine is not configured.", 503);
+  if (DEMO_MODE) {
+    const { DEMO_SAMPLE_TRANSCRIPT } = await import("@/lib/demo/speech");
+    return { text: DEMO_SAMPLE_TRANSCRIPT, latencyMs: 172 };
+  }
   const form = new FormData();
   form.set("file", new Blob([input.wav as BlobPart], { type: "audio/wav" }), "audio.wav");
   form.set("model", input.model);
@@ -121,6 +130,7 @@ export async function synthesize(input: {
 }): Promise<SynthesizeResult> {
   const eng = speechEngine("tts");
   if (!eng.configured) throw new SpeechEngineError("The text-to-speech engine is not configured.", 503);
+  if (DEMO_MODE) throw new SpeechEngineError("The online demo does not generate audio.", 503);
   const body: Record<string, unknown> = { model: input.model, input: input.input, response_format: "wav" };
   if (input.speed !== undefined) body.speed = input.speed;
   if (input.seed !== undefined) body.seed = input.seed;

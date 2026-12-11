@@ -15,7 +15,7 @@ import { listAllJobs } from "@/lib/tasks-server";
 const baseUrl = () => (process.env.DECISION_BASE_URL ?? "").trim().replace(/\/+$/, "");
 const adminToken = () => process.env.DECISION_ADMIN_TOKEN ?? "";
 
-export const decisionConfigured = () => baseUrl() !== "";
+export const decisionConfigured = () => process.env.NEXT_PUBLIC_DEMO_MODE === "true" || baseUrl() !== "";
 
 export type DecisionModel = {
   name: string;
@@ -95,6 +95,7 @@ async function errorOf(res: Response): Promise<DecisionServerError> {
 const finished = (status: string) => ["COMPLETE", "COMPLETED"].includes(status.toUpperCase());
 
 export async function decisionServerState(): Promise<DecisionServerState> {
+  if (process.env.NEXT_PUBLIC_DEMO_MODE === "true") return (await import("@/lib/demo/evals")).demoDecisionServer();
   const empty: DecisionServerState = {
     configured: decisionConfigured(),
     reachable: false,
@@ -138,6 +139,10 @@ export function defaultDeployName(taskName: string, jobId: string): string {
 
 /** Finished decision jobs that have a model folder, each flagged with the served name if deployed. */
 export async function deployableDecisionJobs(served: DecisionModel[]): Promise<DeployableDecisionJob[]> {
+  if (process.env.NEXT_PUBLIC_DEMO_MODE === "true") {
+    const m = (await import("@/lib/demo/evals")).demoDecisionServer().models[0];
+    return m ? [{ id: "demo-d01", name: "support-triage", path: m.path, deployedAs: m.name }] : [];
+  }
   const rows = await listAllJobs();
   return rows
     .filter((r) => r.subtype === DECISION_SUBTYPE && finished(r.status))

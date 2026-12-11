@@ -80,8 +80,17 @@ export async function createVlmEvalRun(input: {
   });
 }
 
-export const readVlmEvalRun = (id: string) => store.read(id);
+export async function readVlmEvalRun(id: string) {
+  if (process.env.NEXT_PUBLIC_DEMO_MODE === "true") {
+    const { demoVlmRunFull, DEMO_VLM_RUN } = await import("@/lib/demo/evals");
+    return id === DEMO_VLM_RUN ? demoVlmRunFull() : null;
+  }
+  return store.read(id);
+}
 export const saveVlmEvalRun = (run: VlmEvalRun) => store.save(run);
 export const deleteVlmEvalRun = (id: string) => store.remove(id);
 export const pruneVlmEvalRuns = () => store.prune();
-export const listVlmEvalRuns = async (): Promise<VlmEvalRunSummary[]> => (await store.list()) as VlmEvalRunSummary[];
+export const listVlmEvalRuns = async (): Promise<VlmEvalRunSummary[]> => {
+  if (process.env.NEXT_PUBLIC_DEMO_MODE === "true") return (await import("@/lib/demo/evals")).demoVlmRuns();
+  return (await store.list()) as VlmEvalRunSummary[];
+};

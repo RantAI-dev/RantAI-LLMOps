@@ -45,6 +45,7 @@ export function toPublic(m: EdgeMachine | (StoredRecord & Partial<EdgeMachine>))
 
 /** All machines, oldest first, without tokens. */
 export async function listMachines(): Promise<EdgeMachinePublic[]> {
+  if (process.env.NEXT_PUBLIC_DEMO_MODE === "true") return (await import("@/lib/demo/edge")).demoMachines();
   const all = await store.list(); // newest first, `token` left out by the store
   return all.map((m) => toPublic(m)).sort((a, b) => a.createdAt - b.createdAt);
 }

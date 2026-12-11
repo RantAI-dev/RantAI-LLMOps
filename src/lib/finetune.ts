@@ -328,6 +328,9 @@ type TlDataset = {
   dataset_id?: string;
   size?: number | null;
   json_data?: { description?: string };
+  /** Only the online demo sends these two (a real Transformer Lab list has neither). */
+  rows?: number;
+  format?: string;
 };
 
 /** Datasets present on disk (TL `/data/list`) — includes user-created ones. */
@@ -346,6 +349,9 @@ export type TlDatasetRow = {
   id: string;
   description: string;
   sizeMb: number | null;
+  /** Demo only: row count and format label. Absent on a real box, where the list knows neither. */
+  rows?: number;
+  format?: string;
 };
 
 /** Real datasets on disk, shaped for the Dataset Registry. */
@@ -355,6 +361,7 @@ export async function listTlDatasets(): Promise<TlDatasetRow[]> {
     id: d.dataset_id as string,
     description: d.json_data?.description || "",
     sizeMb: typeof d.size === "number" && d.size > 0 ? d.size / (1024 * 1024) : null,
+    ...(process.env.NEXT_PUBLIC_DEMO_MODE === "true" && typeof d.rows === "number" ? { rows: d.rows, ...(d.format ? { format: d.format } : {}) } : {}),
   }));
 }
 

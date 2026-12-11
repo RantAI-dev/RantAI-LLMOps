@@ -157,6 +157,7 @@ async function exists(p: string): Promise<boolean> {
 }
 
 export async function listTtsEvalSets(): Promise<TtsEvalSet[]> {
+  if (process.env.NEXT_PUBLIC_DEMO_MODE === "true") return (await import("@/lib/demo/speech")).demoTtsSets();
   let names: string[];
   try {
     names = await fs.readdir(/*turbopackIgnore: true*/ root());
@@ -178,6 +179,7 @@ export async function listTtsEvalSets(): Promise<TtsEvalSet[]> {
 /** Throws `TtsEvalSetError` for an invalid id (callers answer 400); null when there is no such set. */
 export async function getTtsEvalSet(id: string): Promise<TtsEvalSet | null> {
   checkId(id);
+  if (process.env.NEXT_PUBLIC_DEMO_MODE === "true") return (await import("@/lib/demo/speech")).demoTtsSets().find((s) => s.id === id) ?? null;
   try {
     return JSON.parse(await fs.readFile(/*turbopackIgnore: true*/ path.join(/*turbopackIgnore: true*/ setDir(id), "meta.json"), "utf8")) as TtsEvalSet;
   } catch (err) {

@@ -90,9 +90,15 @@ export async function createTtsEvalRun(input: {
   });
 }
 
-export const readTtsEvalRun = (id: string) => store.read(id);
+export async function readTtsEvalRun(id: string) {
+  if (process.env.NEXT_PUBLIC_DEMO_MODE === "true") return (await import("@/lib/demo/speech")).demoTtsRun(id);
+  return store.read(id);
+}
 export const saveTtsEvalRun = (run: TtsEvalRun) => store.save(run);
-export const listTtsEvalRuns = async (): Promise<TtsEvalRunSummary[]> => (await store.list()) as TtsEvalRunSummary[];
+export const listTtsEvalRuns = async (): Promise<TtsEvalRunSummary[]> => {
+  if (process.env.NEXT_PUBLIC_DEMO_MODE === "true") return (await import("@/lib/demo/speech")).demoTtsRuns();
+  return (await store.list()) as TtsEvalRunSummary[];
+};
 
 /** Remove a run and its audio. Throws on an invalid id (callers answer 400). */
 export async function deleteTtsEvalRun(id: string): Promise<void> {

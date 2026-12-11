@@ -77,8 +77,14 @@ export async function createPastedBench(body: Omit<CpuBenchRecordBody, "createdA
   return rec;
 }
 
-export const listBenchmarks = () => store.list();
-export const readBenchmark = (id: string) => store.read(id);
+export async function listBenchmarks() {
+  if (process.env.NEXT_PUBLIC_DEMO_MODE === "true") return (await import("@/lib/demo/edge")).demoBenchmarks();
+  return store.list();
+}
+export async function readBenchmark(id: string) {
+  if (process.env.NEXT_PUBLIC_DEMO_MODE === "true") return (await import("@/lib/demo/edge")).demoBenchmark(id);
+  return store.read(id);
+}
 export const deleteBenchmark = (id: string) => store.remove(id);
 
 /** Link (or, with null, unlink) the accuracy comparison. Returns the updated record, or null when there is none. */

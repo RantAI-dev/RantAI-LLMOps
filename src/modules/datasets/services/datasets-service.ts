@@ -17,7 +17,7 @@ export function seedDatasets(): Dataset[] {
 }
 
 type DatasetsResponse = {
-  datasets?: Array<{ id: string; description: string; sizeMb: number | null }>;
+  datasets?: Array<{ id: string; description: string; sizeMb: number | null; rows?: number; format?: string }>;
 };
 
 /** Async load — real datasets from TL via the datasets BFF. */

@@ -6,6 +6,7 @@
  * DUO_DEPLOYER_URL / DUO_DEPLOYER_TOKEN env vars so existing stacks keep
  * working without a forced config migration.
  */
+import { DEMO_MODE } from "@/lib/demo";
 import type { GuardrailViolation } from "@/lib/engine-deployer-types";
 
 export class DeployerClientError extends Error {
@@ -26,7 +27,9 @@ export function resolveDeployerConfig(): { url: string; token: string } | null {
 }
 
 export function engineDeployerConfigured(): boolean {
-  return resolveDeployerConfig() !== null;
+  // The online demo has no deployer: it answers from fixtures (src/lib/demo/deployer.ts), so the screens that need
+  // one (capacity, speech engines, CPU benchmark) show a working system instead of "not configured".
+  return DEMO_MODE || resolveDeployerConfig() !== null;
 }
 
 export type DeployerPath =
@@ -55,6 +58,15 @@ export async function engineDeployerCall<T = unknown>(
   body?: unknown,
   opts: { timeoutMs?: number } = {}
 ): Promise<{ status: number; json: T }> {
+  if (DEMO_MODE) {
+    // Reads come from fixtures. Every write is refused here as well as in its route: nothing in the demo starts,
+    // stops or deploys anything.
+    if (body !== undefined) return { status: 200, json: { ok: true, demo: true, note: "Demo: changes are not saved" } as T };
+    const { demoDeployerGet } = await import("@/lib/demo/deployer");
+    const fixture = demoDeployerGet(path);
+    if (fixture === null) throw new DeployerClientError("Not available in the online demo.", 404);
+    return { status: 200, json: fixture as T };
+  }
   const cfg = resolveDeployerConfig();
   if (!cfg) {
     throw new DeployerClientError("Deployer is not configured (set DEPLOYER_URL and DEPLOYER_TOKEN).", 503);

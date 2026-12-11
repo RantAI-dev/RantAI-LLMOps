@@ -20,6 +20,9 @@ type TlDatasetRow = {
   id: string;
   description: string;
   sizeMb: number | null;
+  /** Demo only (see listTlDatasets): a real list has no row count. */
+  rows?: number;
+  format?: string;
 };
 
 function formatSize(sizeMb: number | null): string {
@@ -31,7 +34,7 @@ export function tlToDataset(row: TlDatasetRow, now: string): Dataset {
   // TL's list gives no row count or validation results — treat as a clean,
   // ready dataset with 0 known-invalid rows (honest: "not scanned" rather than
   // fabricated quality metrics).
-  const totalRows = 0;
+  const totalRows = row.rows ?? 0;
   const invalidRows = 0;
   const validationStatus = deriveValidationStatus(invalidRows, 0);
   return {
@@ -53,7 +56,7 @@ export function tlToDataset(row: TlDatasetRow, now: string): Dataset {
     tags: ["transformer-lab"],
     accessLevel: "Private",
     notes: "",
-    format: formatSize(row.sizeMb),
+    format: row.format ? `${row.format}${row.sizeMb ? ` · ${row.sizeMb >= 1 ? `${row.sizeMb.toFixed(1)} MB` : `${Math.round(row.sizeMb * 1024)} KB`}` : ""}` : formatSize(row.sizeMb),
     createdAt: now,
     schemaMapping: [],
     validationSummary: buildValidationSummary(totalRows, invalidRows),

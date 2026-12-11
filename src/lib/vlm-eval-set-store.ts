@@ -259,6 +259,7 @@ function imagePath(base: string, relpath: string): string | null {
 }
 
 export async function listVlmEvalSets(): Promise<VlmEvalSet[]> {
+  if (process.env.NEXT_PUBLIC_DEMO_MODE === "true") return (await import("@/lib/demo/evals")).demoVlmSets();
   let names: string[];
   try {
     names = await fs.readdir(/*turbopackIgnore: true*/ root());
@@ -280,6 +281,7 @@ export async function listVlmEvalSets(): Promise<VlmEvalSet[]> {
 /** Throws `VlmEvalSetError` for an invalid id (callers answer 400); null when there is no such set. */
 export async function getVlmEvalSet(id: string): Promise<VlmEvalSet | null> {
   checkId(id);
+  if (process.env.NEXT_PUBLIC_DEMO_MODE === "true") return (await import("@/lib/demo/evals")).demoVlmSets().find((s) => s.id === id) ?? null;
   try {
     return JSON.parse(await fs.readFile(/*turbopackIgnore: true*/ path.join(/*turbopackIgnore: true*/ setDir(id), "meta.json"), "utf8")) as VlmEvalSet;
   } catch (err) {
@@ -291,6 +293,10 @@ export async function getVlmEvalSet(id: string): Promise<VlmEvalSet | null> {
 /** Every row of a set, in order. Null when the set does not exist. */
 export async function readVlmEvalRows(id: string): Promise<VlmEvalRow[] | null> {
   checkId(id);
+  if (process.env.NEXT_PUBLIC_DEMO_MODE === "true") {
+    const m = await import("@/lib/demo/evals");
+    return id === m.DEMO_VLM_SET ? m.demoVlmRows() : null;
+  }
   try {
     const text = await fs.readFile(/*turbopackIgnore: true*/ path.join(/*turbopackIgnore: true*/ setDir(id), "rows.jsonl"), "utf8");
     return text

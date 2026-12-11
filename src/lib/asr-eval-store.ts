@@ -66,8 +66,14 @@ export async function createAsrEvalRun(input: { setId: string; setName: string; 
   });
 }
 
-export const readAsrEvalRun = (id: string) => store.read(id);
+export async function readAsrEvalRun(id: string) {
+  if (process.env.NEXT_PUBLIC_DEMO_MODE === "true") return (await import("@/lib/demo/speech")).demoAsrRun(id);
+  return store.read(id);
+}
 export const saveAsrEvalRun = (run: AsrEvalRun) => store.save(run);
 export const deleteAsrEvalRun = (id: string) => store.remove(id);
 export const pruneAsrEvalRuns = () => store.prune();
-export const listAsrEvalRuns = async (): Promise<AsrEvalRunSummary[]> => (await store.list()) as AsrEvalRunSummary[];
+export const listAsrEvalRuns = async (): Promise<AsrEvalRunSummary[]> => {
+  if (process.env.NEXT_PUBLIC_DEMO_MODE === "true") return (await import("@/lib/demo/speech")).demoAsrRuns();
+  return (await store.list()) as AsrEvalRunSummary[];
+};

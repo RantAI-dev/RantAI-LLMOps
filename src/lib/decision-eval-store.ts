@@ -71,9 +71,17 @@ export async function createDecisionEvalRun(input: {
   });
 }
 
-export const readDecisionEvalRun = (id: string) => store.read(id);
+export async function readDecisionEvalRun(id: string) {
+  if (process.env.NEXT_PUBLIC_DEMO_MODE === "true") {
+    const { demoDecisionRunFull, DEMO_DECISION_RUN } = await import("@/lib/demo/evals");
+    return id === DEMO_DECISION_RUN ? demoDecisionRunFull() : null;
+  }
+  return store.read(id);
+}
 export const saveDecisionEvalRun = (run: DecisionEvalRun) => store.save(run);
 export const deleteDecisionEvalRun = (id: string) => store.remove(id);
 export const pruneDecisionEvalRuns = () => store.prune();
-export const listDecisionEvalRuns = async (): Promise<DecisionEvalRunSummary[]> =>
-  (await store.list()) as DecisionEvalRunSummary[];
+export const listDecisionEvalRuns = async (): Promise<DecisionEvalRunSummary[]> => {
+  if (process.env.NEXT_PUBLIC_DEMO_MODE === "true") return (await import("@/lib/demo/evals")).demoDecisionRuns();
+  return (await store.list()) as DecisionEvalRunSummary[];
+};

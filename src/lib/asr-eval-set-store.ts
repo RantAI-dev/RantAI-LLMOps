@@ -246,6 +246,7 @@ function audioPath(base: string, relpath: string): string | null {
 }
 
 export async function listAsrEvalSets(): Promise<AsrEvalSet[]> {
+  if (process.env.NEXT_PUBLIC_DEMO_MODE === "true") return (await import("@/lib/demo/speech")).demoAsrSets();
   let names: string[];
   try {
     names = await fs.readdir(/*turbopackIgnore: true*/ root());
@@ -267,6 +268,7 @@ export async function listAsrEvalSets(): Promise<AsrEvalSet[]> {
 /** Throws `AsrEvalSetError` for an invalid id (callers answer 400); null when there is no such set. */
 export async function getAsrEvalSet(id: string): Promise<AsrEvalSet | null> {
   checkId(id);
+  if (process.env.NEXT_PUBLIC_DEMO_MODE === "true") return (await import("@/lib/demo/speech")).demoAsrSets().find((s) => s.id === id) ?? null;
   try {
     return JSON.parse(await fs.readFile(/*turbopackIgnore: true*/ path.join(/*turbopackIgnore: true*/ setDir(id), "meta.json"), "utf8")) as AsrEvalSet;
   } catch (err) {
