@@ -463,6 +463,16 @@ Status: kode T3a-d, T4 dan D selesai dan commit lokal. Yang di bawah ini **hanya
 - **[Env]** Lihat daftar di atas dan `.env.example`. Gateway: `GATEWAY_POST_PATHS=/v1/audio/transcriptions,/v1/audio/speech`,
   `GATEWAY_ROUTES=/v1/audio/speech=http://tts:8300`. Deployer: `TTS_MEMORY_LIMIT_BYTES` (4 GiB), `DEPLOYER_TTS_*_TIMEOUT_MS`.
 - **[Endpoint deployer]** `GET /engines/tts/status`, `POST /engines/tts/deploy`, `POST /engines/tts/stop`. BFF: `/api/serve/speech/tts`, `/api/speech/speak`, `/api/evals/tts/*`.
+- **[T2, hasil eksekutor]** K3 = `transformers==5.17.0` (4.57.3 tidak perlu). Upstream `ylacombe/finetune-hf-vits@6f3f51f4` berlisensi **MIT**, bukan Apache seperti di K2
+  (turunan kode VITS Transformers tetap Apache-2.0). Model hasil smoke CPU yang disimpan di 5.17.0 termuat dan menyintesis di transformers 5.6.0.
+  Dataset: SEACrowd `indspeech_news_tts` hanya skrip pemuat; `make_tts_dataset.py` membaca GitHub `s-sakti/data_indsp_news_tts` (satu pembicara `SPK00_F`, 2012 kalimat, CC-BY-NC-SA 4.0,
+  jangan dibagikan ulang). Set 150 klip = 150 latih (9,0 menit) + 20 uji (1,4 menit); ZIP smoke = 48 baris (40 latih + 8 uji, bukan 24: trainer butuh minimal 40 klip latih).
+  Cadangan tanpa dataset: `make_tts_dataset.py --print-script N` mencetak kalimat FLEURS untuk direkam.
+- **[TODO box T2]** Build Cython `monotonic_align` belum pernah dijalankan (mesin lokal tanpa `Python.h`); gagal build tidak fatal (jatuh ke numpy, ada tes ekuivalensi). Tidak ada yang jalan di CUDA.
+  Pastikan `availableBytes` >= 18 GiB sebelum job; job pertama mengunduh `D_100000.pth` (561 MB) ke `~/.cache/rantai`. Jalankan smoke 20 langkah dulu, lalu set 150 klip.
+  Konfigurasi job: method Text to speech (voice), base `facebook/mms-tts-ind`, subtype `TTS`, run `python vits-tts-train/train.py` di `trainers/vits-tts-train`; parameter bawaan
+  `num_train_epochs` 200, `batch_size` 16, `learning_rate` 2e-5, `seed` 3407; cabang uji lewat `TTS_TRAINER_BRANCH`. Keluaran `vits_tts_model` + `rantai_speech.json` (`kind:"tts"`, `arch:"vits"`).
+- **[Urutan eval]** Eval dasar (set `tts-100`, hakim Whisper) lebih dulu, lalu eval fine-tune dengan hakim dan seed sama, lalu Compare (langkah 7 dan 12 di §7).
 
 ---
 

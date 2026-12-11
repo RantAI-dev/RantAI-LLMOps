@@ -808,7 +808,7 @@ Dataset teks+audio (ZIP, format yang sama dengan ASR) -> Fine-tune "Text to spee
 - **Model.** `facebook/mms-tts-ind` (VITS, ±36 juta parameter, 16 kHz, satu pembicara, 35 simbol kosakata). Hasil fine-tune
   juga `VitsModel`, ditandai `rantai_speech.json` dengan `kind: "tts"`. Pencari model terlatih (`locateTrainedSpeechModels`) dan
   `GET /api/serve/speech/models` melayani ASR dan TTS dengan rute yang sama.
-- **Trainer** `trainers/vits-tts-train/`: berbasis `ylacombe/finetune-hf-vits` (Apache-2.0), diskriminator dikonversi dari
+- **Trainer** `trainers/vits-tts-train/`: berbasis `ylacombe/finetune-hf-vits` (MIT; kode modelnya turunan VITS Transformers, Apache-2.0, header dipertahankan), pin `transformers==5.17.0` (satu baris `pad_token_id` di `configuration_vits.py` ditambal), diskriminator dikonversi dari
   `facebook/mms-tts` (`full_models/ind/D_100000.pth`). Validator dataset kembar `src/lib/speech-schema.ts` dan
   `speech_schema.py`; pembuat dataset `scripts/speech/make_tts_dataset.py`. Normalisasi teks (angka menjadi kata, `%` menjadi
   "persen", karakter di luar kosakata dibuang dan dihitung) ada di `tts_train_utils.py` dan **disalin apa adanya** ke
