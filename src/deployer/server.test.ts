@@ -25,9 +25,15 @@ const asr = vi.hoisted(() => ({
   startAsrDeploy: vi.fn(),
   stopAsr: vi.fn(),
 }));
+const tts = vi.hoisted(() => ({
+  getTtsDeployStatus: vi.fn(),
+  startTtsDeploy: vi.fn(),
+  stopTts: vi.fn(),
+}));
 const trained = vi.hoisted(() => ({ scanTrainedModels: vi.fn() }));
 vi.mock("@/lib/serve-trained-models", async (orig) => ({ ...(await orig<typeof import("@/lib/serve-trained-models")>()), ...trained }));
 vi.mock("@/lib/serve-speech-deployer", async (orig) => ({ ...(await orig<typeof import("@/lib/serve-speech-deployer")>()), ...asr }));
+vi.mock("@/lib/serve-tts-deployer", async (orig) => ({ ...(await orig<typeof import("@/lib/serve-tts-deployer")>()), ...tts }));
 vi.mock("@/lib/duo-deploy", async (orig) => ({ ...(await orig<typeof import("@/lib/duo-deploy")>()), ...lib }));
 vi.mock("@/lib/engine-deployer", async (orig) => ({ ...(await orig<typeof import("@/lib/engine-deployer")>()), ...eng }));
 vi.mock("@/lib/serve-peregrine-deployer", async (orig) => ({ ...(await orig<typeof import("@/lib/serve-peregrine-deployer")>()), ...pg }));
@@ -171,6 +177,29 @@ describe("duo-deployer", () => {
       })
     ).toEqual({ status: 202, json: { engine: "sglang", phase: "recreating" } });
     expect(gpu.startGpuEngineDeploy).toHaveBeenCalledWith("sglang", { baseModel: "Qwen/Qwen2.5-0.5B-Instruct" });
+  });
+});
+
+describe("text to speech engine", () => {
+  it("routes status, deploy (202) and stop, and needs the token", async () => {
+    tts.getTtsDeployStatus.mockResolvedValue({ phase: "idle" });
+    tts.startTtsDeploy.mockResolvedValue({ phase: "starting" });
+    tts.stopTts.mockResolvedValue({ phase: "stopped" });
+    expect((await call("/engines/tts/status")).json).toEqual({ phase: "idle" });
+    const body = { models: [{ model: "facebook/mms-tts-ind", servedName: "mms-tts-ind" }] };
+    const dep = await call("/engines/tts/deploy", { method: "POST", body: JSON.stringify(body) });
+    expect(dep.status).toBe(202);
+    expect(tts.startTtsDeploy).toHaveBeenCalledWith(body);
+    expect((await call("/engines/tts/stop", { method: "POST" })).json).toEqual({ phase: "stopped" });
+    expect((await call("/engines/tts/status", { auth: false })).status).toBe(401);
+    expect((await call("/engines/tts/deploy", { method: "POST", body: "{}", auth: false })).status).toBe(401);
+  });
+
+  it("passes the guardrail violations of a refused deploy", async () => {
+    tts.startTtsDeploy.mockRejectedValue(new DeployerError("low", 409, [{ code: "memory_low", message: "low" }]));
+    const r = await call("/engines/tts/deploy", { method: "POST", body: "{}" });
+    expect(r.status).toBe(409);
+    expect(r.json.violations).toHaveLength(1);
   });
 });
 

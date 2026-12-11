@@ -63,7 +63,10 @@ export function HostCapacityPanel({ configured, reachable, capacity, error, load
 
   const { memory, cpu, disk, guardrails } = capacity;
   const speechBytes = memory.speechMemoryBytes ?? 0;
-  const speech = capacity.speech?.find((s) => s.exists) ?? null;
+  const speechServices = (capacity.speech ?? []).filter((s) => s.exists);
+  /** What one speech service counts against the host: the larger of what it uses and what it reserves, 0 when stopped. */
+  const countedBytes = (s: { running: boolean; memoryBytes: number; reservedBytes: number }) => (s.running ? Math.max(s.memoryBytes, s.reservedBytes) : 0);
+  const speechParts = speechServices.filter((s) => countedBytes(s) > 0).map((s) => ({ name: s.id === "asr" ? "speech recognition" : "text to speech", bytes: countedBytes(s) }));
   const otherPct = pct(memory.otherHostMemoryBytes, memory.totalBytes);
   const enginesPct = pct(memory.enginesMemoryBytes, memory.totalBytes);
   const allocPct = pct(memory.allocatableBytes, memory.totalBytes);
@@ -103,7 +106,7 @@ export function HostCapacityPanel({ configured, reachable, capacity, error, load
         <div
           className="mt-1.5 flex h-2.5 w-full overflow-hidden rounded-full bg-surface-2"
           role="img"
-          aria-label={`Memory usage: ${formatGiB(memory.otherHostMemoryBytes)} other services, ${formatGiB(memory.enginesMemoryBytes)} inference engines${speechBytes > 0 ? ` (including ${formatGiB(speechBytes)} for speech recognition)` : ""}, ${formatGiB(memory.allocatableBytes)} allocatable, ${formatGiB(memory.reservedBufferBytes)} safety buffer`}
+          aria-label={`Memory usage: ${formatGiB(memory.otherHostMemoryBytes)} other services, ${formatGiB(memory.enginesMemoryBytes)} inference engines${speechBytes > 0 ? ` (including ${speechParts.map((p) => `${formatGiB(p.bytes)} for ${p.name}`).join(", ")})` : ""}, ${formatGiB(memory.allocatableBytes)} allocatable, ${formatGiB(memory.reservedBufferBytes)} safety buffer`}
         >
           {otherPct > 0 ? (
             <div
@@ -116,7 +119,7 @@ export function HostCapacityPanel({ configured, reachable, capacity, error, load
             <div
               className="h-full bg-primary"
               style={{ width: `${enginesPct}%` }}
-              title={`LLMOps inference engines: ${formatGiB(memory.enginesMemoryBytes)}${speechBytes > 0 ? ` (including speech recognition ${formatGiB(speechBytes)})` : ""}`}
+              title={`LLMOps inference engines: ${formatGiB(memory.enginesMemoryBytes)}${speechBytes > 0 ? ` (including ${speechParts.map((p) => `${p.name} ${formatGiB(p.bytes)}`).join(", ")})` : ""}`}
             />
           ) : null}
           {allocPct > 0 ? (
@@ -143,7 +146,7 @@ export function HostCapacityPanel({ configured, reachable, capacity, error, load
           <span className="inline-flex items-center gap-1.5">
             <span className="size-2 rounded-full bg-primary" />
             Engines: <span className="tabular-nums text-ink">{formatGiB(memory.enginesMemoryBytes)}</span>
-            {speechBytes > 0 ? <span className="text-ink-faint"> (incl. speech recognition {formatGiB(speechBytes)})</span> : null}
+            {speechBytes > 0 ? <span className="text-ink-faint"> (incl. {speechParts.map((p) => `${p.name} ${formatGiB(p.bytes)}`).join(" · ")})</span> : null}
           </span>
           <span className="inline-flex items-center gap-1.5">
             <span className="size-2 rounded-full bg-success/70" />
@@ -156,23 +159,27 @@ export function HostCapacityPanel({ configured, reachable, capacity, error, load
         </div>
       </div>
 
-      {speech ? (
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-surface-2/60 px-3 py-2 text-[12px]" data-testid="speech-capacity">
-          <span className="inline-flex items-center gap-1.5 text-ink-soft">
-            <AudioLines className="size-3.5" aria-hidden />
-            {speech.label}
-            {speech.servedName ? <span className="font-mono text-ink">{speech.servedName}</span> : null}
-          </span>
-          <span className="tabular-nums text-ink">
-            {speech.running ? (
-              <>
-                Running · <strong className="font-medium">{formatGiB(speechBytes)}</strong> counted
-                {speech.reservedBytes > 0 ? <span className="text-ink-soft"> ({formatGiB(speech.memoryBytes)} in use, {formatGiB(speech.reservedBytes)} reserved)</span> : null}
-              </>
-            ) : (
-              <span className="text-ink-soft">{speech.state === "exited" ? "Stopped" : speech.state}</span>
-            )}
-          </span>
+      {speechServices.length > 0 ? (
+        <div className="mt-3 space-y-1.5" data-testid="speech-capacity">
+          {speechServices.map((speech) => (
+            <div key={speech.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-surface-2/60 px-3 py-2 text-[12px]">
+              <span className="inline-flex items-center gap-1.5 text-ink-soft">
+                <AudioLines className="size-3.5" aria-hidden />
+                {speech.label}
+                {speech.servedName ? <span className="font-mono text-ink">{speech.servedName}</span> : null}
+              </span>
+              <span className="tabular-nums text-ink">
+                {speech.running ? (
+                  <>
+                    Running · <strong className="font-medium">{formatGiB(countedBytes(speech))}</strong> counted
+                    {speech.reservedBytes > 0 ? <span className="text-ink-soft"> ({formatGiB(speech.memoryBytes)} in use, {formatGiB(speech.reservedBytes)} reserved)</span> : null}
+                  </>
+                ) : (
+                  <span className="text-ink-soft">{speech.state === "exited" ? "Stopped" : speech.state}</span>
+                )}
+              </span>
+            </div>
+          ))}
         </div>
       ) : null}
 

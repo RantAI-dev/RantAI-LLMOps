@@ -4,7 +4,8 @@
  *
  * Security & safety guarantees:
  *   1. Strict container allowlist: ONLY the 4 inference engines in ENGINE_IDS
- *      can ever be inspected or controlled. Non-LLMOps containers on the host
+ *      (plus the two speech containers, `rantai-asr` and `rantai-tts`, whose names come from server env) can ever be
+ *      inspected or controlled. Non-LLMOps containers on the host
  *      (e.g. Socratic vLLM, RantAI Agents, databases, Portainer) are untouchable.
  *   2. Hard guardrails on `start`:
  *      - Host memory buffer >= DEPLOYER_MIN_FREE_MEM_GIB (default 8 GiB)
@@ -31,6 +32,7 @@ import {
   type HostCapacity,
   type ManagedEngineStatus,
   type SpeechServiceStatus,
+  ttsContainerName,
 } from "@/lib/engine-deployer-types";
 
 export class DeployerError extends Error {
@@ -265,16 +267,27 @@ async function inspectManagedEngine(
   };
 }
 
+/** The first model of the TTS container's `TTS_MODELS` env (a JSON list of `{name, path}`), or null when it is unreadable. */
+function firstTtsModel(raw: string | undefined, key: "name" | "path"): string | null {
+  try {
+    const first = (JSON.parse(raw ?? "[]") as { name?: unknown; path?: unknown }[])[0];
+    const v = first?.[key];
+    return typeof v === "string" && v ? v : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
- * The speech recognition container (`rantai-asr`). It is not a managed engine, so it is read on its own. Its memory is
+ * A speech container (`rantai-asr` or `rantai-tts`). It is not a managed engine, so it is read on its own. Its memory is
  * the larger of what its cgroup reports and what it reserves (GPU share of the unified memory plus ~1 GiB): CUDA
  * allocations on a unified-memory host do not always show up in the cgroup.
  */
-async function inspectSpeechService(totalMemBytes: number): Promise<SpeechServiceStatus> {
-  const containerName = asrContainerName();
+async function inspectSpeechService(id: "asr" | "tts", totalMemBytes: number): Promise<SpeechServiceStatus> {
+  const containerName = id === "asr" ? asrContainerName() : ttsContainerName();
   const base: SpeechServiceStatus = {
-    id: "asr",
-    label: "Speech recognition",
+    id,
+    label: id === "asr" ? "Speech recognition" : "Text to speech",
     containerName,
     exists: false,
     running: false,
@@ -296,7 +309,10 @@ async function inspectSpeechService(totalMemBytes: number): Promise<SpeechServic
     if (i > 0) env.set(e.slice(0, i), e.slice(i + 1));
   }
   const util = Number(env.get("ASR_GPU_UTIL"));
-  const gpuUtil = Number.isFinite(util) && util > 0 ? util : null;
+  const gpuUtil = id === "asr" && Number.isFinite(util) && util > 0 ? util : null;
+  // The TTS model runs on the CPU, so what it reserves is its cgroup memory limit, not a GPU share.
+  const limit = typeof data.HostConfig?.Memory === "number" && data.HostConfig.Memory > 0 ? data.HostConfig.Memory : 0;
+  const reservedBytes = id === "asr" ? (gpuUtil && totalMemBytes > 0 ? estimateAsrMemoryBytes(gpuUtil, totalMemBytes) : 0) : limit;
   let memoryBytes = 0;
   if (running) {
     try {
@@ -313,10 +329,10 @@ async function inspectSpeechService(totalMemBytes: number): Promise<SpeechServic
     state: data.State?.Status ?? (running ? "running" : "exited"),
     image: data.Config?.Image ?? null,
     memoryBytes,
-    reservedBytes: gpuUtil && totalMemBytes > 0 ? estimateAsrMemoryBytes(gpuUtil, totalMemBytes) : 0,
+    reservedBytes,
     gpuUtil,
-    model: env.get("ASR_MODEL") || null,
-    servedName: env.get("ASR_SERVED_NAME") || null,
+    model: id === "asr" ? env.get("ASR_MODEL") || null : firstTtsModel(env.get("TTS_MODELS"), "path"),
+    servedName: id === "asr" ? env.get("ASR_SERVED_NAME") || null : firstTtsModel(env.get("TTS_MODELS"), "name"),
   };
 }
 
@@ -344,15 +360,16 @@ export async function getHostCapacity(): Promise<HostCapacity> {
   const [load1m, load5m, load15m] = os.loadavg();
   const totalCores = dockerNcpu || os.cpus().length || 1;
 
-  const [rawEngines, asr] = await Promise.all([
+  const [rawEngines, asr, tts] = await Promise.all([
     Promise.all(ENGINE_IDS.map((id) => inspectManagedEngine(id, hostMem.totalBytes))),
-    inspectSpeechService(hostMem.totalBytes),
+    inspectSpeechService("asr", hostMem.totalBytes),
+    inspectSpeechService("tts", hostMem.totalBytes),
   ]);
 
   const usedBytes = Math.max(0, hostMem.totalBytes - hostMem.availableBytes);
   const reservedBufferBytes = Math.round(guardrails.minFreeMemoryGiB * GIB);
   const allocatableBytes = Math.max(0, hostMem.availableBytes - reservedBufferBytes);
-  const speechMemoryBytes = asr.running ? Math.max(asr.memoryBytes, asr.reservedBytes) : 0;
+  const speechMemoryBytes = [asr, tts].reduce((sum, s) => sum + (s.running ? Math.max(s.memoryBytes, s.reservedBytes) : 0), 0);
   const enginesMemoryBytes = rawEngines.reduce((sum, e) => sum + (e.running ? e.memoryBytes : 0), 0) + speechMemoryBytes;
   const otherHostMemoryBytes = Math.max(0, usedBytes - enginesMemoryBytes);
   const allocatedEngineCores =
@@ -397,7 +414,7 @@ export async function getHostCapacity(): Promise<HostCapacity> {
     disk: diskInfo,
     guardrails,
     engines,
-    speech: [asr],
+    speech: [asr, tts],
   };
 }
 

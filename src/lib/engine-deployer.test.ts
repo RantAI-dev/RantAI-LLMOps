@@ -238,7 +238,7 @@ describe("getHostCapacity & controlEngine", () => {
     withAsr();
     const cap = await getHostCapacity();
     expect(cap.engines.map((e) => e.id)).toEqual(["ollama", "vllm", "sglang", "peregrine"]);
-    expect(cap.speech).toHaveLength(1);
+    expect(cap.speech!.map((x) => x.id)).toEqual(["asr", "tts"]);
     expect(cap.speech![0]).toMatchObject({
       id: "asr",
       label: "Speech recognition",
@@ -250,6 +250,62 @@ describe("getHostCapacity & controlEngine", () => {
       model: "openai/whisper-small",
       servedName: "whisper-small",
     });
+  });
+
+  /** Add a rantai-tts container capped at `limitGiB` (cgroup memory limit) on top of setupContainers(). */
+  function withTts(opts: { running?: boolean; cgroupGiB?: number; limitGiB?: number } = {}) {
+    const { running = true, cgroupGiB = 0.9, limitGiB = 4 } = opts;
+    const inspect = docker.dockerInspect.getMockImplementation()!;
+    const stats = docker.dockerStats.getMockImplementation()!;
+    const models = JSON.stringify([{ name: "mms-tts-ind", path: "facebook/mms-tts-ind" }]);
+    docker.dockerInspect.mockImplementation(async (name: string) =>
+      name === "rantai-tts"
+        ? {
+            status: 200,
+            text: "",
+            json: {
+              State: { Running: running, Status: running ? "running" : "exited" },
+              Config: { Image: "vllm/vllm-openai:cu130-nightly", Env: [`TTS_MODELS=${models}`, "TTS_DEVICE=cpu"] },
+              HostConfig: { Memory: limitGiB * GIB, NanoCpus: 4e9 },
+            },
+          }
+        : inspect(name)
+    );
+    docker.dockerStats.mockImplementation(async (name: string) =>
+      name === "rantai-tts" ? { status: 200, text: "", json: { memory_stats: { usage: cgroupGiB * GIB } } } : stats(name)
+    );
+  }
+
+  it("capacity lists rantai-tts as a speech service", async () => {
+    setupContainers();
+    withTts();
+    const cap = await getHostCapacity();
+    expect(cap.speech!.find((x) => x.id === "tts")).toMatchObject({
+      id: "tts",
+      label: "Text to speech",
+      containerName: "rantai-tts",
+      exists: true,
+      running: true,
+      gpuUtil: null,
+      model: "facebook/mms-tts-ind",
+      servedName: "mms-tts-ind",
+      reservedBytes: 4 * GIB,
+    });
+    // reserved (the 4 GiB cgroup limit) is larger than what it uses now
+    expect(cap.memory.speechMemoryBytes).toBe(4 * GIB);
+    expect(cap.engines.map((e) => e.id)).toEqual(["ollama", "vllm", "sglang", "peregrine"]);
+  });
+
+  it("speech memory adds both services, and a stopped or missing rantai-tts adds nothing", async () => {
+    setupContainers();
+    withAsr({ cgroupGiB: 0.4 });
+    const asrOnly = (await getHostCapacity()).memory.speechMemoryBytes!;
+    withTts({ cgroupGiB: 6 }); // the cgroup is bigger than the 4 GiB limit it was given
+    expect((await getHostCapacity()).memory.speechMemoryBytes).toBe(asrOnly + 6 * GIB);
+    withTts({ running: false });
+    const stopped = await getHostCapacity();
+    expect(stopped.speech!.find((x) => x.id === "tts")).toMatchObject({ exists: true, running: false, memoryBytes: 0 });
+    expect(stopped.memory.speechMemoryBytes).toBe(asrOnly);
   });
 
   it("speech memory is the larger of cgroup and reservation", async () => {
@@ -285,6 +341,7 @@ describe("getHostCapacity & controlEngine", () => {
     setupContainers();
     const cap = await getHostCapacity();
     expect(cap.speech![0]).toMatchObject({ id: "asr", exists: false, running: false, state: "missing", memoryBytes: 0, reservedBytes: 0 });
+    expect(cap.speech![1]).toMatchObject({ id: "tts", exists: false, running: false, state: "missing", memoryBytes: 0, reservedBytes: 0 });
     expect(cap.memory.speechMemoryBytes).toBe(0);
     expect(cap.memory.enginesMemoryBytes).toBe(5 * GIB);
   });

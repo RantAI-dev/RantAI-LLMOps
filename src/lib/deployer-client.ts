@@ -44,6 +44,9 @@ export type DeployerPath =
   | "/engines/asr/status"
   | "/engines/asr/deploy"
   | "/engines/asr/stop"
+  | "/engines/tts/status"
+  | "/engines/tts/deploy"
+  | "/engines/tts/stop"
   | "/models/trained/speech"
   | "/models/trained/adapters";
 

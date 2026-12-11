@@ -45,12 +45,13 @@ export type ManagedEngineStatus = {
 };
 
 /**
- * The speech recognition service (`rantai-asr`). It is not one of the four managed inference engines
- * (the Playground, metrics and LoRA tools read that list), so it is reported next to them, never inside `engines`.
+ * A speech service: speech recognition (`rantai-asr`) or text to speech (`rantai-tts`). Neither is one of the four
+ * managed inference engines (the Playground, metrics and LoRA tools read that list), so they are reported next to
+ * them, never inside `engines`.
  */
 export type SpeechServiceStatus = {
-  id: "asr";
-  label: "Speech recognition";
+  id: "asr" | "tts";
+  label: "Speech recognition" | "Text to speech";
   containerName: string;
   exists: boolean;
   running: boolean;
@@ -58,7 +59,7 @@ export type SpeechServiceStatus = {
   image: string | null;
   /** Live memory of the container (cgroup working set), 0 when not running. */
   memoryBytes: number;
-  /** What the container reserves on the unified memory: its GPU share of total plus about 1 GiB (0 when unknown). */
+  /** What the container reserves on the unified memory: for ASR its GPU share of total plus about 1 GiB; for TTS its memory limit (0 when unknown). */
   reservedBytes: number;
   gpuUtil: number | null;
   model: string | null;
@@ -76,7 +77,7 @@ export type HostCapacity = {
     allocatableBytes: number;
     /** Sum of live memory used by the 4 managed inference engines, plus `speechMemoryBytes`. */
     enginesMemoryBytes: number;
-    /** Memory counted for the speech recognition service: the larger of its cgroup memory and its reservation, 0 when it is not running. */
+    /** Memory counted for the speech services (recognition and text to speech): for each, the larger of its cgroup memory and its reservation, 0 when it is not running. */
     speechMemoryBytes?: number;
     /** Host memory used outside the 4 managed engines (OS, Socratic, RantAI Agents, etc.). */
     otherHostMemoryBytes: number;
@@ -343,3 +344,38 @@ export function estimateAsrMemoryBytes(gpuUtil: number, totalBytes: number): num
 
 /** Name of the speech recognition container (`rantai-asr`, or `ASR_CONTAINER_NAME`). */
 export const asrContainerName = () => process.env.ASR_CONTAINER_NAME?.trim() || "rantai-asr";
+
+// ── Text to speech (TTS) engine: a small Python server (docker/speech/tts_server.py) in the vLLM image, on CPU ──────
+
+export type TtsDeployPhase = "idle" | "pulling" | "starting" | "ready" | "failed" | "stopped";
+export type TtsDevice = "cpu" | "cuda";
+
+/** One model the TTS container loads: a Hugging Face repo id or a fine-tuned model under /root/.transformerlab. */
+export type TtsModelSpec = { model: string; servedName: string };
+
+/** What the frontend sees of the TTS engine. Never carries a token. */
+export type TtsDeployStatus = {
+  phase: TtsDeployPhase;
+  message: string | null;
+  error: string | null;
+  models: TtsModelSpec[] | null;
+  device: TtsDevice | null;
+  startedAt: string | null;
+  finishedAt: string | null;
+  /** How long the warm-up syntheses took in total, set once the deploy is ready. */
+  warmupMs?: number;
+  container: { exists: boolean; running: boolean };
+};
+
+/** Memory limit (cgroup) of the TTS container: it is counted as reserved, since the model runs on the CPU. */
+export const TTS_MEMORY_LIMIT_DEFAULT_BYTES = 4 * GIB;
+export const TTS_MAX_MODELS = 3;
+export const TTS_THREADS_DEFAULT = 4;
+export const TTS_THREADS_MAX = 8;
+
+/** Name of the text-to-speech container (`rantai-tts`, or `TTS_CONTAINER_NAME`). */
+export const ttsContainerName = () => process.env.TTS_CONTAINER_NAME?.trim() || "rantai-tts";
+export const ttsMemoryLimitBytes = () => {
+  const n = Number(process.env.TTS_MEMORY_LIMIT_BYTES);
+  return Number.isFinite(n) && n >= 1 * GIB ? Math.floor(n) : TTS_MEMORY_LIMIT_DEFAULT_BYTES;
+};

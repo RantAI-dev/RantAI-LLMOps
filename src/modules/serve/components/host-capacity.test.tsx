@@ -66,4 +66,14 @@ describe("HostCapacityPanel speech", () => {
     expect(screen.getByTestId("speech-capacity").textContent).toMatch(/Stopped/);
     expect(screen.queryByText(/incl\. speech recognition/)).toBeNull();
   });
+
+  it("shows recognition and text to speech side by side with their own share", () => {
+    const tts = { ...asr, id: "tts" as const, label: "Text to speech" as const, containerName: "rantai-tts", memoryBytes: 0.9 * GIB, reservedBytes: 4 * GIB, gpuUtil: null, model: "facebook/mms-tts-ind", servedName: "mms-tts-ind" };
+    render(<HostCapacityPanel {...props} capacity={capacity({ speech: [asr, tts], speechMemoryBytes: 11.4 * GIB })} />);
+    const row = screen.getByTestId("speech-capacity");
+    expect(row.textContent).toMatch(/Text to speech.*mms-tts-ind/);
+    expect(row.textContent).toMatch(/4\.0 GiB.*counted/);
+    expect(screen.getByText(/incl\. speech recognition 7\.4 GiB · text to speech 4\.0 GiB/)).toBeTruthy();
+    expect(screen.getByRole("img").getAttribute("aria-label")).toMatch(/including 7\.4 GiB for speech recognition, 4\.0 GiB for text to speech/);
+  });
 });

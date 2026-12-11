@@ -20,6 +20,9 @@
  *   GET  /engines/asr/status               speech recognition engine (rantai-asr, vLLM serving Whisper)
  *   POST /engines/asr/deploy               { model, servedName?, gpuUtil?, hfToken? }, 202
  *   POST /engines/asr/stop                 stops it, keeps the container
+ *   GET  /engines/tts/status               text-to-speech engine (rantai-tts, a small Python server on CPU)
+ *   POST /engines/tts/deploy               { models: [{ model, servedName }], device?, threads?, hfToken? }, 202
+ *   POST /engines/tts/stop                 stops it, keeps the container
  *   GET  /artifacts/finetune?tag=&quant=   stream a fine-tune's GGUF export (signed links are made by the frontend)
  *   GET  /models/trained/speech            fine-tuned speech models in the Transformer Lab volume (read-only scan, cached 30 s)
  *   GET  /models/trained/adapters          trained LoRA adapters in the Transformer Lab volume (same scan)
@@ -45,6 +48,7 @@ import { streamFineTuneExport } from "@/lib/serve-artifacts";
 import { getPeregrineBenchStatus, startPeregrineBench } from "@/lib/serve-peregrine-bench";
 import { getPeregrineDeployStatus, startPeregrineDeploy } from "@/lib/serve-peregrine-deployer";
 import { getAsrDeployStatus, startAsrDeploy, stopAsr } from "@/lib/serve-speech-deployer";
+import { getTtsDeployStatus, startTtsDeploy, stopTts } from "@/lib/serve-tts-deployer";
 import { scanTrainedModels } from "@/lib/serve-trained-models";
 
 const MAX_BODY = 16 * 1024;
@@ -139,6 +143,15 @@ export function createDeployerServer(token: string): http.Server {
       }
       if (req.method === "POST" && path === "/engines/asr/stop") {
         return send(res, 200, await stopAsr());
+      }
+      if (req.method === "GET" && path === "/engines/tts/status") {
+        return send(res, 200, await getTtsDeployStatus());
+      }
+      if (req.method === "POST" && path === "/engines/tts/deploy") {
+        return send(res, 202, await startTtsDeploy(await readJson(req)));
+      }
+      if (req.method === "POST" && path === "/engines/tts/stop") {
+        return send(res, 200, await stopTts());
       }
       if (req.method === "GET" && path === "/engines/sglang/status") {
         return send(res, 200, await getGpuDeployStatus("sglang"));
