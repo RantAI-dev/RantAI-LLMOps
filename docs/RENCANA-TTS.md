@@ -149,7 +149,7 @@ Skrip: `scratchpad/tts-exec/` (`meas.py`, `a2del.py`, `b1sha.py`, `b1del.py`, `b
 | 0.1 | Ukur ulang sebelum hapus: disk bebas 48 GiB (51,3 GB), `MemAvailable` ±22 GiB, swap 16 GiB penuh. Sama dengan §2.1. |
 | 0.2 | `/api/finetune/jobs`: 111 job (68 COMPLETE, 42 FAILED, 1 STOPPED), **tidak ada** yang jalan. Tidak ada proses `train`/`uv`/`pip` di `rantai-backend`. Dicek ulang sebelum A2, sebelum A3, dan sebelum B2. |
 | 0.3 | Lulus. `GET /api/serve/vllm` → `NONE`; `/api/duo/deploy` → s1/s2 tidak jalan, `adapterPath: null`, semua adapter bertipe `.../experiments/rantai-ft/jobs/<id>/models/...`; `rantai-asr` menyajikan `jobs/57e9b57e…/models/..._whisper_asr_model`. **Tidak ada** path di bawah `local_provider_runs`. |
-| 0.4 | **Tidak dijalankan** (IZIN-01 tidak termasuk persetujuan 11 Des). |
+| 0.4 | **Dijalankan 11 Des 2026 (sesi rilis/box, izin pengguna).** Kontainer `tts-p0-probe` (image vLLM, tanpa GPU, 4 GiB tanpa swap, 4 core, HF cache bersama), dihapus sesudahnya. Versi di image: torch 2.11.0+cu130, transformers 5.6.0, numpy 2.2.6, Python 3.12.13, aarch64; **tanpa paket tambahan**. `facebook/mms-tts-ind` termuat dalam 6,9 dtk (36,3 juta parameter). Sintesis "selamat pagi, apa kabar?" (audio 2,69 dtk): RTF 0,69 pada panggilan pertama, **0,41 dan 0,37** sesudahnya (rms 0,145, puncak 0,83). RSS 1,0 GiB. `D_100000.pth` = 561.109.754 byte. Lulus (RTF hangat < 0,5; panggilan pertama 0,69 hanya karena dingin; RSS < 2 GiB). R1 tidak terjadi. |
 | Bersih-bersih | Lihat tabel di bawah. Disk bebas **48 GiB → 193 GiB** (`df`: terpakai 821G → 662G; `/api/serve/capacity` `freeBytes` 51,3 GB → 222,3 GB). `MemAvailable` 22,0 → 22,9 GiB (tidak berubah berarti), swap tetap penuh (bebas ±3 MB). Frontend, backend, deployer, dan `rantai-asr` (`ready`, `whisper-small-id`) tetap sehat. |
 
 | ID | Dijalankan | Hemat terukur | Catatan penyimpangan dari rencana |
@@ -484,6 +484,14 @@ Status: kode T3a-d, T4 dan D selesai dan commit lokal. Yang di bawah ini **hanya
 | R2 | **IZIN-R2** tarik image di box, lalu `swap_dep.py v0.61.0 v0.60.2` dan `swap_fe.py v0.61.0 v0.60.2` (skrip scratchpad, tarik image dulu; rollback `*-v0.60.2`) | `/api/serve/capacity` 200, `/api/serve/speech/asr` tetap `ready`, `/api/serve/speech/tts` `configured:true`, phase `idle` |
 | R3 | **IZIN-R3** build `rantai-gateway:v0.61.0` dan recreate `rantai-gateway-speech` dengan env baru (§4.2), kunci dibaca dari `scratchpad/gateway-speech.key` (tidak dicetak); kontainer lama disimpan sebagai `rantai-gateway-speech-v0.60.2` (berhenti) | G3 lulus lagi + langkah 7 §7 |
 
+**Hasil R (11 Des 2026, eksekutor rilis/box):**
+
+| # | Hasil |
+|---|---|
+| R1 | Rilis **v0.61.0** (target `main` `8352df8`): https://github.com/RantAI-dev/RantAI-LLMOps/releases/tag/v0.61.0 . Catatan rilis tanpa atribusi, memuat catatan lisensi non-komersial MMS dan dataset INDspeech. Workflow "Publish GHCR Image" (run 48783647270) sukses: `ghcr.io/rantai-dev/rantai-llmops-fe:v0.61.0` (digest `sha256:7709a82c…`; deployer memakai image yang sama dengan `Cmd` lain) |
+| R2 | `rantai-deployer` lalu `rantai-frontend` di-swap ke v0.61.0; rollback `rantai-deployer-v0.60.2` dan `rantai-frontend-v0.60.2` (berhenti) disimpan. Tidak ada env baru yang wajib (semua env TTS punya bawaan; app menemukan `rantai-tts` di `http://tts:8300/v1` lewat deployer). `/login` 200 dalam 3 dtk, tanpa login `speak` 401, `/api/speech/engines` asr tersedia (`whisper-small-id`), `/api/serve/speech/asr` `ready`, `/api/serve/speech/tts` `configured:true` phase `idle`, `capacity.speech[]` punya `asr` dan `tts`, `engines[]` 4 id |
+| R3 | `rantai-gateway:v0.61.0` dibangun dari `git archive HEAD` (`gateway.py` sha256 `091302a6…`, 52 tes gateway hijau). `rantai-gateway-speech` dibuat ulang dengan kunci dan batas 256 MiB yang sama, `GATEWAY_POST_PATHS=/v1/audio/transcriptions,/v1/audio/speech`, `GATEWAY_ROUTES=/v1/audio/speech=http://tts:8300`, `GATEWAY_ALLOWED_MODELS=whisper-small-id,mms-tts-ind,mms-tts-ind-ft`. Kontainer lama = `rantai-gateway-speech-v0.60.2` (berhenti). Uji: ASR lewat gateway 200 (teks benar), `POST /v1/audio/speech` 200 `audio/wav` 16 kHz mono (1,2 s sampai 1,6 s), tanpa kunci 401, kunci salah 401, model `nope` 403 `model_not_allowed`, `response_format` `mp3` 400 `unsupported_format`, `/v1/models` = `whisper-small-id`, `mms-tts-ind`, `mms-tts-ind-ft` (tanpa kunci 401). Gateway hanya meneruskan `Content-Type` (header `X-Audio-Seconds` dan sejenisnya tidak ikut). Satu catatan lama tetap: klien `urllib` melihat `BrokenPipeError`, bukan 401, untuk unggahan multipart dengan kunci salah (curl menerima 401) |
+
 Rollback app: hentikan dan hapus frontend/deployer baru, rename `*-v0.60.2` ke nama asli, start. `rantai-asr` dan
 `rantai-tts` tidak tersentuh oleh rollback. Rollback gateway: rename `rantai-gateway-speech-v0.60.2` kembali.
 
@@ -516,6 +524,41 @@ hanya lewat API app. Screenshot dengan Playwright (pola `scratchpad/speechtest2/
 
 Laporan Haiku: tabel § (OK/GAGAL, angka, waktu), CER/WER base vs fine-tune dengan interval, RTF, memori `rantai-tts`,
 semua penyimpangan, dan entri `AI_KNOWLEDGE_LOG.md`.
+
+---
+
+### 7.1 Hasil uji box (11 Des 2026, eksekutor rilis/box; angka asli, bukan target)
+
+Langkah §7 yang dijalankan lewat API (bukan Playwright/UI): 1, 3 (deploy), 4 (speak + cek Whisper), 5, 6, 7, 8, 9, 10, 11, 12. **Tidak dijalankan:** 2 (T1 pemutar job Orpheus), 13 (MOS-lite), 14 (Playwright), screenshot. Cakupan uji Haiku: lihat laporan akhir eksekutor.
+
+| § | Hasil |
+|---|---|
+| 3 | Deploy base lewat `/api/serve/speech/tts` (HF `facebook/mms-tts-ind`, nama `mms-tts-ind`, CPU): **ready dalam 10 dtk** (model sudah di cache dari probe), `warmupMs` 497, `capacity.tts.memoryBytes` 0,51 GiB (batas 4 GiB). Dua model sekaligus (base + fine-tune): ready 31 dtk, `warmupMs` 724, memori 1,17 GiB |
+| 4 | `/api/speech/speak` seed 0: kalimat pasar 6,32 dtk audio, sintesis 1,63 dtk (RTF **0,26**), kalimat angka 3,14 dtk, 0,93 dtk (RTF 0,30), `droppedChars` 0, hasil identik antar panggilan. Cek Whisper: "Selamat Padi hari ini, cuaca cerah, dan saya akan pergi ke pasa." (CER sekitar 5%); "Harganya 25 ribu rupiah." terbaca "Kalganya 25.000 lupiah." (angka diucapkan sebagai kata, tetapi "Harganya"/"rupiah" kurang jelas pada base) |
+| 5 | Kosong 400, 1001 karakter 413, model `nope` 400, `speed` 3 400, tanpa login 401 |
+| 8 | Dataset diunggah lewat `/api/datasets/speech/{init,files,complete}` (purpose `tts`, 24 kHz): `indspeech-tts-smoke` (40 + 8 baris, 181 dtk) dan `indspeech-tts-150` (150 + 20 baris, 627 dtk), semua valid |
+| 9 | **Smoke** (20 langkah): job `388bf74d` GAGAL saat membangun venv job (uv: network timeout mengunduh `scipy` untuk `transformerlab-api[nvidia]`; cache uv sudah dikosongkan B3 sehingga semua paket diunduh ulang) = masalah jaringan, bukan kode. Diulang tanpa perubahan: job **`0f4a6ec8`** COMPLETE, **1:01**, mel 0,736 → 0,642, held-out mel 0,781 → 0,644, `gpu peak` 6,58 GiB, `MemAvailable` host 21,4 → 11,5 GiB, 4 sampel Before/After terdaftar di artifacts. Build Cython `monotonic_align` **gagal** di Python 3.11 (error Cython 3 `noexcept` pada `maximum_path_each`), jatuh ke numpy seperti dirancang (±0,9 dtk/langkah) |
+| 10 | **Demo** (150 klip, bawaan 200 epoch = 2000 langkah, batch 16): job **`95322c02`** COMPLETE, pelatihan **21,9 mnt** (job 22 mnt 13 dtk menurut trainer), mel held-out 0,741 → **0,516**, kl 13,30 → 1,98, `gpu peak` 6,57 GiB, `MemAvailable` host turun ke 10,7 GiB (di atas batas 8 GiB), 4 sampel Before/After. Model `.../95322c02-…_vits_tts_model`, marker `kind tts` lolos `check_saved` |
+| 11 | Deploy base + fine-tune (`mms-tts-ind`, `mms-tts-ind-ft`): ready 31 dtk. `/v1/models` gateway berisi ketiganya (ASR + dua TTS); `mms-tts-ind-ft` lewat gateway 200 dan Whisper membaca "Selamat pagi apa kabar hari ini." |
+| 7 dan 12 | Eval `tts-100` (100 kalimat FLEURS id test, tanpa digit), juri `whisper-small-id`, seed 0, 2 pekerja, 0 galat di kedua run (table di bawah) |
+
+| Metrik (tts-100, juri `whisper-small-id`) | Base `mms-tts-ind` (run `6f8b36d2`) | Fine-tune `mms-tts-ind-ft` (run `4aa8089d`, job `95322c02`) |
+|---|---|---|
+| CER | **4,88%** | **10,19%** |
+| WER | 19,63% | 35,79% |
+| Sub / del / ins (karakter) | 314 / 31 / 23 | 588 / 49 / 34 |
+| Audio total | 1011 dtk | 835 dtk (bicara lebih cepat: median 15,9 vs 13,2 karakter/dtk) |
+| Sintesis median / p90 (HTTP, 2 pekerja) | 4,74 dtk / 6,16 dtk | 4,05 dtk / 5,19 dtk |
+| RTF (eval) | 0,48 | 0,49 |
+| RTF satu permintaan (header server) | 0,26 sampai 0,30 | tidak diukur terpisah |
+| Flag silent / clipped / too_short / too_long | 0 / 0 / 0 / 0 | 0 / 0 / 0 / 0 |
+| RMS median, puncak maksimum | 0,142, 0,884 | 0,058, 0,435 (lebih pelan) |
+
+**Compare (base lalu fine-tune, set dan juri sama): Δ CER = +5,31 poin (+0,0531), interval 95% [+4,50; +6,15], Δ WER = +16,2 poin. Lebih baik 11, lebih buruk 87, sama 2. Verdict: `worse`** (seluruh interval di atas 0).
+
+Gerbang §7 langkah 12: flag `silent` = 0 **lulus**; "CER fine-tune tidak lebih buruk dari base lebih dari 5 poin absolut" **gagal tipis** (+5,31 poin). Dilaporkan apa adanya. Bacaan teknis (belum diuji lebih jauh): pelatihan menurunkan loss held-out dengan jelas (mel 0,741 → 0,516), jadi suara/irama penutur INDspeech (cepat, rms rendah) dipelajari, tetapi pengucapan makin kabur untuk juri (kata asing dan nama makin jauh: "Kyle Smith" untuk "Aerosmith"), pola khas overfit pada ±9 menit satu penutur dengan 200 epoch dan lr 2e-5. Yang layak dicoba berikutnya: epoch 30 sampai 60 (atau `max_steps` 300 sampai 600), set 300 klip, dan eval ulang dengan CER yang sama. Pembelajaran ambang flag: tidak ada flag pada 200 kasus, jadi `TTS_THRESHOLDS` tidak perlu diubah. MOS-lite tidak dikerjakan (tanpa penguji manusia).
+
+Keadaan akhir: `rantai-tts` dibiarkan jalan dengan dua model (1,17 GiB), `MemAvailable` ±21,7 GiB.
 
 ---
 

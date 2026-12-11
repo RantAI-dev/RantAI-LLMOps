@@ -201,7 +201,7 @@ Kalau `GATEWAY_VLLM_ALLOWED_MODELS` terhapus saat menaikkan ulang, adapter
 | `rantai-gateway-vllm` | 11436 | vllm4b (dihentikan) | `GATEWAY_VLLM_API_KEYS` |
 | `rantai-gateway-8b` | 11438 | vllm8b (`rantai-vllm-8b`) | variabel lingkungan kontainer |
 | `rantai-gateway-peregrine` | 11441 | Peregrine (`rantai-peregrine`), profil `peregrine` | `GATEWAY_PEREGRINE_API_KEYS` (ada di compose, belum dibuat di box) |
-| `rantai-gateway-speech` | 11442 | ASR Whisper (`rantai-asr`) dan TTS (`rantai-tts`), keduanya dibuat deployer, profil `speech` | `GATEWAY_SPEECH_API_KEYS` (ada di compose, belum dibuat di box) |
+| `rantai-gateway-speech` | 11442 | ASR Whisper (`rantai-asr`) dan TTS (`rantai-tts`), keduanya dibuat deployer, profil `speech` | `GATEWAY_SPEECH_API_KEYS` (di box dibuat 11 Des 2026 lewat Portainer API, bukan compose: image `rantai-gateway:v0.61.0`, kunci hanya di env kontainer, allowlist `whisper-small-id,mms-tts-ind,mms-tts-ind-ft`) |
 
 Halaman **Deployments** hanya mengelola yang 11435. Kunci untuk 11436 dan 11438 diatur
 lewat variabel lingkungan dan tidak pernah tampil di antarmuka. Kunci yang satu
