@@ -162,12 +162,12 @@ export function mulberry32(seed: number): () => number {
 }
 
 export type PairedDelta = {
-  /** Corpus WER(b) - WER(a). Negative: b is better. */
+  /** Corpus error rate(b) - rate(a), WER by default and CER with `metric: "cer"`. Negative: b is better. */
   delta: number;
   /** 95% bootstrap interval of the delta. */
   low: number;
   high: number;
-  /** Utterances where b needed fewer / more / the same number of word edits as a. */
+  /** Utterances where b needed fewer / more / the same number of edits (words, or characters for CER) as a. */
   better: number;
   worse: number;
   same: number;
@@ -180,13 +180,17 @@ export const BOOTSTRAP_SEED = 3407;
  * Paired bootstrap of the WER difference between two runs over the SAME utterances (a[i] and b[i] are the same
  * clip). Each iteration draws n utterances with replacement and recomputes both corpus WERs on that draw, so
  * the interval reflects which clips happened to be in the set. 95% interval = 2.5th and 97.5th percentile.
+ * `metric: "cer"` does the same over character edits (the text-to-speech eval's main score); the default is WER.
  */
 export function pairedBootstrapDelta(
   a: readonly UttScore[],
   b: readonly UttScore[],
-  opts: { iterations?: number; seed?: number } = {}
+  opts: { iterations?: number; seed?: number; metric?: "wer" | "cer" } = {}
 ): PairedDelta {
   if (a.length !== b.length) throw new Error("pairedBootstrapDelta needs runs of the same length");
+  const cer = opts.metric === "cer";
+  const edits = (u: UttScore) => (cer ? u.charEdits : u.wordEdits);
+  const refLen = (u: UttScore) => (cer ? u.refChars : u.refWords);
   const n = a.length;
   const iterations = opts.iterations ?? BOOTSTRAP_ITERATIONS;
   const rand = mulberry32(opts.seed ?? BOOTSTRAP_SEED);
@@ -199,11 +203,11 @@ export function pairedBootstrapDelta(
   for (let i = 0; i < n; i++) {
     const x = a[i]!;
     const y = b[i]!;
-    aEdits += x.wordEdits;
-    bEdits += y.wordEdits;
-    refWords += x.refWords;
-    if (y.wordEdits < x.wordEdits) better++;
-    else if (y.wordEdits > x.wordEdits) worse++;
+    aEdits += edits(x);
+    bEdits += edits(y);
+    refWords += refLen(x);
+    if (edits(y) < edits(x)) better++;
+    else if (edits(y) > edits(x)) worse++;
     else same++;
   }
   const delta = refWords ? (bEdits - aEdits) / refWords : 0;
@@ -215,9 +219,9 @@ export function pairedBootstrapDelta(
     let rw = 0;
     for (let k = 0; k < n; k++) {
       const idx = Math.floor(rand() * n);
-      ae += a[idx]!.wordEdits;
-      be += b[idx]!.wordEdits;
-      rw += a[idx]!.refWords;
+      ae += edits(a[idx]!);
+      be += edits(b[idx]!);
+      rw += refLen(a[idx]!);
     }
     draws.push(rw ? be / rw - ae / rw : 0);
   }
@@ -296,6 +300,83 @@ export function compareAsrRuns(a: AsrRunLike, b: AsrRunLike): AsrComparison {
   return {
     deltaWer: sb.wer - sa.wer,
     deltaCer: sb.cer - sa.cer,
+    ci: { low: boot.low, high: boot.high },
+    better: boot.better,
+    worse: boot.worse,
+    same: boot.same,
+    rows: pa.length,
+    topImproved: improved.slice(0, 5),
+    topWorsened: worsened.slice(0, 5),
+    verdict: boot.high < 0 ? "better" : boot.low > 0 ? "worse" : "no clear difference",
+  };
+}
+
+// -------------------------------------------------------------------------------------------------
+// Comparing two stored text-to-speech runs
+// -------------------------------------------------------------------------------------------------
+
+/** What `compareTtsRuns` needs from a stored case: the round-trip score plus what the table shows. */
+export type TtsCaseLike = UttScore & { id: number; text: string; hyp: string; error?: string };
+
+export type TtsRunLike = { setId: string; judgeModel: string; model: string; cases?: TtsCaseLike[] };
+
+export type TtsCasePair = {
+  id: number;
+  text: string;
+  a: string;
+  b: string;
+  cerA: number;
+  cerB: number;
+};
+
+export type TtsComparison = {
+  deltaCer: number;
+  deltaWer: number;
+  /** 95% bootstrap interval of the CER difference. */
+  ci: { low: number; high: number };
+  better: number;
+  worse: number;
+  same: number;
+  /** Sentences scored in both runs (an error in either run drops the sentence from both). */
+  rows: number;
+  topImproved: TtsCasePair[];
+  topWorsened: TtsCasePair[];
+  verdict: "better" | "worse" | "no clear difference";
+};
+
+export class TtsCompareError extends Error {}
+
+/**
+ * Compare run `b` (usually the fine-tune) against run `a` (usually the base voice) on the same text set. The
+ * numbers are round-trip character error rates: the speech is transcribed by the SAME judge model, so a different
+ * judge or a different set says nothing about the voices and is refused. The verdict is "better" only when the
+ * whole 95% interval of the CER difference is below zero, "worse" only when it is all above.
+ */
+export function compareTtsRuns(a: TtsRunLike, b: TtsRunLike): TtsComparison {
+  if (a.setId !== b.setId) throw new TtsCompareError("These runs used different text sets, so they cannot be compared.");
+  if (a.judgeModel !== b.judgeModel) {
+    throw new TtsCompareError(`These runs were judged by different speech recognition models (${a.judgeModel} and ${b.judgeModel}), so their scores cannot be compared.`);
+  }
+  const byIdB = new Map<number, TtsCaseLike>();
+  for (const c of b.cases ?? []) if (!c.error) byIdB.set(c.id, c);
+  const pa: TtsCaseLike[] = [];
+  const pb: TtsCaseLike[] = [];
+  for (const c of a.cases ?? []) {
+    const other = byIdB.get(c.id);
+    if (c.error || !other) continue;
+    pa.push(c);
+    pb.push(other);
+  }
+  if (pa.length === 0) throw new TtsCompareError("The two runs have no scored sentences in common.");
+  const boot = pairedBootstrapDelta(pa, pb, { metric: "cer" });
+  const sa = corpusScore(pa);
+  const sb = corpusScore(pb);
+  const pairs: TtsCasePair[] = pa.map((c, i) => ({ id: c.id, text: c.text, a: c.hyp, b: pb[i]!.hyp, cerA: c.cer, cerB: pb[i]!.cer }));
+  const improved = pairs.filter((p) => p.cerB < p.cerA).sort((x, y) => x.cerB - x.cerA - (y.cerB - y.cerA) || x.id - y.id);
+  const worsened = pairs.filter((p) => p.cerB > p.cerA).sort((x, y) => y.cerB - y.cerA - (x.cerB - x.cerA) || x.id - y.id);
+  return {
+    deltaCer: sb.cer - sa.cer,
+    deltaWer: sb.wer - sa.wer,
     ci: { low: boot.low, high: boot.high },
     better: boot.better,
     worse: boot.worse,

@@ -5,13 +5,16 @@ import { describe, expect, it } from "vitest";
 import {
   AsrCompareError,
   compareAsrRuns,
+  compareTtsRuns,
   corpusScore,
   editCounts,
   mulberry32,
   normalizeTranscript,
   pairedBootstrapDelta,
   scoreUtterance,
+  TtsCompareError,
   type AsrCaseLike,
+  type TtsCaseLike,
   type UttScore,
 } from "@/lib/speech-metrics";
 
@@ -202,5 +205,68 @@ describe("compareAsrRuns", () => {
   it("a clip that failed in either run is left out of both", () => {
     const broken = { ...better, cases: better.cases.map((c, i) => (i === 0 ? { ...c, error: "boom" } : c)) };
     expect(compareAsrRuns(base, broken).rows).toBe(29);
+  });
+});
+
+describe("pairedBootstrapDelta with metric cer", () => {
+  // The same words, but the tuned run gets the characters right: word edits are equal, character edits are not.
+  const golds = Array.from({ length: 30 }, (_, i) => `kata${i} selamat pagi semuanya`);
+  const near = utts(golds.map((g) => [g, g.replace("selamat", "selamt")]));
+  const far = utts(golds.map((g) => [g, g.replace("selamat", "slmt")]));
+
+  it("bootstrap with metric cer uses character edits", () => {
+    const wer = pairedBootstrapDelta(far, near);
+    const cer = pairedBootstrapDelta(far, near, { metric: "cer" });
+    // one wrong word in both runs: no word-level difference, a clear character-level one
+    expect(wer.delta).toBe(0);
+    expect(wer.same).toBe(30);
+    expect(cer.delta).toBeLessThan(0);
+    expect(cer.high).toBeLessThan(0);
+    expect(cer.better).toBe(30);
+    const expected = corpusScore(near).cer - corpusScore(far).cer;
+    expect(cer.delta).toBeCloseTo(expected, 10);
+  });
+
+  it("default metric is still wer", () => {
+    expect(pairedBootstrapDelta(base0(), tuned0())).toEqual(pairedBootstrapDelta(base0(), tuned0(), { metric: "wer" }));
+    const r = pairedBootstrapDelta(base0(), tuned0());
+    expect(r.delta).toBeCloseTo(corpusScore(tuned0()).wer - corpusScore(base0()).wer, 10);
+  });
+});
+
+function base0(): UttScore[] {
+  return utts(Array.from({ length: 20 }, (_, i) => [`kata${i} dua tiga empat`, i % 2 ? `kata${i} x tiga empat` : `kata${i} dua tiga empat`]));
+}
+function tuned0(): UttScore[] {
+  return utts(Array.from({ length: 20 }, (_, i) => [`kata${i} dua tiga empat`, `kata${i} dua tiga empat`]));
+}
+
+const asTts = (id: number, text: string, hyp: string, extra: Partial<TtsCaseLike> = {}): TtsCaseLike => ({ id, text, hyp, ...scoreUtterance(text, hyp), ...extra });
+
+describe("compareTtsRuns", () => {
+  const texts = Array.from({ length: 30 }, (_, i) => `kalimat${i} selamat pagi semuanya`);
+  const base = { setId: "s1", judgeModel: "whisper-small-id", model: "base", cases: texts.map((g, i) => asTts(i, g, i % 2 ? g.replace("selamat", "selamt") : g)) };
+  const tuned = { setId: "s1", judgeModel: "whisper-small-id", model: "tuned", cases: texts.map((g, i) => asTts(i, g, g)) };
+
+  it("compareTtsRuns refuses different judges", () => {
+    expect(() => compareTtsRuns(base, { ...tuned, judgeModel: "whisper-small" })).toThrow(TtsCompareError);
+    expect(() => compareTtsRuns(base, { ...tuned, judgeModel: "whisper-small" })).toThrow(/different speech recognition/);
+  });
+
+  it("compareTtsRuns refuses different sets", () => {
+    expect(() => compareTtsRuns(base, { ...tuned, setId: "s2" })).toThrow(/different text sets/);
+  });
+
+  it("verdict is better only when the whole CER interval is below 0, and errors drop out of both", () => {
+    const r = compareTtsRuns(base, tuned);
+    expect(r.verdict).toBe("better");
+    expect(r.deltaCer).toBeLessThan(0);
+    expect(r.ci.high).toBeLessThan(0);
+    expect(r.topImproved).toHaveLength(5);
+    expect(r.topWorsened).toHaveLength(0);
+    expect(compareTtsRuns(base, base).verdict).toBe("no clear difference");
+    expect(compareTtsRuns(tuned, base).verdict).toBe("worse");
+    const broken = { ...tuned, cases: tuned.cases.map((c, i) => (i === 0 ? { ...c, error: "boom" } : c)) };
+    expect(compareTtsRuns(base, broken).rows).toBe(29);
   });
 });
