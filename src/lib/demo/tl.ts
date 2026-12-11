@@ -5,7 +5,7 @@
  * of experiments + jobs here drives Fine-tune, Evals and Jobs at once.
  */
 import { demoJson, livingLoss, livingProgress, minutesAgo } from "@/lib/demo";
-import { DEMO_ASR_JOB, DEMO_TTS_JOB, demoJobArtifacts } from "@/lib/demo/speech";
+import { DEMO_ASR_JOB } from "@/lib/demo/speech";
 
 const iso = (ms: number) => new Date(ms).toISOString();
 
@@ -193,7 +193,6 @@ function allJobs() {
     trainJob("demo-t05", "ticket-intent-v1", "unsloth/Qwen2.5-3B-Instruct", "ticket-intent-v1", 2600),
     decisionJob("demo-d01", "support-triage", 600),
     speechJob(DEMO_ASR_JOB, "ASR", "whisper-asr-train", "openai/whisper-small", "fleurs-id-train", 3000, 38),
-    speechJob(DEMO_TTS_JOB, "TTS", "vits-tts-train", "facebook/mms-tts-ind", "voice-demo-150", 2900, 24),
     // The one real evaluation: Qwen2.5-0.5B on ARC-Easy, 60.4% accuracy.
     evalJob("demo-e01", "eval-qwen2.5-0.5b", "Qwen/Qwen2.5-0.5B-Instruct", 120, SCORE_ARC),
     exportJob("demo-x01", "ask-4b-export", "aisingapore/Gemma-SEA-LION-v4-4B-VL", 150),
@@ -239,7 +238,6 @@ function datasets() {
     d("quiz-gen/v1", 1_200_000, "Multiple-choice question generation pairs", 1500),
     d("ticket-intent-v1", 3_400_000, "Support ticket intent classification (5 labels)", 3000),
     d("fleurs-id-train", 1_400_000_000, "Speech recognition, Indonesian read speech (16 kHz clips with transcripts)", 2600, "Speech · 16 kHz"),
-    d("voice-demo-150", 52_000_000, "Text to speech, one voice (24 kHz clips with transcripts)", 150, "Speech · 24 kHz"),
   ];
 }
 
@@ -321,10 +319,9 @@ function trainerLog() {
 }
 
 /** A short, neutral log for a finished speech job: no loss lines and no quality numbers (those are in Evaluate). */
-function speechLog(jobId: string) {
-  const asr = jobId === DEMO_ASR_JOB;
+function speechLog() {
   return [
-    asr ? "Speech recognition fine-tune: openai/whisper-small on fleurs-id-train" : "Text-to-speech fine-tune: facebook/mms-tts-ind on voice-demo-150",
+    "Speech recognition fine-tune: openai/whisper-small on fleurs-id-train",
     "Training finished. The model was saved to the job's models folder.",
     "Open Evaluate -> Advanced to measure it against its base on held-out data.",
   ].join("\n");
@@ -373,16 +370,15 @@ export function demoTlResponse(pathAndQuery: string, init?: { method?: string })
   if (path.includes("/get_eval_results")) {
     return demoJson(query.has("file_index") ? evalSamplesCsv() : evalResultsScores());
   }
-  // The files a speech job saved (sample clips); only the TTS job has any.
-  const art = path.match(/^\/experiment\/[^/]+\/jobs\/([^/]+)\/artifacts$/);
-  if (art) return demoJson({ artifacts: demoJobArtifacts(art[1]) });
+  // Nothing in the demo saved job artifacts (no sample audio).
+  if (/^\/experiment\/[^/]+\/jobs\/[^/]+\/artifacts$/.test(path)) return demoJson({ artifacts: [] });
   // Job logs. The loss curve is parsed out of THIS text by parse-loss.ts, which
   // looks for the HF Trainer's own `'loss': X` dict lines. An earlier demo log
   // used `loss=0.83`, which never matched — so the monitor showed a progress bar
   // and GPU meters but no curve. Keep this in the trainer's real format.
   const logJob = path.match(/\/jobs\/([^/]+)\/(?:provider_logs|output)$/)?.[1] ?? "";
   if (path.endsWith("/provider_logs") || path.endsWith("/output")) {
-    const text = logJob === DEMO_ASR_JOB || logJob === DEMO_TTS_JOB ? speechLog(logJob) : trainerLog();
+    const text = logJob === DEMO_ASR_JOB ? speechLog() : trainerLog();
     return demoJson(path.endsWith("/provider_logs") ? { logs: text } : { output: text });
   }
   // Single job: /experiment/{exp}/jobs/{id}

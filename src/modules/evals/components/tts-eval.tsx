@@ -260,29 +260,14 @@ const mosCell = (r: TtsEvalRun["report"]) => (r?.mosLite ? `${r.mosLite.mean.toF
 
 /** Two runs on the same text set with the same judge (A the baseline, usually the base voice; B the one being judged, usually the fine-tune). */
 function Compare({ a, b }: { a: TtsEvalRun; b: TtsEvalRun }) {
-  const local = useMemo(() => {
-    // The online demo has no per-clip data behind its runs, so the measured comparison comes from the server.
-    if (DEMO_MODE) return {} as { cmp?: TtsComparison; error?: string };
+  const result = useMemo(() => {
     try {
       return { cmp: compareTtsRuns(a, b) };
     } catch (err) {
       return { error: err instanceof TtsCompareError ? err.message : "These runs cannot be compared." };
     }
   }, [a, b]);
-  const [remote, setRemote] = useState<{ cmp?: TtsComparison; error?: string }>({});
-  useEffect(() => {
-    if (!DEMO_MODE) return;
-    let cancelled = false;
-    fetch(`/api/evals/tts/compare?a=${encodeURIComponent(a.id)}&b=${encodeURIComponent(b.id)}`, { cache: "no-store" })
-      .then((r) => r.json() as Promise<{ comparison?: TtsComparison; error?: string }>)
-      .then((d) => !cancelled && setRemote(d.comparison ? { cmp: d.comparison } : { error: d.error ?? "These runs cannot be compared." }))
-      .catch(() => !cancelled && setRemote({ error: "These runs cannot be compared." }));
-    return () => {
-      cancelled = true;
-    };
-  }, [a.id, b.id]);
-  const result = DEMO_MODE ? remote : local;
-  if (result.error || !result.cmp) return <p role="alert" className="text-[12px] text-warning">{result.error ?? "Loading the comparison…"}</p>;
+  if (result.error || !result.cmp) return <p role="alert" className="text-[12px] text-warning">{result.error}</p>;
   const cmp = result.cmp;
   const tone = cmp.verdict === "better" ? "text-success" : cmp.verdict === "worse" ? "text-danger" : "text-ink-soft";
   const ra = a.report;
@@ -678,7 +663,7 @@ export function TtsEval() {
       {DEMO_MODE ? (
         <div role="note" className="space-y-1 rounded-md border border-border bg-surface-2 px-3 py-2 text-[11px] text-ink-soft">
           <p>
-            Demo data. The error rates, the response times and the paired comparison are measured results from a real test run; the clip rows and the
+            Demo data. The error rates and the response times are measured results from a real test run of the base voice; the sentence rows and the
             other details are illustrative.
           </p>
           <p>{DEMO_AUDIO_NOTE}</p>

@@ -3,10 +3,10 @@ import { describe, expect, it } from "vitest";
 import { demoBenchmarks, demoMachines } from "@/lib/demo/edge";
 import { demoCapacity, demoDeployerGet } from "@/lib/demo/deployer";
 import { demoDecisionRunFull, demoVlmRunFull } from "@/lib/demo/evals";
-import { demoAsrComparison, demoAsrRuns, demoTtsComparison, demoTtsRuns } from "@/lib/demo/speech";
+import { demoAsrComparison, demoAsrRuns, demoTrainedSpeechModels, demoTtsRuns } from "@/lib/demo/speech";
 
 /** Words that must never reach the public demo: internal bucket and job names, a customer, a real address. */
-const FORBIDDEN = /buku-korpus|amal|rantai\.ai|kurikulum|c653fc81|b95ccad0|26f5f0fa|0a7acadf|6dcd6da9|e17c9a20|e2f4b881|56b5f6dc/i;
+const FORBIDDEN = /voice-ft-demo|vits_tts_model|demo-tts-01|voice-demo-150|buku-korpus|amal|rantai\.ai|kurikulum|c653fc81|b95ccad0|26f5f0fa|0a7acadf|6dcd6da9|e17c9a20|e2f4b881|56b5f6dc/i;
 
 describe("demo fixtures", () => {
   it("carry the measured speech numbers and nothing that is internal", () => {
@@ -18,10 +18,12 @@ describe("demo fixtures", () => {
     const cmp = demoAsrComparison();
     expect(cmp.better + cmp.worse + cmp.same).toBe(cmp.rows);
     expect(cmp.verdict).toBe("better");
-    const tts = demoTtsComparison();
-    expect(tts.better + tts.worse + tts.same).toBe(100);
-    expect(tts.verdict).toBe("worse");
-    expect(demoTtsRuns()).toHaveLength(2);
+    // Text to speech shows the base voice only: one run, no fine-tuned voice anywhere.
+    const tts = demoTtsRuns();
+    expect(tts).toHaveLength(1);
+    expect(tts[0]!.model).toBe("mms-tts-ind");
+    expect(tts[0]!.report?.cer).toBeCloseTo(0.0488, 4);
+    expect(demoTrainedSpeechModels().map((m) => m.kind)).toEqual(["asr"]);
 
     const all = JSON.stringify([asr, demoTtsRuns(), demoBenchmarks(), demoMachines(), demoCapacity(), demoDecisionRunFull().report, demoVlmRunFull().report]);
     expect(all).not.toMatch(FORBIDDEN);

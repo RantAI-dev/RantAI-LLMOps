@@ -1,7 +1,6 @@
 import type { NextRequest } from "next/server";
 
 import { guardApi } from "@/lib/auth";
-import { DEMO_MODE } from "@/lib/demo";
 import { compareTtsRuns, TtsCompareError } from "@/lib/speech-metrics";
 import { readTtsEvalRun } from "@/lib/tts-eval-store";
 
@@ -24,8 +23,7 @@ export async function GET(req: NextRequest) {
     const [a, b] = await Promise.all([readTtsEvalRun(aId), readTtsEvalRun(bId)]);
     if (!a || !b) return Response.json({ error: "Run not found" }, { status: 404 });
     if (a.status !== "done" || b.status !== "done") return Response.json({ error: "Both runs must be finished to be compared" }, { status: 409 });
-    // The online demo keeps no per-clip rows for its runs: it answers with the measured comparison.
-    const comparison = DEMO_MODE ? (await import("@/lib/demo/speech")).demoTtsComparison() : compareTtsRuns(a, b);
+    const comparison = compareTtsRuns(a, b);
     const brief = (r: typeof a) => ({ id: r.id, model: r.model, judgeModel: r.judgeModel, setName: r.setName });
     return Response.json({ comparison, a: brief(a), b: brief(b) });
   } catch (err) {

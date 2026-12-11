@@ -16,7 +16,7 @@ import {
   type SpeechServiceStatus,
   type TtsDeployStatus,
 } from "@/lib/engine-deployer-types";
-import { DEMO_ASR_MODEL_PATH, DEMO_ASR_SERVED, DEMO_TTS_MODEL_PATH, DEMO_TTS_SERVED, demoTrainedSpeechModels } from "@/lib/demo/speech";
+import { DEMO_ASR_MODEL_PATH, DEMO_ASR_SERVED, DEMO_TTS_SERVED, demoTrainedSpeechModels } from "@/lib/demo/speech";
 
 const MB = 1024 * 1024;
 const TOTAL_BYTES = 124_518 * MB; // GB10 unified memory, as the GPU panel reports it
@@ -84,8 +84,8 @@ function speech(): SpeechServiceStatus[] {
       memoryBytes: TTS_LIVE_BYTES,
       reservedBytes: TTS_RESERVED_BYTES,
       gpuUtil: null,
-      model: DEMO_TTS_MODEL_PATH,
-      servedName: DEMO_TTS_SERVED[1],
+      model: "facebook/mms-tts-ind",
+      servedName: DEMO_TTS_SERVED[0],
     },
   ];
 }
@@ -173,10 +173,7 @@ export function demoTtsStatus(): TtsDeployStatus {
     phase: "ready",
     message: "Ready",
     error: null,
-    models: [
-      { model: "facebook/mms-tts-ind", servedName: DEMO_TTS_SERVED[0] },
-      { model: DEMO_TTS_MODEL_PATH, servedName: DEMO_TTS_SERVED[1] },
-    ],
+    models: [{ model: "facebook/mms-tts-ind", servedName: DEMO_TTS_SERVED[0] }],
     device: "cpu",
     startedAt: START,
     finishedAt: READY,

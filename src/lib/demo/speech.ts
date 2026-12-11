@@ -8,9 +8,8 @@
  *   - ASR, Google FLEURS Indonesian test, 300 clips never trained on: Whisper small WER 17.87%, the fine-tune 16.59%
  *     (CER 4.49%); median time per clip 171 / 172.5 ms (p90 242 / 253, max 375 / 386, mean 177.4 / 181.5); paired
  *     bootstrap difference -1.29 points, 95% interval [-2.06, -0.44], 110 clips better / 64 worse / 126 unchanged.
- *   - TTS, 100 FLEURS sentences read back by the Whisper fine-tune: base voice CER 4.88%, WER 19.6%, RTF 0.48; the
- *     one-speaker fine-tune CER 10.19%, WER 35.8%, RTF 0.49; difference +5.31 points, interval [+4.50, +6.15],
- *     11 better / 87 worse / 2 unchanged, verdict "worse".
+ *   - TTS, 100 FLEURS sentences read back by the Whisper fine-tune: base voice CER 4.88%, WER 19.6%, RTF 0.48.
+ *     Only the base voice is shown: the demo carries no fine-tuned voice and no voice comparison.
  * Everything else here (the base model's CER, word-error splits, audio length, the sentences in the clip tables) is
  * ILLUSTRATIVE and is labelled so on the screen. There are no audio files: MMS-TTS and INDspeech are licensed for
  * non-commercial use, so the demo never plays MMS audio (the players are switched off, see `DemoAudio`).
@@ -21,7 +20,6 @@ import type { AsrCase } from "@/lib/asr-eval";
 import {
   scoreUtterance,
   type AsrComparison,
-  type TtsComparison,
 } from "@/lib/speech-metrics";
 import type { TtsCase } from "@/lib/tts-eval";
 import type { TtsEvalSet } from "@/lib/tts-eval-set-store";
@@ -35,20 +33,17 @@ const at = (day: number, hour: number, min = 0) => Date.UTC(2026, 11, day, hour 
 // ---------------------------------------------------------------------------------------------------
 
 export const DEMO_ASR_JOB = "demo-asr-01";
-export const DEMO_TTS_JOB = "demo-tts-01";
 const TL_MODELS = "/root/.transformerlab/orgs/demo/workspace/experiments/rantai-ft/jobs";
 export const DEMO_ASR_MODEL_PATH = `${TL_MODELS}/${DEMO_ASR_JOB}/models/whisper_asr_model`;
-export const DEMO_TTS_MODEL_PATH = `${TL_MODELS}/${DEMO_TTS_JOB}/models/vits_tts_model`;
 export const DEMO_ASR_SET = "fleurs-id-test";
 export const DEMO_TTS_SET = "fleurs-id-tts-100";
 export const DEMO_ASR_BASE_RUN = "demo-asr-run-base";
 export const DEMO_ASR_FT_RUN = "demo-asr-run-finetune";
 export const DEMO_TTS_BASE_RUN = "demo-tts-run-base";
-export const DEMO_TTS_FT_RUN = "demo-tts-run-finetune";
 
 /** The voice-eval judge, and the speech models the served engines report. */
 export const DEMO_ASR_SERVED = "whisper-small-id";
-export const DEMO_TTS_SERVED = ["mms-tts-ind", "voice-ft-demo"] as const;
+export const DEMO_TTS_SERVED = ["mms-tts-ind"] as const;
 
 /** The one real sentence pair the Playground "Check" shows (base voice, Dec 2026 box test). */
 export const DEMO_SPEAK_TEXT = "Selamat pagi apa kabar hari ini.";
@@ -177,32 +172,32 @@ export function demoAsrComparison(): AsrComparison {
 }
 
 // ---------------------------------------------------------------------------------------------------
-// TTS: text set, two finished runs, a fixed comparison
+// TTS: text set and one finished run of the base voice
 // ---------------------------------------------------------------------------------------------------
 
 export function demoTtsSets(): TtsEvalSet[] {
   return [{ id: DEMO_TTS_SET, name: DEMO_TTS_SET, language: "id", rows: 100, chars: 8900 /* ILLUSTRATIVE */, createdAt: at(11, 10, 0) }];
 }
 
-/** ILLUSTRATIVE sentences: text, what the judge heard from the base voice, from the fine-tune. The first row is the real Playground pair. */
-const TTS_ROWS: [string, string, string][] = [
-  [DEMO_SPEAK_TEXT, DEMO_SPEAK_HEARD, DEMO_SPEAK_TEXT],
-  ["Hari ini cuaca cerah di seluruh kota.", "Hari ini cuaca cerah di seluruh kota.", "Hari ini cuaca cerah di seluruh kota."],
-  ["Kami akan berangkat ke pasar sebelum siang.", "Kami akan berangkat ke pasar sebelum siang.", "Kami akan berangkat ke pasar sebelum siang."],
-  ["Pelatih memuji kerja keras para pemain muda.", "Pelatih memuji kerja keras para pemain muda.", "Pelatih memuji kerja keras para pemain mudah."],
-  ["Harga bahan pokok naik menjelang akhir tahun.", "Harga bahan pokok naik menjelang akhir tahun.", "Harga bahan pokok naik menjelang akhir tahu."],
-  ["Perpustakaan baru itu buka setiap hari kecuali Minggu.", "Perpustakaan baru itu buka setiap hari kecuali minggu.", "Perpustakaan baru itu buka setiap hari kecuali bingu."],
-  ["Mereka menanam seribu pohon di lereng bukit.", "Mereka menanam seribu pohon di lereng bukit.", "Mereka menanam seribu pohon di lereng bukit."],
-  ["Aerosmith tampil di panggung utama malam ini.", "Aerosmith tampil di panggung utama malam ini.", "Kyle Smith tampil di panggung utama malam ini."],
-  ["Dokter menyarankan pasien beristirahat dua hari.", "Dokter menyarankan pasien beristirahat dua hari.", "Dokter menyarankan pasien beristirahat dua ari."],
-  ["Sungai meluap setelah hujan lebat semalam.", "Sungai meluap setelah hujan lebat semalam.", "Sungai meluap setelah hujan lebat semalam."],
-  ["Siswa belajar menulis laporan percobaan sederhana.", "Siswa belajar menulis laporan percobaan sederhana.", "Siswa belajar menulis laporan percobaan sederhana."],
-  ["Kereta cepat memangkas waktu tempuh hingga separuh.", "Kereta cepat memangkas waktu tempuh hingga separuh.", "Kereta cepat memangkas waktu tempuh hingga separo."],
+/** ILLUSTRATIVE sentences: text and what the judge heard from the base voice. The first row is the real Playground pair. */
+const TTS_ROWS: [string, string][] = [
+  [DEMO_SPEAK_TEXT, DEMO_SPEAK_HEARD],
+  ["Hari ini cuaca cerah di seluruh kota.", "Hari ini cuaca cerah di seluruh kota."],
+  ["Kami akan berangkat ke pasar sebelum siang.", "Kami akan berangkat ke pasar sebelum siang."],
+  ["Pelatih memuji kerja keras para pemain muda.", "Pelatih memuji kerja keras para pemain muda."],
+  ["Harga bahan pokok naik menjelang akhir tahun.", "Harga bahan pokok naik menjelang akhir tahun."],
+  ["Perpustakaan baru itu buka setiap hari kecuali Minggu.", "Perpustakaan baru itu buka setiap hari kecuali minggu."],
+  ["Mereka menanam seribu pohon di lereng bukit.", "Mereka menanam seribu pohon di lereng bukit."],
+  ["Aerosmith tampil di panggung utama malam ini.", "Aerosmith tampil di panggung utama malam ini."],
+  ["Dokter menyarankan pasien beristirahat dua hari.", "Dokter menyarankan pasien beristirahat dua hari."],
+  ["Sungai meluap setelah hujan lebat semalam.", "Sungai meluap setelah hujan lebat semalam."],
+  ["Siswa belajar menulis laporan percobaan sederhana.", "Siswa belajar menulis laporan percobaan sederhana."],
+  ["Kereta cepat memangkas waktu tempuh hingga separuh.", "Kereta cepat memangkas waktu tempuh hingga separuh."],
 ];
 
-function ttsCases(which: 1 | 2): TtsCase[] {
+function ttsCases(): TtsCase[] {
   return TTS_ROWS.map((r, i) => {
-    const hyp = r[which];
+    const hyp = r[1];
     const audioSeconds = 3.1 + ((i * 5) % 23) / 10;
     return {
       ...scoreUtterance(r[0], hyp),
@@ -210,7 +205,7 @@ function ttsCases(which: 1 | 2): TtsCase[] {
       text: r[0],
       hyp,
       audioSeconds,
-      synthMs: Math.round(audioSeconds * (which === 1 ? 480 : 490)),
+      synthMs: Math.round(audioSeconds * 480),
       asrMs: 170,
       rms: 0.06,
       peak: 0.62,
@@ -252,37 +247,17 @@ function ttsRun(opts: { id: string; model: string; startedAt: number; cer: numbe
       // No mosLite: nobody rated the sentences ("not rated").
     },
   };
-  return opts.withCases ? { ...run, cases: ttsCases(opts.model === "mms-tts-ind" ? 1 : 2) } : run;
+  return opts.withCases ? { ...run, cases: ttsCases() } : run;
 }
 
 const TTS_BASE = { id: DEMO_TTS_BASE_RUN, model: "mms-tts-ind", startedAt: at(11, 11, 10), cer: 0.0488, wer: 0.196, rtf: 0.48, sub: 140, del: 30, ins: 26 };
-const TTS_FT = { id: DEMO_TTS_FT_RUN, model: "voice-ft-demo", startedAt: at(11, 11, 25), cer: 0.1019, wer: 0.358, rtf: 0.49, sub: 270, del: 58, ins: 30 };
 
 export function demoTtsRuns(): TtsEvalRunSummary[] {
-  return [ttsRun({ ...TTS_FT, withCases: false }), ttsRun({ ...TTS_BASE, withCases: false })];
+  return [ttsRun({ ...TTS_BASE, withCases: false })];
 }
 export function demoTtsRun(id: string): TtsEvalRun | null {
-  if (id === DEMO_TTS_FT_RUN) return ttsRun({ ...TTS_FT, withCases: true });
   if (id === DEMO_TTS_BASE_RUN) return ttsRun({ ...TTS_BASE, withCases: true });
   return null;
-}
-
-export function demoTtsComparison(): TtsComparison {
-  const a = ttsCases(1);
-  const b = ttsCases(2);
-  const pairs = a.map((c, i) => ({ id: c.id, text: c.text, a: c.hyp, b: b[i]!.hyp, cerA: c.cer, cerB: b[i]!.cer }));
-  return {
-    deltaCer: 0.0531,
-    deltaWer: TTS_FT.wer - TTS_BASE.wer,
-    ci: { low: 0.045, high: 0.0615 },
-    better: 11,
-    worse: 87,
-    same: 2,
-    rows: 100,
-    topImproved: pairs.filter((p) => p.cerB < p.cerA).sort((x, y) => x.cerB - x.cerA - (y.cerB - y.cerA) || x.id - y.id).slice(0, 5),
-    topWorsened: pairs.filter((p) => p.cerB > p.cerA).sort((x, y) => y.cerB - y.cerA - (x.cerB - x.cerA) || x.id - y.id).slice(0, 5),
-    verdict: "worse",
-  };
 }
 
 // ---------------------------------------------------------------------------------------------------
@@ -307,38 +282,16 @@ export function demoTrainedSpeechModels(): TrainedSpeechModelInfo[] {
       weightsBytes: 484_000_000, // ILLUSTRATIVE
       files: ["config.json", "generation_config.json", "model.safetensors", "preprocessor_config.json", "rantai_speech.json", "tokenizer.json"],
     },
-    {
-      jobId: DEMO_TTS_JOB,
-      path: DEMO_TTS_MODEL_PATH,
-      kind: "tts",
-      base: "facebook/mms-tts-ind",
-      language: "id",
-      merged: null,
-      werBefore: null,
-      werAfter: null,
-      createdAt: new Date(at(11, 9, 0)).toISOString(),
-      dtype: "float32",
-      modelType: "vits",
-      generation: {},
-      weightsBytes: 145_000_000, // ILLUSTRATIVE
-      files: ["config.json", "model.safetensors", "rantai_speech.json", "tokenizer_config.json", "vocab.json"],
-    },
   ];
-}
-
-/** The artifacts of the demo voice job: the four sample names the Before/After panel looks for (no audio behind them). */
-export function demoJobArtifacts(jobId: string): { filename: string; is_directory: boolean }[] {
-  if (jobId !== DEMO_TTS_JOB) return [];
-  return ["sample_a_before_training.wav", "sample_a_after_training.wav"].map((filename) => ({ filename, is_directory: false }));
 }
 
 // ---------------------------------------------------------------------------------------------------
 // Audio datasets on the Datasets page
 // ---------------------------------------------------------------------------------------------------
 
-/** The text rows the Datasets preview shows for the two audio datasets. ILLUSTRATIVE sentences; no audio is behind the paths. */
+/** The text rows the Datasets preview shows for the audio dataset. ILLUSTRATIVE sentences; no audio is behind the paths. */
 export function demoSpeechPreview(id: string): { columns: string[]; rows: Array<Record<string, string>>; speech: true } | null {
-  if (id !== "fleurs-id-train" && id !== "voice-demo-150") return null;
+  if (id !== "fleurs-id-train") return null;
   const sentences = ASR_ROWS.map((r) => r[0]);
   return {
     columns: ["audio", "text"],
