@@ -5,6 +5,7 @@ import {
   saveClassEvalRun,
 } from "@/lib/classification-eval-store";
 import { logServerError } from "@/lib/log";
+import { DEMO_MODE, demoWriteBlocked } from "@/lib/demo";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -23,6 +24,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
 
 /** Recompute a finished run's report from its stored replies — no model calls. */
 export async function POST(_req: Request, { params }: { params: Promise<{ id: string }> }) {
+  if (DEMO_MODE) return demoWriteBlocked();
+
   const { id } = await params;
   let run;
   try {
@@ -49,6 +52,8 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
 }
 
 export async function DELETE(_req: Request, { params }: { params: Promise<{ id: string }> }) {
+  if (DEMO_MODE) return demoWriteBlocked();
+
   const { id } = await params;
   try {
     await deleteClassEvalRun(id);

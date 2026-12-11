@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 
 import { guardApi } from "@/lib/auth";
+import { DEMO_MODE } from "@/lib/demo";
 import { listSpeechModels, SpeechEngineError, speechEngine, synthesize } from "@/lib/speech-engines";
 
 export const runtime = "nodejs";
@@ -20,6 +21,8 @@ const SEED_MAX = 2 ** 31 - 1;
 export async function POST(req: NextRequest) {
   const denied = await guardApi(req);
   if (denied) return denied;
+  // The online demo makes no audio (the voice models are not hosted there); the Playground shows a sample instead.
+  if (DEMO_MODE) return Response.json({ error: "The online demo does not generate audio. On your server this speaks the text.", demo: true }, { status: 503 });
   if (!speechEngine("tts").configured) {
     return Response.json({ error: "Text to speech is not set up. Deploy a voice in Deploy → Speech (or set SPEECH_TTS_BASE_URL)." }, { status: 503 });
   }

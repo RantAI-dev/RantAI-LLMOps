@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server";
 
 import { guardApi } from "@/lib/auth";
 import { destinationFrom, initVisionDataset, visionErrorResponse } from "@/lib/vision-dataset";
+import { DEMO_MODE, demoWriteBlocked } from "@/lib/demo";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -16,6 +17,7 @@ export const dynamic = "force-dynamic";
 export async function POST(req: NextRequest) {
   const denied = await guardApi(req);
   if (denied) return denied;
+  if (DEMO_MODE) return demoWriteBlocked();
   let body: { name?: unknown; destination?: unknown; bucket?: unknown; prefix?: unknown };
   try {
     body = await req.json();

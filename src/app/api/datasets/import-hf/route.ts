@@ -3,6 +3,7 @@ import type { NextRequest } from "next/server";
 import { guardApi } from "@/lib/auth";
 import { fetchHfJsonl, listHfSplits, resolveHfSource } from "@/lib/decision-hf";
 import { DatasetInputError, slugifyDatasetName, uploadDecisionDataset } from "@/lib/finetune";
+import { DEMO_MODE, demoWriteBlocked } from "@/lib/demo";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -31,6 +32,7 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const denied = await guardApi(req);
   if (denied) return denied;
+  if (DEMO_MODE) return demoWriteBlocked();
   let body: Record<string, unknown>;
   try {
     body = await req.json();

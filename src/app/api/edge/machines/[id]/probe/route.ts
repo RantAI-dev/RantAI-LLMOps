@@ -3,6 +3,7 @@ import type { NextRequest } from "next/server";
 import { guardApi } from "@/lib/auth";
 import { probeEdge } from "@/lib/edge-probe";
 import { getMachine, recordProbe } from "@/lib/edge-machine-store";
+import { DEMO_MODE, demoWriteBlocked } from "@/lib/demo";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -14,6 +15,7 @@ export const dynamic = "force-dynamic";
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const denied = await guardApi(req);
   if (denied) return denied;
+  if (DEMO_MODE) return demoWriteBlocked();
   const { id } = await params;
   if (!/^[A-Za-z0-9-]{1,64}$/.test(id)) return Response.json({ error: "id is invalid" }, { status: 400 });
   const rec = await getMachine(id);

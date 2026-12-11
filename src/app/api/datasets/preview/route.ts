@@ -1,5 +1,6 @@
 import type { NextRequest } from "next/server";
 
+import { DEMO_MODE } from "@/lib/demo";
 import { previewTlDataset } from "@/lib/finetune";
 import { previewSpeechDataset } from "@/lib/speech-dataset";
 import { previewVisionDataset } from "@/lib/vision-dataset";
@@ -17,6 +18,12 @@ export async function GET(req: NextRequest) {
   if (!id) return Response.json({ error: "`id` is required" }, { status: 400 });
   const limitParam = Number(req.nextUrl.searchParams.get("limit"));
   const limit = Number.isFinite(limitParam) && limitParam > 0 ? Math.min(limitParam, 100) : 25;
+  if (DEMO_MODE) {
+    // The two audio datasets of the demo have no files behind them: show their text rows with the audio paths.
+    const { demoSpeechPreview } = await import("@/lib/demo/speech");
+    const speech = demoSpeechPreview(id);
+    if (speech) return Response.json(speech);
+  }
   try {
     // An image dataset (train.jsonl + images/) is read here: TL's loader cannot take rows whose content is
     // sometimes a string and sometimes a list of parts. Rows come back with relative image paths

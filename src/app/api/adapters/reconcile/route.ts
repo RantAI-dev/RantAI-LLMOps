@@ -1,5 +1,6 @@
 import { reconcileAdapters } from "@/lib/adapter-reconcile";
 import { ENGINE_LABEL, isLoraEngine, LORA_ENGINE_ERROR } from "@/lib/engine-lora";
+import { DEMO_MODE, demoWriteBlocked } from "@/lib/demo";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -11,6 +12,8 @@ export const dynamic = "force-dynamic";
  * what it loaded / what failed.
  */
 export async function POST(req: Request) {
+  if (DEMO_MODE) return demoWriteBlocked();
+
   const raw = new URL(req.url).searchParams.get("engine") ?? "vllm";
   if (!isLoraEngine(raw)) return Response.json({ error: LORA_ENGINE_ERROR }, { status: 400 });
   try {

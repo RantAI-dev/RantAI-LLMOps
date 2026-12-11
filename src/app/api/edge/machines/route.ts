@@ -4,6 +4,7 @@ import { guardApi } from "@/lib/auth";
 import { readJsonObject } from "@/lib/api-json";
 import { parseMachineFields } from "@/lib/edge-input";
 import { createMachine, listMachines, MAX_MACHINES } from "@/lib/edge-machine-store";
+import { DEMO_MODE, demoWriteBlocked } from "@/lib/demo";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -19,6 +20,7 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const denied = await guardApi(req);
   if (denied) return denied;
+  if (DEMO_MODE) return demoWriteBlocked();
   const b = await readJsonObject(req);
   if (b instanceof Response) return b;
   const parsed = parseMachineFields(b, true);

@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server";
 
 import { readAsrEvalRun } from "@/lib/asr-eval-store";
 import { guardApi } from "@/lib/auth";
+import { DEMO_MODE } from "@/lib/demo";
 import { AsrCompareError, compareAsrRuns } from "@/lib/speech-metrics";
 
 export const runtime = "nodejs";
@@ -23,7 +24,8 @@ export async function GET(req: NextRequest) {
     const [a, b] = await Promise.all([readAsrEvalRun(aId), readAsrEvalRun(bId)]);
     if (!a || !b) return Response.json({ error: "Run not found" }, { status: 404 });
     if (a.status !== "done" || b.status !== "done") return Response.json({ error: "Both runs must be finished to be compared" }, { status: 409 });
-    const comparison = compareAsrRuns(a, b);
+    // The online demo keeps no per-clip rows for its runs: it answers with the measured comparison.
+    const comparison = DEMO_MODE ? (await import("@/lib/demo/speech")).demoAsrComparison() : compareAsrRuns(a, b);
     return Response.json({ comparison, a: { id: a.id, model: a.model, setName: a.setName }, b: { id: b.id, model: b.model, setName: b.setName } });
   } catch (err) {
     if (err instanceof AsrCompareError) return Response.json({ error: err.message }, { status: 400 });

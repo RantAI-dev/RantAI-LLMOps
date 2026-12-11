@@ -3,6 +3,7 @@ import type { NextRequest } from "next/server";
 import { chatLimits, parseImageDataUrl } from "@/lib/chat-content";
 import { ChatImageError, saveChatImage } from "@/lib/chat-image-store";
 import { guardApi } from "@/lib/auth";
+import { DEMO_MODE, demoWriteBlocked } from "@/lib/demo";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -19,6 +20,7 @@ export const dynamic = "force-dynamic";
 export async function POST(req: NextRequest) {
   const denied = await guardApi(req);
   if (denied) return denied;
+  if (DEMO_MODE) return demoWriteBlocked();
 
   // A data URL is 4/3 of the image, plus the multipart/JSON envelope.
   const maxBody = Math.ceil((chatLimits().maxImageBytes * 4) / 3) + 1024 * 1024;

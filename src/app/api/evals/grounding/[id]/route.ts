@@ -1,6 +1,7 @@
 import { deleteEvalRun, readEvalRun, saveEvalRun } from "@/lib/eval-run-store";
 import { buildReport, rescoreCase } from "@/lib/grounding-eval";
 import { logServerError } from "@/lib/log";
+import { DEMO_MODE, demoWriteBlocked } from "@/lib/demo";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -28,6 +29,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
  * improved (e.g. the citation fix), without re-running the whole eval.
  */
 export async function POST(_req: Request, { params }: { params: Promise<{ id: string }> }) {
+  if (DEMO_MODE) return demoWriteBlocked();
+
   const { id } = await params;
   let run;
   try {
@@ -54,6 +57,8 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
 }
 
 export async function DELETE(_req: Request, { params }: { params: Promise<{ id: string }> }) {
+  if (DEMO_MODE) return demoWriteBlocked();
+
   const { id } = await params;
   try {
     await deleteEvalRun(id);

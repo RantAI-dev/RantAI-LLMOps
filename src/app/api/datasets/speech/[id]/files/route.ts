@@ -9,6 +9,7 @@ import {
   uploadSpeechClips,
   type SpeechClip,
 } from "@/lib/speech-dataset";
+import { DEMO_MODE, demoWriteBlocked } from "@/lib/demo";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -24,6 +25,7 @@ const tooLarge = () => Response.json({ error: `One request carries at most ${SPE
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const denied = await guardApi(req);
   if (denied) return denied;
+  if (DEMO_MODE) return demoWriteBlocked();
   const { id } = await params;
   if (Number(req.headers.get("content-length") ?? 0) > SPEECH_BATCH_MAX_BYTES + SPEECH_BATCH_ENVELOPE_BYTES) return tooLarge();
 

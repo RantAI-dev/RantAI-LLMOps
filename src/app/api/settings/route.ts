@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 
 import { getSettings, setHfToken } from "@/lib/settings-store";
+import { DEMO_MODE, demoWriteBlocked } from "@/lib/demo";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -16,6 +17,8 @@ export async function GET() {
 
 /** POST `{ hfToken }`: save the token (empty string / null clears it). */
 export async function POST(req: NextRequest) {
+  if (DEMO_MODE) return demoWriteBlocked();
+
   let body: { hfToken?: string | null };
   try {
     body = await req.json();

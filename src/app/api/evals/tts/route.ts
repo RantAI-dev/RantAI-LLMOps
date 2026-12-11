@@ -6,6 +6,7 @@ import { listSpeechModels, speechEngine } from "@/lib/speech-engines";
 import { createTtsPredict, runTtsEval } from "@/lib/tts-eval-runner";
 import { getTtsEvalSet, listTtsEvalSets, readTtsEvalRows, TtsEvalSetError } from "@/lib/tts-eval-set-store";
 import { createTtsEvalRun, listTtsEvalRuns } from "@/lib/tts-eval-store";
+import { DEMO_MODE, demoWriteBlocked } from "@/lib/demo";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -30,6 +31,7 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const denied = await guardApi(req);
   if (denied) return denied;
+  if (DEMO_MODE) return demoWriteBlocked({ runId: (await import("@/lib/demo/speech")).DEMO_TTS_FT_RUN }); // opens the finished sample run
   let body: { model?: unknown; setId?: unknown; judgeModel?: unknown; seed?: unknown };
   try {
     body = await req.json();

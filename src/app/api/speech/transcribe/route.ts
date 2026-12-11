@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 
 import { guardApi } from "@/lib/auth";
+import { DEMO_MODE } from "@/lib/demo";
 import { listSpeechModels, SpeechEngineError, speechEngine, transcribe } from "@/lib/speech-engines";
 import { parseWav, WavError } from "@/lib/wav";
 
@@ -23,6 +24,11 @@ const ENVELOPE_BYTES = 64 * 1024;
 export async function POST(req: NextRequest) {
   const denied = await guardApi(req);
   if (denied) return denied;
+  if (DEMO_MODE) {
+    // No audio is read or sent anywhere: the demo answers with a fixed sample sentence, marked as such.
+    const { DEMO_ASR_SERVED, DEMO_SAMPLE_TRANSCRIPT } = await import("@/lib/demo/speech");
+    return Response.json({ text: DEMO_SAMPLE_TRANSCRIPT, model: DEMO_ASR_SERVED, language: "id", audioSeconds: 4.8, latencyMs: 172, rtf: 0.036, demo: true });
+  }
   if (!speechEngine("asr").configured) {
     return Response.json({ error: "Speech recognition is not set up. Deploy a Whisper model in Deploy → Speech (or set SPEECH_ASR_BASE_URL)." }, { status: 503 });
   }

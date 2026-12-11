@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server";
 
 import { guardApi } from "@/lib/auth";
 import { deleteTtsEvalRun, readTtsEvalRun } from "@/lib/tts-eval-store";
+import { DEMO_MODE, demoWriteBlocked } from "@/lib/demo";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -24,6 +25,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
 export async function DELETE(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const denied = await guardApi(req);
   if (denied) return denied;
+  if (DEMO_MODE) return demoWriteBlocked();
   const { id } = await params;
   try {
     await deleteTtsEvalRun(id);

@@ -3,6 +3,7 @@ import type { NextRequest } from "next/server";
 import { guardApi } from "@/lib/auth";
 import { completeSpeechDataset, speechDestinationFrom, speechErrorResponse } from "@/lib/speech-dataset";
 import { VISION_JSONL_MAX_BYTES } from "@/lib/vision-limits";
+import { DEMO_MODE, demoWriteBlocked } from "@/lib/demo";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -17,6 +18,7 @@ export const dynamic = "force-dynamic";
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const denied = await guardApi(req);
   if (denied) return denied;
+  if (DEMO_MODE) return demoWriteBlocked();
   const { id } = await params;
   if (Number(req.headers.get("content-length") ?? 0) > 2 * VISION_JSONL_MAX_BYTES + 1024 * 1024) {
     return Response.json({ error: "train.jsonl / eval.jsonl are too large" }, { status: 413 });

@@ -4,6 +4,7 @@ import { guardApi } from "@/lib/auth";
 import { DatasetInputError, MAX_DATASET_BYTES } from "@/lib/dataset-ingest";
 import { addDecisionEvalSet, listDecisionEvalSets, MAX_EVAL_SET_BYTES } from "@/lib/decision-eval-set-store";
 import { fetchHfJsonl, resolveHfSource } from "@/lib/decision-hf";
+import { DEMO_MODE, demoWriteBlocked } from "@/lib/demo";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -24,6 +25,7 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const denied = await guardApi(req);
   if (denied) return denied;
+  if (DEMO_MODE) return demoWriteBlocked();
   const type = req.headers.get("content-type") ?? "";
   try {
     if (type.includes("application/json")) {

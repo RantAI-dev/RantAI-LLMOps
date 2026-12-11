@@ -5,6 +5,7 @@ import { readJsonObject } from "@/lib/api-json";
 import { BenchParseError, benchModelFile, parseBenchOutput, quantOfFile } from "@/lib/cpu-bench";
 import { createPastedBench, deleteBenchmark, listBenchmarks } from "@/lib/cpu-bench-store";
 import { getMachine } from "@/lib/edge-machine-store";
+import { DEMO_MODE, demoWriteBlocked } from "@/lib/demo";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -26,6 +27,7 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const denied = await guardApi(req);
   if (denied) return denied;
+  if (DEMO_MODE) return demoWriteBlocked();
   const b = await readJsonObject(req);
   if (b instanceof Response) return b;
 
@@ -78,6 +80,7 @@ export async function POST(req: NextRequest) {
 export async function DELETE(req: NextRequest) {
   const denied = await guardApi(req);
   if (denied) return denied;
+  if (DEMO_MODE) return demoWriteBlocked();
   const id = req.nextUrl.searchParams.get("id") ?? "";
   if (!/^[A-Za-z0-9-]{1,64}$/.test(id)) return Response.json({ error: "id is invalid" }, { status: 400 });
   await deleteBenchmark(id);

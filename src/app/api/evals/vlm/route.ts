@@ -6,6 +6,7 @@ import { logServerError } from "@/lib/log";
 import { getVlmEvalSet, listVlmEvalSets, readVlmEvalRows, VlmEvalSetError } from "@/lib/vlm-eval-set-store";
 import { createVlmEvalRun, listVlmEvalRuns } from "@/lib/vlm-eval-store";
 import { createEnginePredict, DEFAULT_VLM_MAX_TOKENS, MAX_VLM_MAX_TOKENS, runVlmEval } from "@/lib/vlm-eval-runner";
+import { DEMO_MODE, demoWriteBlocked } from "@/lib/demo";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -31,6 +32,7 @@ const bare = (s: string) => s.replace(/:latest$/, "");
 export async function POST(req: NextRequest) {
   const denied = await guardApi(req);
   if (denied) return denied;
+  if (DEMO_MODE) return demoWriteBlocked({ runId: (await import("@/lib/demo/evals")).DEMO_VLM_RUN }); // opens the finished sample run
   let body: { engine?: unknown; model?: unknown; setId?: unknown; maxTokens?: unknown };
   try {
     body = await req.json();

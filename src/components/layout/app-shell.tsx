@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { LogOut, PanelLeftClose, PanelLeftOpen, Search } from "lucide-react";
 
+import { DemoWriteNotice } from "@/components/layout/demo-write-notice";
 import { navGroups, searchNav, SETTINGS_NAV, type NavItem } from "@/components/layout/nav";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -85,6 +86,7 @@ export function AppShell({ children, duoEnabled = true }: { children: React.Reac
   return (
     <main className="flex h-dvh overflow-hidden bg-background text-sm leading-5 text-foreground">
       <div className="flex h-full min-h-0 w-full">
+        <DemoWriteNotice />
         <aside
           className={cn(
             "flex h-full shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground transition-[width] duration-200",

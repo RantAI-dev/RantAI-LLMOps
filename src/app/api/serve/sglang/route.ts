@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server";
 
 import type { DeployVllmParams } from "@/lib/serve-vllm";
 import { deploySglang, getSglangDeploymentStatus } from "@/lib/serve-sglang-container";
+import { DEMO_MODE, demoWriteBlocked } from "@/lib/demo";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -15,6 +16,8 @@ export async function GET() {
 
 /** POST — launch a managed SGLang container (base model + optional LoRA adapters). */
 export async function POST(req: NextRequest) {
+  if (DEMO_MODE) return demoWriteBlocked();
+
   let body: Partial<DeployVllmParams>;
   try {
     body = (await req.json()) as Partial<DeployVllmParams>;

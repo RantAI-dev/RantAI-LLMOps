@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 
 import { guardApi } from "@/lib/auth";
+import { DEMO_MODE } from "@/lib/demo";
 import { readJsonObject } from "@/lib/api-json";
 import { exportLinkPath, LINK_TTL_SECONDS, linkSecret, publicOrigin, signExportLink } from "@/lib/edge-link";
 import { isExportQuant } from "@/lib/export-names";
@@ -23,6 +24,12 @@ export async function POST(req: NextRequest) {
   if (!/^[A-Za-z0-9-]{1,64}$/.test(id)) return Response.json({ error: "fineTuneJobId is invalid" }, { status: 400 });
   if (!isExportQuant(b.quant)) return Response.json({ error: "quant must be one of q8_0, f16, bf16, q4_k_m, q5_k_m" }, { status: 400 });
 
+  if (DEMO_MODE) {
+    // An example of what the link looks like, valid for nothing: the signature is fake and downloads are off.
+    const { demoSignedLink } = await import("@/lib/demo/edge");
+    const origin = new URL(req.url).origin;
+    return Response.json({ ...demoSignedLink(origin, "ft-demo", String(b.quant)), demo: true });
+  }
   const secret = linkSecret();
   if (!secret) return Response.json({ error: "Download links need EDGE_LINK_SECRET (or AUTH_SECRET) to be set on the server." }, { status: 503 });
   const origin = publicOrigin(req);

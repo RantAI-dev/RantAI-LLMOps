@@ -3,6 +3,7 @@ import type { NextRequest } from "next/server";
 import { getGpuStatus } from "@/lib/gpu-metrics";
 import { submitEval, type SubmitEvalParams } from "@/lib/evals";
 import { logServerError } from "@/lib/log";
+import { DEMO_MODE, demoWriteBlocked } from "@/lib/demo";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -20,6 +21,8 @@ export const maxDuration = 300; // Vercel Hobby caps serverless functions at 300
  * Compare keeps the synchronous path because it needs the job id to sequence runs.
  */
 export async function POST(req: NextRequest) {
+  if (DEMO_MODE) return demoWriteBlocked();
+
   let body: Partial<SubmitEvalParams> & { background?: boolean };
   try {
     body = await req.json();

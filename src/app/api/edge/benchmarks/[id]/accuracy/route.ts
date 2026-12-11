@@ -6,6 +6,7 @@ import { readClassEvalRun } from "@/lib/classification-eval-store";
 import { buildAccuracyLink } from "@/lib/cpu-bench";
 import { readBenchmark, setBenchAccuracy } from "@/lib/cpu-bench-store";
 import { readEvalRun } from "@/lib/eval-run-store";
+import { DEMO_MODE, demoWriteBlocked } from "@/lib/demo";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -20,6 +21,7 @@ const ID_RE = /^[A-Za-z0-9-]{1,64}$/;
 export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const denied = await guardApi(req);
   if (denied) return denied;
+  if (DEMO_MODE) return demoWriteBlocked();
   const { id } = await params;
   if (!ID_RE.test(id)) return Response.json({ error: "id is invalid" }, { status: 400 });
   const b = await readJsonObject(req);
@@ -49,6 +51,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
 export async function DELETE(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const denied = await guardApi(req);
   if (denied) return denied;
+  if (DEMO_MODE) return demoWriteBlocked();
   const { id } = await params;
   if (!ID_RE.test(id)) return Response.json({ error: "id is invalid" }, { status: 400 });
   const benchmark = await setBenchAccuracy(id, null);

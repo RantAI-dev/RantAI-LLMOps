@@ -1,3 +1,4 @@
+import { DEMO_MODE, DEMO_NOTE } from "@/lib/demo";
 import {
   maskKey,
   newApiKey,
@@ -30,7 +31,7 @@ export async function GET() {
     apiKeys: store.apiKeys.map(publicKey),
     // Explicit external URL when set (e.g. behind a reverse proxy); the UI
     // otherwise derives it from the current host + the gateway's published port.
-    baseUrl: process.env.GATEWAY_PUBLIC_URL || null,
+    baseUrl: DEMO_MODE ? (await import("@/lib/demo/stores")).DEMO_GATEWAY_BASE_URL : process.env.GATEWAY_PUBLIC_URL || null,
   });
 }
 
@@ -38,6 +39,22 @@ export async function POST(req: Request) {
   const body = await req.json().catch(() => ({}));
   const action = body?.action;
   const store = await readGatewayStore();
+
+  // Demo: answer in the shape each action returns, change nothing. The key shown is an example, not a credential.
+  if (DEMO_MODE) {
+    if (action === "setModels") {
+      const models = Array.isArray(body.models) ? body.models.filter((m: unknown) => typeof m === "string") : [];
+      return Response.json({ deployedModels: models, demo: true, note: DEMO_NOTE });
+    }
+    if (action === "createKey") {
+      const name = typeof body.name === "string" && body.name.trim() ? body.name.trim() : "key";
+      return Response.json({ created: { id: "key-demo", name, key: "rk-demo-not-saved", createdAt: Date.now() }, demo: true, note: DEMO_NOTE });
+    }
+    if (action === "revokeKey") {
+      return Response.json({ apiKeys: store.apiKeys.map(publicKey), demo: true, note: DEMO_NOTE });
+    }
+    return Response.json({ error: "unknown action" }, { status: 400 });
+  }
 
   if (action === "setModels") {
     const models = Array.isArray(body.models) ? body.models.filter((m: unknown) => typeof m === "string") : [];

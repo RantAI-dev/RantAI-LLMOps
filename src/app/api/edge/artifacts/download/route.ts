@@ -1,5 +1,6 @@
 import type { NextRequest } from "next/server";
 
+import { DEMO_MODE } from "@/lib/demo";
 import { DeployerClientError, deployerExportStream } from "@/lib/deployer-client";
 import { linkSecret, verifyExportLink } from "@/lib/edge-link";
 
@@ -14,6 +15,7 @@ export const dynamic = "force-dynamic";
  * (which reads the Transformer Lab volume read-only); nothing is buffered here.
  */
 export async function GET(req: NextRequest) {
+  if (DEMO_MODE) return Response.json({ error: "Downloads are disabled in the online demo." }, { status: 404 });
   const secret = linkSecret();
   if (!secret) return Response.json({ error: "Download links are not configured on this server." }, { status: 503 });
   const q = req.nextUrl.searchParams;

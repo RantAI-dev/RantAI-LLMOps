@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server";
 
 import { guardApi } from "@/lib/auth";
 import { decisionConfigured, DecisionServerError, undeployDecision } from "@/lib/decision-server";
+import { DEMO_MODE, demoWriteBlocked } from "@/lib/demo";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -10,6 +11,7 @@ export const dynamic = "force-dynamic";
 export async function DELETE(req: NextRequest, { params }: { params: Promise<{ name: string }> }) {
   const denied = await guardApi(req);
   if (denied) return denied;
+  if (DEMO_MODE) return demoWriteBlocked();
   if (!decisionConfigured()) {
     return Response.json({ error: "The decision server is not configured" }, { status: 404 });
   }

@@ -1,12 +1,15 @@
 import type { NextRequest } from "next/server";
 
 import { deleteDataset } from "@/lib/finetune";
+import { DEMO_MODE, demoWriteBlocked } from "@/lib/demo";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 /** Delete a local dataset by id. */
 export async function POST(req: NextRequest) {
+  if (DEMO_MODE) return demoWriteBlocked();
+
   let body: { datasetId?: string };
   try {
     body = await req.json();

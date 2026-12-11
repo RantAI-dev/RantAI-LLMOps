@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server";
 
 import { guardApi } from "@/lib/auth";
 import { createTtsEvalSet, listTtsEvalSets, TtsEvalSetError, ttsEvalLimits, ttsEvalSetWarning } from "@/lib/tts-eval-set-store";
+import { DEMO_MODE, demoWriteBlocked } from "@/lib/demo";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -23,6 +24,7 @@ const ENVELOPE_BYTES = 64 * 1024;
 export async function POST(req: NextRequest) {
   const denied = await guardApi(req);
   if (denied) return denied;
+  if (DEMO_MODE) return demoWriteBlocked();
   const lim = ttsEvalLimits();
   if (Number(req.headers.get("content-length") ?? 0) > lim.maxBytes + ENVELOPE_BYTES) {
     return Response.json({ error: `The file can be at most ${Math.round(lim.maxBytes / 1024)} KB` }, { status: 413 });

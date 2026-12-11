@@ -3,6 +3,7 @@ import type { NextRequest } from "next/server";
 import { guardApi } from "@/lib/auth";
 import { initSpeechDataset, speechDestinationFrom, speechErrorResponse } from "@/lib/speech-dataset";
 import { isSpeechPurpose } from "@/lib/speech-schema";
+import { DEMO_MODE, demoWriteBlocked } from "@/lib/demo";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -17,6 +18,7 @@ export const dynamic = "force-dynamic";
 export async function POST(req: NextRequest) {
   const denied = await guardApi(req);
   if (denied) return denied;
+  if (DEMO_MODE) return demoWriteBlocked();
   let body: { name?: unknown; purpose?: unknown; destination?: unknown; bucket?: unknown; prefix?: unknown };
   try {
     body = await req.json();

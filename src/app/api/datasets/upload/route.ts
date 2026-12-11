@@ -3,6 +3,7 @@ import type { NextRequest } from "next/server";
 import { guardApi } from "@/lib/auth";
 import { DatasetInputError, MAX_DATASET_BYTES } from "@/lib/dataset-ingest";
 import { ingestDataset, type DatasetDestination, type IngestKind } from "@/lib/finetune";
+import { DEMO_MODE, demoWriteBlocked } from "@/lib/demo";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -27,6 +28,7 @@ const tooLarge = () =>
 export async function POST(req: NextRequest) {
   const denied = await guardApi(req);
   if (denied) return denied;
+  if (DEMO_MODE) return demoWriteBlocked();
   // Reject oversized bodies before buffering the whole thing into memory.
   if (Number(req.headers.get("content-length") ?? 0) > MAX_BODY) return tooLarge();
 

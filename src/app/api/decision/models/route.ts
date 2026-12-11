@@ -8,6 +8,7 @@ import {
   deployDecisionJob,
   DecisionServerError,
 } from "@/lib/decision-server";
+import { DEMO_MODE, demoWriteBlocked } from "@/lib/demo";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -33,6 +34,7 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const denied = await guardApi(req);
   if (denied) return denied;
+  if (DEMO_MODE) return demoWriteBlocked();
   if (!decisionConfigured()) {
     return Response.json({ error: "The decision server is not configured" }, { status: 404 });
   }

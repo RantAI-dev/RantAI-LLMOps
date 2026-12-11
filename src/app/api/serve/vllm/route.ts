@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 
 import { deployVllm, getVllmDeploymentStatus, type DeployVllmParams } from "@/lib/serve-vllm";
+import { DEMO_MODE, demoWriteBlocked } from "@/lib/demo";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -18,6 +19,8 @@ export async function GET() {
  * TL's compute provider. Returns the persisted deployment.
  */
 export async function POST(req: NextRequest) {
+  if (DEMO_MODE) return demoWriteBlocked();
+
   let body: Partial<DeployVllmParams>;
   try {
     body = (await req.json()) as Partial<DeployVllmParams>;

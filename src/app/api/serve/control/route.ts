@@ -4,6 +4,7 @@ import { guardApi } from "@/lib/auth";
 import { DeployerClientError, engineDeployerCall, engineDeployerConfigured } from "@/lib/deployer-client";
 import { ENGINE_IDS, isEngineId } from "@/lib/engine-catalog";
 import type { EngineControlResult } from "@/lib/engine-deployer-types";
+import { DEMO_MODE, demoWriteBlocked } from "@/lib/demo";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -18,6 +19,7 @@ export const dynamic = "force-dynamic";
 export async function POST(req: NextRequest) {
   const denied = await guardApi(req);
   if (denied) return denied;
+  if (DEMO_MODE) return demoWriteBlocked({ capacity: (await import("@/lib/demo/deployer")).demoCapacity() });
   if (!engineDeployerConfigured()) {
     return Response.json(
       { error: "Engine control requires rantai-deployer (set DEPLOYER_URL and DEPLOYER_TOKEN)." },

@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server";
 
 import { asrEvalLimits, AsrEvalSetError, createAsrEvalSetFromZip, listAsrEvalSets } from "@/lib/asr-eval-set-store";
 import { guardApi } from "@/lib/auth";
+import { DEMO_MODE, demoWriteBlocked } from "@/lib/demo";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -25,6 +26,7 @@ const MAX_UPLOAD_BYTES = 100 * 1024 * 1024;
 export async function POST(req: NextRequest) {
   const denied = await guardApi(req);
   if (denied) return denied;
+  if (DEMO_MODE) return demoWriteBlocked();
   const lim = asrEvalLimits();
   const cap = Math.min(lim.maxBytes, MAX_UPLOAD_BYTES);
   // Refuse an oversized upload before buffering it.

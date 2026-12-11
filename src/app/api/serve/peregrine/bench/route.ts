@@ -9,6 +9,7 @@ import { isExportQuant } from "@/lib/export-names";
 import { fetchTrainingJob, fineTuneTag } from "@/lib/finetune";
 import { logServerError } from "@/lib/log";
 import { getHfToken } from "@/lib/settings-store";
+import { DEMO_MODE, demoWriteBlocked } from "@/lib/demo";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -47,6 +48,7 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const denied = await guardApi(req);
   if (denied) return denied;
+  if (DEMO_MODE) return demoWriteBlocked((await import("@/lib/demo/deployer")).demoBenchStatus());
   if (!engineDeployerConfigured()) {
     return Response.json({ error: "Benchmarking needs rantai-deployer (set DEPLOYER_URL and DEPLOYER_TOKEN)." }, { status: 503 });
   }

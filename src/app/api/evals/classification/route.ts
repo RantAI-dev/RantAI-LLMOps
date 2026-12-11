@@ -16,6 +16,7 @@ import {
 } from "@/lib/classification-eval-store";
 import { askEngine, resolveEvalTarget, type EvalTarget } from "@/lib/eval-engine";
 import { logServerError } from "@/lib/log";
+import { DEMO_MODE, demoWriteBlocked } from "@/lib/demo";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -89,6 +90,8 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
+  if (DEMO_MODE) return demoWriteBlocked();
+
   let body: { engine?: unknown; model?: string; jsonl?: string; systemPrompt?: string; maxTokens?: number };
   try {
     body = await req.json();

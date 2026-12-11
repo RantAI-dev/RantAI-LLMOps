@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 
 import { createDataset, createDatasetOnS3 } from "@/lib/finetune";
+import { DEMO_MODE, demoWriteBlocked } from "@/lib/demo";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -21,6 +22,8 @@ type Body = {
  * Without `bucket`, it falls back to the legacy TL-local store.
  */
 export async function POST(req: NextRequest) {
+  if (DEMO_MODE) return demoWriteBlocked();
+
   let body: Body;
   try {
     body = await req.json();

@@ -1,8 +1,9 @@
 import type { NextRequest } from "next/server";
 
 import { guardApi } from "@/lib/auth";
+import { DEMO_MODE, DEMO_NOTE } from "@/lib/demo";
 import { isTtsRating } from "@/lib/tts-eval";
-import { rateTtsEvalCase, TtsRatingError } from "@/lib/tts-eval-store";
+import { rateTtsEvalCase, readTtsEvalRun, TtsRatingError } from "@/lib/tts-eval-store";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -16,6 +17,11 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   const denied = await guardApi(req);
   if (denied) return denied;
   const { id, n: rawN } = await params;
+  if (DEMO_MODE) {
+    // Nothing is saved: answer with the run's report as it is, so the page keeps working.
+    const run = await readTtsEvalRun(id);
+    return Response.json({ report: run?.report ?? null, demo: true, note: DEMO_NOTE });
+  }
   if (!/^\d{1,6}$/.test(rawN)) return Response.json({ error: "The sentence number must be a whole number" }, { status: 400 });
   let body: { rating?: unknown };
   try {

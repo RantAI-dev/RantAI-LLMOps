@@ -10,6 +10,7 @@ import {
   listGenHistory,
   validateGenRun,
 } from "@/lib/gen-history-store";
+import { DEMO_MODE, demoWriteBlocked } from "@/lib/demo";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -29,6 +30,8 @@ export async function GET() {
  * Import old browser-saved runs (one-time migration): `{ entries: [...] }`.
  */
 export async function POST(req: NextRequest) {
+  if (DEMO_MODE) return demoWriteBlocked();
+
   const declared = Number(req.headers.get("content-length") ?? 0);
   if (declared > MAX_BODY_BYTES) return tooLarge();
   const text = await req.text();
@@ -71,6 +74,8 @@ export async function POST(req: NextRequest) {
 
 /** `?id=<id>` deletes one run; no `id` clears them all. */
 export async function DELETE(req: NextRequest) {
+  if (DEMO_MODE) return demoWriteBlocked();
+
   const id = req.nextUrl.searchParams.get("id");
   if (id !== null && !isValidGenHistoryId(id)) {
     return Response.json({ error: "Invalid id" }, { status: 400 });

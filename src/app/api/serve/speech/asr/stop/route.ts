@@ -3,6 +3,7 @@ import type { NextRequest } from "next/server";
 import { guardApi } from "@/lib/auth";
 import { DeployerClientError, engineDeployerCall, engineDeployerConfigured } from "@/lib/deployer-client";
 import type { AsrDeployStatus } from "@/lib/engine-deployer-types";
+import { DEMO_MODE, demoWriteBlocked } from "@/lib/demo";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -11,6 +12,7 @@ export const dynamic = "force-dynamic";
 export async function POST(req: NextRequest) {
   const denied = await guardApi(req);
   if (denied) return denied;
+  if (DEMO_MODE) return demoWriteBlocked((await import("@/lib/demo/deployer")).demoAsrStatus());
   if (!engineDeployerConfigured()) {
     return Response.json({ error: "Stopping the speech engine requires rantai-deployer (set DEPLOYER_URL and DEPLOYER_TOKEN)." }, { status: 503 });
   }

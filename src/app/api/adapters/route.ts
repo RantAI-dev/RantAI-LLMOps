@@ -12,6 +12,7 @@ import {
 import { listTrainedAdapters as listAvailable, type TrainedAdapter as Available } from "@/lib/trained-adapters";
 import { engineUrlVar, listEngines, listOpenAIModels, resolveEngine } from "@/lib/inference-engines";
 import { ADAPTER_NAME_RE, isSafeAdapterPath } from "@/lib/vllm-lora";
+import { DEMO_MODE, demoWriteBlocked } from "@/lib/demo";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -91,6 +92,8 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
+  if (DEMO_MODE) return demoWriteBlocked();
+
   let body: { action?: string; name?: string; path?: string; engine?: string };
   try {
     body = (await req.json()) as typeof body;

@@ -7,6 +7,7 @@ import { listDecisionEvalSets, readDecisionEvalSet } from "@/lib/decision-eval-s
 import { createDecisionEvalRun, listDecisionEvalRuns } from "@/lib/decision-eval-store";
 import { decisionConfigured, decisionPredict, decisionServerState } from "@/lib/decision-server";
 import { logServerError } from "@/lib/log";
+import { DEMO_MODE, demoWriteBlocked } from "@/lib/demo";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -28,6 +29,7 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const denied = await guardApi(req);
   if (denied) return denied;
+  if (DEMO_MODE) return demoWriteBlocked({ runId: (await import("@/lib/demo/evals")).DEMO_DECISION_RUN }); // opens the finished sample run
   let body: { model?: unknown; setId?: unknown };
   try {
     body = await req.json();

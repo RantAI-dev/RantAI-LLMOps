@@ -6,6 +6,7 @@ import { TTS_MAX_MODELS, type TtsDeployStatus } from "@/lib/engine-deployer-type
 import { fetchTrainingJob } from "@/lib/finetune";
 import { getHfToken } from "@/lib/settings-store";
 import { locateTrainedSpeechModels } from "@/lib/trained-speech-models";
+import { DEMO_MODE, demoWriteBlocked } from "@/lib/demo";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -38,6 +39,7 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const denied = await guardApi(req);
   if (denied) return denied;
+  if (DEMO_MODE) return demoWriteBlocked((await import("@/lib/demo/deployer")).demoTtsStatus());
   if (!engineDeployerConfigured()) {
     return Response.json({ error: "Deploying a text-to-speech model requires rantai-deployer (set DEPLOYER_URL and DEPLOYER_TOKEN)." }, { status: 503 });
   }
