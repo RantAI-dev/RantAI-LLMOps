@@ -98,3 +98,38 @@ vision trainer: Transformers 5.17 + PEFT 0.21 + torch 2.10 cu130, **no Unsloth**
 - Loss lines are printed as `{'loss': x, 'step': n}` (see the decision trainer note above).
 - Try a branch before merging: set `ASR_TRAINER_BRANCH=<branch>` on the frontend.
 - Tests, no GPU or torch needed (numpy for the data tests): `python -m pytest trainers/whisper-asr-train`.
+
+## `vits-tts-train/` (voice fine-tuning, MMS-TTS)
+
+Fine-tunes **facebook/mms-tts-ind** (VITS, about 36M parameters, 16 kHz, one speaker) to speak like one voice
+(docs/RENCANA-TTS.md). The Orpheus/CSM trainer of the Transformer Lab gallery stays for 3B audio models; this one is a
+plain PyTorch GAN loop (generator + the official Meta discriminator `D_100000.pth`, 561 MB, downloaded once into
+`$RANTAI_CACHE_DIR` or `~/.cache/rantai`) on the same stack as the ASR trainer: torch 2.10 cu130, transformers 5.17
+(checked on CPU: a model saved by it loads and speaks under transformers 5.6.0, the TTS server's version), no
+accelerate `Trainer`, no Unsloth.
+
+- Origin: the training model and losses are adapted from `ylacombe/finetune-hf-vits` at commit `6f3f51f` (**MIT**,
+  `vits_training/LICENSE-finetune-hf-vits`), itself derived from transformers' VITS (Apache-2.0). The list of changes
+  is in `train.py`'s docstring (one patched line in the config for transformers 5, a numpy fallback for the Cython
+  alignment, the discriminator detached in memory, `weights_only=True`, no resume).
+- Data: a speech JSONL (`{"audio", "text", "speaker"?}` + `audio/`, optional `eval.jsonl`) or a Hugging Face id with an
+  Audio column (`speaker_column` + `speaker_value` keep one voice). Clips of 0.5 to 20 s are resampled to 16 kHz;
+  at least 40 usable training clips are needed; without `eval.jsonl` 5 % (8 to 20 clips) are held out.
+  `scripts/speech/make_tts_dataset.py` builds the demo set (INDspeech_NEWS_TTS, one female speaker) and
+  `scripts/speech/make_tts_eval_set.py` the FLEURS sentence lists of the TTS evaluation.
+- Text: MMS-TTS-ind has 35 symbols (no q, x, 3, 7, 8, 9). `tts_train_utils.normalize_text_id` spells numbers out in
+  Indonesian, maps q to k and x to ks, strips accents and drops what the vocabulary cannot say (counted and logged).
+  The TTS server copies `number_to_words_id`, `normalize_text_id` and `split_sentences` verbatim and reads the same
+  `fixtures/id_numbers.json` and `fixtures/id_text_cases.json`.
+- Outputs: a whole VITS model (generator only, plain weights) under the job model name `vits_tts_model`, with
+  `rantai_speech.json` (`{kind: "tts", arch: "vits", base, language, sample_rate: 16000, merged: true, dtype,
+  train_rows, train_seconds, holdout_rows, speaker, transformers_version, trainer, created_at}`, which the deployer scan
+  reads), and the artifacts `sample_default_before_training.wav`, `sample_default_after_training.wav`,
+  `sample_dataset_before_training.wav`, `sample_dataset_after_training.wav`, `tts_train.json` and `training_config.json`.
+  `check_saved` refuses a folder without weights, tokenizer or marker.
+- Loss lines are printed as `{'loss': x, 'step': n}` (see the decision trainer note above).
+- **Licences:** MMS-TTS is CC-BY-NC 4.0 and the demo dataset CC-BY-NC-SA 4.0: a voice trained here is for demos and
+  internal use, not for a product. The UI says so next to the base model.
+- Try a branch before merging: set `TTS_TRAINER_BRANCH=<branch>` on the frontend.
+- Tests (numpy, soundfile and soxr; torch only for the alignment test): `python -m pytest trainers/vits-tts-train`;
+  a CPU smoke of the whole pipeline on a ZIP: `python trainers/vits-tts-train/smoke_cpu.py --dataset indspeech-tts-smoke.zip --steps 20`.
