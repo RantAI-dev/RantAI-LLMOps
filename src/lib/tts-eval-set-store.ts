@@ -64,8 +64,8 @@ const checkId = (id: string): void => {
   if (!ID.test(id)) throw new TtsEvalSetError(`Invalid text set id: ${JSON.stringify(id)}`, 400);
 };
 
-const root = () => path.join(dataDir(), "tts-eval-sets");
-const setDir = (id: string) => path.join(root(), id);
+const root = () => path.join(/*turbopackIgnore: true*/ dataDir(), "tts-eval-sets");
+const setDir = (id: string) => path.join(/*turbopackIgnore: true*/ root(), id);
 
 /**
  * Parse the JSONL text of an upload into rows. Throws `TtsEvalSetError` naming the first bad line. Blank lines are
@@ -121,13 +121,13 @@ export async function createTtsEvalSet(input: { name: string; language?: string;
     rowsWithDigits: rows.filter((r) => /\d/.test(r.text)).length,
     createdAt: Date.now(),
   };
-  await fs.mkdir(root(), { recursive: true });
-  const tmp = path.join(root(), `.tmp-${crypto.randomUUID()}`);
+  await fs.mkdir(/*turbopackIgnore: true*/ root(), { recursive: true });
+  const tmp = path.join(/*turbopackIgnore: true*/ root(), `.tmp-${crypto.randomUUID()}`);
   try {
-    await atomicWrite(path.join(tmp, "rows.jsonl"), rows.map((r) => JSON.stringify(r)).join("\n") + "\n");
-    await atomicWrite(path.join(tmp, "meta.json"), JSON.stringify(set));
+    await atomicWrite(path.join(/*turbopackIgnore: true*/ tmp, "rows.jsonl"), rows.map((r) => JSON.stringify(r)).join("\n") + "\n");
+    await atomicWrite(path.join(/*turbopackIgnore: true*/ tmp, "meta.json"), JSON.stringify(set));
     try {
-      await fs.rename(tmp, setDir(id));
+      await fs.rename(/*turbopackIgnore: true*/ tmp, setDir(id));
     } catch (err) {
       const code = (err as NodeJS.ErrnoException).code;
       // Another upload with the same name won the race.
@@ -136,7 +136,7 @@ export async function createTtsEvalSet(input: { name: string; language?: string;
     }
     return set;
   } catch (err) {
-    await fs.rm(tmp, { recursive: true, force: true }).catch(() => {});
+    await fs.rm(/*turbopackIgnore: true*/ tmp, { recursive: true, force: true }).catch(() => {});
     throw err;
   }
 }
@@ -149,7 +149,7 @@ export function ttsEvalSetWarning(set: Pick<TtsEvalSet, "rowsWithDigits">): stri
 
 async function exists(p: string): Promise<boolean> {
   try {
-    await fs.access(p);
+    await fs.access(/*turbopackIgnore: true*/ p);
     return true;
   } catch {
     return false;
@@ -159,7 +159,7 @@ async function exists(p: string): Promise<boolean> {
 export async function listTtsEvalSets(): Promise<TtsEvalSet[]> {
   let names: string[];
   try {
-    names = await fs.readdir(root());
+    names = await fs.readdir(/*turbopackIgnore: true*/ root());
   } catch {
     return [];
   }
@@ -167,7 +167,7 @@ export async function listTtsEvalSets(): Promise<TtsEvalSet[]> {
   for (const n of names) {
     if (!ID.test(n)) continue; // scratch folders (.tmp-*) and strangers
     try {
-      sets.push(JSON.parse(await fs.readFile(path.join(root(), n, "meta.json"), "utf8")) as TtsEvalSet);
+      sets.push(JSON.parse(await fs.readFile(/*turbopackIgnore: true*/ path.join(/*turbopackIgnore: true*/ root(), n, "meta.json"), "utf8")) as TtsEvalSet);
     } catch {
       /* a folder without a readable meta.json is not a set */
     }
@@ -179,7 +179,7 @@ export async function listTtsEvalSets(): Promise<TtsEvalSet[]> {
 export async function getTtsEvalSet(id: string): Promise<TtsEvalSet | null> {
   checkId(id);
   try {
-    return JSON.parse(await fs.readFile(path.join(setDir(id), "meta.json"), "utf8")) as TtsEvalSet;
+    return JSON.parse(await fs.readFile(/*turbopackIgnore: true*/ path.join(/*turbopackIgnore: true*/ setDir(id), "meta.json"), "utf8")) as TtsEvalSet;
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code !== "ENOENT") console.error("[tts-eval-sets] read failed:", err);
     return null;
@@ -190,7 +190,7 @@ export async function getTtsEvalSet(id: string): Promise<TtsEvalSet | null> {
 export async function readTtsEvalRows(id: string): Promise<TtsEvalRow[] | null> {
   checkId(id);
   try {
-    const text = await fs.readFile(path.join(setDir(id), "rows.jsonl"), "utf8");
+    const text = await fs.readFile(/*turbopackIgnore: true*/ path.join(/*turbopackIgnore: true*/ setDir(id), "rows.jsonl"), "utf8");
     return text
       .split("\n")
       .filter(Boolean)
@@ -203,5 +203,5 @@ export async function readTtsEvalRows(id: string): Promise<TtsEvalRow[] | null> 
 
 export async function deleteTtsEvalSet(id: string): Promise<void> {
   checkId(id);
-  await fs.rm(setDir(id), { recursive: true, force: true });
+  await fs.rm(/*turbopackIgnore: true*/ setDir(id), { recursive: true, force: true });
 }

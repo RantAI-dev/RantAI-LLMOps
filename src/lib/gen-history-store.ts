@@ -35,7 +35,7 @@ export const GEN_HISTORY_MAX_LABEL = 300;
 /** Bytes of one serialised entry. */
 export const GEN_HISTORY_MAX_ENTRY_BYTES = 1_000_000;
 
-const file = () => path.join(dataDir(), "gen-history.json");
+const file = () => path.join(/*turbopackIgnore: true*/ dataDir(), "gen-history.json");
 
 const ID_RE = /^[A-Za-z0-9-]{1,100}$/;
 
@@ -98,7 +98,7 @@ function isEntry(v: unknown): v is GenHistoryEntry {
 
 async function readAll(): Promise<GenHistoryEntry[]> {
   try {
-    const parsed = JSON.parse(await fs.readFile(file(), "utf8")) as unknown;
+    const parsed = JSON.parse(await fs.readFile(/*turbopackIgnore: true*/ file(), "utf8")) as unknown;
     return Array.isArray(parsed) ? parsed.filter(isEntry) : [];
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code !== "ENOENT") console.error("[gen-history] read failed:", err);

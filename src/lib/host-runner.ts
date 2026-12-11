@@ -20,6 +20,11 @@ import { execFile, spawn } from "node:child_process";
 
 import { redactSecrets } from "@/lib/redact";
 
+// The program to run is only known at runtime (HOST_RUNNER, WSL_DISTRO). Called with spread arguments so the bundler's
+// file tracer does not read the dynamic command as a path and pull the whole project into every function.
+const execFileDynamic = ((...args: unknown[]) => Reflect.apply(execFile, undefined, args)) as typeof execFile;
+const spawnDynamic = ((...args: unknown[]) => Reflect.apply(spawn, undefined, args)) as typeof spawn;
+
 /** "wsl" (default), "docker", "sidecar", or "local". */
 const HOST_RUNNER = process.env.HOST_RUNNER ?? "wsl";
 const WSL_DISTRO = process.env.WSL_DISTRO ?? "Ubuntu";
@@ -167,7 +172,7 @@ export function runHostScript(
   if (HOST_RUNNER === "sidecar") return runViaSidecar(fullCmd, undefined, opts);
   const { file, argv } = hostArgv(fullCmd);
   return new Promise((resolve, reject) => {
-    execFile(
+    execFileDynamic(
       file,
       argv,
       { timeout: opts.timeoutMs ?? 9 * 60_000, maxBuffer: 16 * 1024 * 1024 },
@@ -199,7 +204,7 @@ export function runHostScriptStream(
   if (HOST_RUNNER === "sidecar") return runViaSidecar(fullCmd, onLine, opts);
   const { file, argv } = hostArgv(fullCmd);
   return new Promise((resolve, reject) => {
-    const child = spawn(file, argv, { windowsHide: true });
+    const child = spawnDynamic(file, argv, { windowsHide: true });
     let stdout = "";
     let stderr = "";
     let buf = "";

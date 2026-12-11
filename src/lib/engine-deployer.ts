@@ -104,7 +104,7 @@ export function readHostMemory(dockerMemTotal?: number): { totalBytes: number; a
 export function readHostDisk(): { totalBytes: number; freeBytes: number } {
   const target = process.env.DEPLOYER_DISK_PATH || "/";
   try {
-    const st = statfsSync(target);
+    const st = statfsSync(/*turbopackIgnore: true*/ target);
     return {
       totalBytes: Number(st.bsize) * Number(st.blocks),
       freeBytes: Number(st.bsize) * Number(st.bavail),

@@ -46,7 +46,7 @@ export class ChatImageError extends Error {
 }
 
 export function chatImagesDir(): string {
-  return path.join(dataDir(), "chat-images");
+  return path.join(/*turbopackIgnore: true*/ dataDir(), "chat-images");
 }
 
 /** The real type of the bytes by magic number (a declared MIME is never trusted on its own). */
@@ -63,10 +63,10 @@ export function sniffImageMime(b: Uint8Array): string | null {
 
 /** Same pattern as `json-dir-store.atomicWrite` (temp file, then rename), for bytes. */
 async function atomicWriteBytes(file: string, data: Uint8Array): Promise<void> {
-  await fs.mkdir(path.dirname(file), { recursive: true });
+  await fs.mkdir(/*turbopackIgnore: true*/ path.dirname(file), { recursive: true });
   const tmp = `${file}.${process.pid}.${crypto.randomUUID()}.tmp`;
-  await fs.writeFile(tmp, data);
-  await fs.rename(tmp, file);
+  await fs.writeFile(/*turbopackIgnore: true*/ tmp, data);
+  await fs.rename(/*turbopackIgnore: true*/ tmp, file);
 }
 
 export const chatImageRef = (sha: string) => `${IMAGE_REF_PREFIX}${sha}`;
@@ -89,11 +89,11 @@ export async function saveChatImage(
     throw new ChatImageError(`Image larger than ${Math.round(maxImageBytes / 1024 / 1024)} MB`, 413);
   }
   const sha = crypto.createHash("sha256").update(bytes).digest("hex");
-  const file = path.join(chatImagesDir(), `${sha}.${EXT[mime]}`);
+  const file = path.join(/*turbopackIgnore: true*/ chatImagesDir(), `${sha}.${EXT[mime]}`);
   try {
     // Same picture again: keep the file, restart its age so pruning does not take it from under a new chat.
     const now = new Date();
-    await fs.utimes(file, now, now);
+    await fs.utimes(/*turbopackIgnore: true*/ file, now, now);
   } catch {
     await atomicWriteBytes(file, bytes);
   }
@@ -105,7 +105,7 @@ export async function readChatImage(sha: string): Promise<{ bytes: Buffer; mime:
   if (!SHA_RE.test(sha)) return null;
   for (const [ext, mime] of Object.entries(MIME_BY_EXT)) {
     try {
-      return { bytes: await fs.readFile(path.join(chatImagesDir(), `${sha}.${ext}`)), mime };
+      return { bytes: await fs.readFile(/*turbopackIgnore: true*/ path.join(/*turbopackIgnore: true*/ chatImagesDir(), `${sha}.${ext}`)), mime };
     } catch {
       /* try the next extension */
     }
@@ -171,7 +171,7 @@ export async function pruneChatImages(
     const days = Math.max(MIN_PRUNE_AGE_DAYS, opts.minAgeDays ?? (Number.isFinite(envDays) && envDays > 0 ? envDays : 0));
     let names: string[];
     try {
-      names = await fs.readdir(chatImagesDir());
+      names = await fs.readdir(/*turbopackIgnore: true*/ chatImagesDir());
     } catch {
       return { deleted: 0, kept: 0 }; // no directory, nothing to do
     }
@@ -179,9 +179,9 @@ export async function pruneChatImages(
     const tmps = names.filter((n) => n.endsWith(".tmp"));
     // Leftovers of an interrupted write: a day is more than enough for any live upload.
     for (const t of tmps) {
-      const f = path.join(chatImagesDir(), t);
-      const st = await fs.stat(f).catch(() => null);
-      if (st && now - st.mtimeMs > DAY_MS) await fs.rm(f, { force: true });
+      const f = path.join(/*turbopackIgnore: true*/ chatImagesDir(), t);
+      const st = await fs.stat(/*turbopackIgnore: true*/ f).catch(() => null);
+      if (st && now - st.mtimeMs > DAY_MS) await fs.rm(/*turbopackIgnore: true*/ f, { force: true });
     }
     if (files.length === 0) return { deleted: 0, kept: 0 };
 
@@ -197,10 +197,10 @@ export async function pruneChatImages(
     let deleted = 0;
     for (const n of files) {
       if (used.has(n.slice(0, 64))) continue;
-      const f = path.join(chatImagesDir(), n);
-      const st = await fs.stat(f).catch(() => null);
+      const f = path.join(/*turbopackIgnore: true*/ chatImagesDir(), n);
+      const st = await fs.stat(/*turbopackIgnore: true*/ f).catch(() => null);
       if (!st || now - st.mtimeMs < days * DAY_MS) continue;
-      await fs.rm(f, { force: true });
+      await fs.rm(/*turbopackIgnore: true*/ f, { force: true });
       deleted += 1;
     }
     return { deleted, kept: files.length - deleted };

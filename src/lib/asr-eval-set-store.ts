@@ -83,8 +83,8 @@ const checkId = (id: string): void => {
   if (!ID.test(id)) throw new AsrEvalSetError(`Invalid eval set id: ${JSON.stringify(id)}`, 400);
 };
 
-const root = () => path.join(dataDir(), "asr-eval-sets");
-const setDir = (id: string) => path.join(root(), id);
+const root = () => path.join(/*turbopackIgnore: true*/ dataDir(), "asr-eval-sets");
+const setDir = (id: string) => path.join(/*turbopackIgnore: true*/ root(), id);
 const mb = (bytes: number) => `${Math.round((bytes / 1024 / 1024) * 10) / 10} MB`;
 
 const isJunk = (name: string) => name.endsWith("/") || name.startsWith("__MACOSX/") || /(^|\/)(\.DS_Store|Thumbs\.db)$/.test(name);
@@ -180,8 +180,8 @@ export async function createAsrEvalSetFromZip(input: { name: string; language: s
   if (declared > lim.maxBytes) throw new AsrEvalSetError(`The audio adds up to more than ${mb(lim.maxBytes)}`, 413);
 
   // Written into a scratch folder first, then renamed into place.
-  await fs.mkdir(root(), { recursive: true });
-  const tmp = path.join(root(), `.tmp-${crypto.randomUUID()}`);
+  await fs.mkdir(/*turbopackIgnore: true*/ root(), { recursive: true });
+  const tmp = path.join(/*turbopackIgnore: true*/ root(), `.tmp-${crypto.randomUUID()}`);
   try {
     let total = 0;
     let seconds = 0;
@@ -207,14 +207,14 @@ export async function createAsrEvalSetFromZip(input: { name: string; language: s
       seconds += info.durationSec;
       const dest = audioPath(tmp, p);
       if (!dest) throw new AsrEvalSetError(`${p} is not a valid audio path`);
-      await fs.mkdir(path.dirname(dest), { recursive: true });
-      await fs.writeFile(dest, bytes);
+      await fs.mkdir(/*turbopackIgnore: true*/ path.dirname(dest), { recursive: true });
+      await fs.writeFile(/*turbopackIgnore: true*/ dest, bytes);
     }
     const set: AsrEvalSet = { id, name, language, rows: rows.length, audioSeconds: Math.round(seconds * 10) / 10, source: "upload", createdAt: Date.now() };
-    await atomicWrite(path.join(tmp, "rows.jsonl"), rows.map((r) => JSON.stringify(r)).join("\n") + "\n");
-    await atomicWrite(path.join(tmp, "meta.json"), JSON.stringify(set));
+    await atomicWrite(path.join(/*turbopackIgnore: true*/ tmp, "rows.jsonl"), rows.map((r) => JSON.stringify(r)).join("\n") + "\n");
+    await atomicWrite(path.join(/*turbopackIgnore: true*/ tmp, "meta.json"), JSON.stringify(set));
     try {
-      await fs.rename(tmp, setDir(id));
+      await fs.rename(/*turbopackIgnore: true*/ tmp, setDir(id));
     } catch (err) {
       const code = (err as NodeJS.ErrnoException).code;
       // Another upload with the same name won the race.
@@ -223,14 +223,14 @@ export async function createAsrEvalSetFromZip(input: { name: string; language: s
     }
     return set;
   } catch (err) {
-    await fs.rm(tmp, { recursive: true, force: true }).catch(() => {});
+    await fs.rm(/*turbopackIgnore: true*/ tmp, { recursive: true, force: true }).catch(() => {});
     throw err;
   }
 }
 
 async function exists(p: string): Promise<boolean> {
   try {
-    await fs.access(p);
+    await fs.access(/*turbopackIgnore: true*/ p);
     return true;
   } catch {
     return false;
@@ -248,7 +248,7 @@ function audioPath(base: string, relpath: string): string | null {
 export async function listAsrEvalSets(): Promise<AsrEvalSet[]> {
   let names: string[];
   try {
-    names = await fs.readdir(root());
+    names = await fs.readdir(/*turbopackIgnore: true*/ root());
   } catch {
     return [];
   }
@@ -256,7 +256,7 @@ export async function listAsrEvalSets(): Promise<AsrEvalSet[]> {
   for (const n of names) {
     if (!ID.test(n)) continue; // scratch folders (.tmp-*) and strangers
     try {
-      sets.push(JSON.parse(await fs.readFile(path.join(root(), n, "meta.json"), "utf8")) as AsrEvalSet);
+      sets.push(JSON.parse(await fs.readFile(/*turbopackIgnore: true*/ path.join(/*turbopackIgnore: true*/ root(), n, "meta.json"), "utf8")) as AsrEvalSet);
     } catch {
       /* a folder without a readable meta.json is not a set */
     }
@@ -268,7 +268,7 @@ export async function listAsrEvalSets(): Promise<AsrEvalSet[]> {
 export async function getAsrEvalSet(id: string): Promise<AsrEvalSet | null> {
   checkId(id);
   try {
-    return JSON.parse(await fs.readFile(path.join(setDir(id), "meta.json"), "utf8")) as AsrEvalSet;
+    return JSON.parse(await fs.readFile(/*turbopackIgnore: true*/ path.join(/*turbopackIgnore: true*/ setDir(id), "meta.json"), "utf8")) as AsrEvalSet;
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code !== "ENOENT") console.error("[asr-eval-sets] read failed:", err);
     return null;
@@ -279,7 +279,7 @@ export async function getAsrEvalSet(id: string): Promise<AsrEvalSet | null> {
 export async function readAsrEvalRows(id: string): Promise<AsrEvalRow[] | null> {
   checkId(id);
   try {
-    const text = await fs.readFile(path.join(setDir(id), "rows.jsonl"), "utf8");
+    const text = await fs.readFile(/*turbopackIgnore: true*/ path.join(/*turbopackIgnore: true*/ setDir(id), "rows.jsonl"), "utf8");
     return text
       .split("\n")
       .filter(Boolean)
@@ -299,9 +299,9 @@ export async function readAsrEvalAudio(id: string, relpath: string): Promise<Uin
   const file = audioPath(setDir(id), relpath);
   if (!file) return null;
   try {
-    const st = await fs.lstat(file);
+    const st = await fs.lstat(/*turbopackIgnore: true*/ file);
     if (!st.isFile()) return null;
-    return new Uint8Array(await fs.readFile(file));
+    return new Uint8Array(await fs.readFile(/*turbopackIgnore: true*/ file));
   } catch {
     return null;
   }
@@ -309,5 +309,5 @@ export async function readAsrEvalAudio(id: string, relpath: string): Promise<Uin
 
 export async function deleteAsrEvalSet(id: string): Promise<void> {
   checkId(id);
-  await fs.rm(setDir(id), { recursive: true, force: true });
+  await fs.rm(/*turbopackIgnore: true*/ setDir(id), { recursive: true, force: true });
 }

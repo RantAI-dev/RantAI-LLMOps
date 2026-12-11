@@ -61,9 +61,9 @@ const store = createJsonDirStore<TtsEvalRun>({
 const RUN_ID = /^[A-Za-z0-9-]+$/;
 const runDir = (id: string) => {
   if (!RUN_ID.test(id)) throw new Error(`Invalid id: ${JSON.stringify(id)}`);
-  return path.join(dataDir(), DIR, id);
+  return path.join(/*turbopackIgnore: true*/ dataDir(), DIR, id);
 };
-const audioFile = (id: string, n: number) => path.join(runDir(id), "audio", `${n}.wav`);
+const audioFile = (id: string, n: number) => path.join(/*turbopackIgnore: true*/ runDir(id), "audio", `${n}.wav`);
 
 export async function createTtsEvalRun(input: {
   setId: string;
@@ -98,7 +98,7 @@ export const listTtsEvalRuns = async (): Promise<TtsEvalRunSummary[]> => (await 
 export async function deleteTtsEvalRun(id: string): Promise<void> {
   const dir = runDir(id);
   await store.remove(id);
-  await fs.rm(dir, { recursive: true, force: true });
+  await fs.rm(/*turbopackIgnore: true*/ dir, { recursive: true, force: true });
 }
 
 /** Keep the newest runs (a run still going is never pruned); their audio goes with them. */
@@ -118,20 +118,20 @@ export async function pruneTtsEvalRuns(): Promise<void> {
 export async function saveTtsEvalAudio(id: string, n: number, wav: Uint8Array): Promise<void> {
   if (!Number.isInteger(n) || n < 0) throw new Error(`Invalid case number: ${n}`);
   try {
-    await fs.access(path.join(dataDir(), DIR, `${id}.json`));
+    await fs.access(/*turbopackIgnore: true*/ path.join(/*turbopackIgnore: true*/ dataDir(), DIR, `${id}.json`));
   } catch {
     return;
   }
   const file = audioFile(id, n);
-  await fs.mkdir(path.dirname(file), { recursive: true });
-  await fs.writeFile(file, wav);
+  await fs.mkdir(/*turbopackIgnore: true*/ path.dirname(file), { recursive: true });
+  await fs.writeFile(/*turbopackIgnore: true*/ file, wav);
 }
 
 /** The audio of sentence `n` of a run, or null when it is not there. Throws on an invalid run id or case number. */
 export async function readTtsEvalAudio(id: string, n: number): Promise<Uint8Array | null> {
   if (!Number.isInteger(n) || n < 0) throw new Error(`Invalid case number: ${n}`);
   try {
-    return new Uint8Array(await fs.readFile(audioFile(id, n)));
+    return new Uint8Array(await fs.readFile(/*turbopackIgnore: true*/ audioFile(id, n)));
   } catch {
     return null;
   }

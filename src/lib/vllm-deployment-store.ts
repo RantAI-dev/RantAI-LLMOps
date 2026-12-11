@@ -7,7 +7,7 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
 
-const DATA_DIR = process.env.RANTAI_DATA_DIR ?? path.join(process.cwd(), ".rantai-data");
+const DATA_DIR = process.env.RANTAI_DATA_DIR ?? path.join(/*turbopackIgnore: true*/ process.cwd(), ".rantai-data");
 
 export type VllmAdapter = { name: string; path: string };
 
@@ -35,11 +35,11 @@ export type VllmDeployment = {
 
 /** A one-deployment JSON store per engine (vLLM and SGLang keep separate files). */
 export function createDeploymentStore(fileName: string, tag: string) {
-  const file = path.join(DATA_DIR, fileName);
+  const file = path.join(/*turbopackIgnore: true*/ DATA_DIR, fileName);
   return {
     async read(): Promise<VllmDeployment | null> {
       try {
-        const raw = await fs.readFile(file, "utf8");
+        const raw = await fs.readFile(/*turbopackIgnore: true*/ file, "utf8");
         const d = JSON.parse(raw) as VllmDeployment;
         return d && typeof d.jobId === "string" ? d : null;
       } catch {
@@ -48,8 +48,8 @@ export function createDeploymentStore(fileName: string, tag: string) {
     },
     async write(d: VllmDeployment): Promise<void> {
       try {
-        await fs.mkdir(DATA_DIR, { recursive: true });
-        await fs.writeFile(file, JSON.stringify(d, null, 2), "utf8");
+        await fs.mkdir(/*turbopackIgnore: true*/ DATA_DIR, { recursive: true });
+        await fs.writeFile(/*turbopackIgnore: true*/ file, JSON.stringify(d, null, 2), "utf8");
       } catch (err) {
         console.error(`[${tag}] write failed:`, err);
         throw err;
@@ -57,7 +57,7 @@ export function createDeploymentStore(fileName: string, tag: string) {
     },
     async clear(): Promise<void> {
       try {
-        await fs.rm(file, { force: true });
+        await fs.rm(/*turbopackIgnore: true*/ file, { force: true });
       } catch {
         /* ignore */
       }

@@ -13,14 +13,14 @@ import path from "node:path";
 import type { Prompt, PromptSummary, PromptVersion } from "@/modules/prompts/types";
 import { atomicWrite } from "@/lib/json-dir-store";
 
-const DATA_DIR = process.env.RANTAI_DATA_DIR ?? path.join(process.cwd(), ".rantai-data");
-const PROMPTS_DIR = path.join(DATA_DIR, "prompts");
+const DATA_DIR = process.env.RANTAI_DATA_DIR ?? path.join(/*turbopackIgnore: true*/ process.cwd(), ".rantai-data");
+const PROMPTS_DIR = path.join(/*turbopackIgnore: true*/ DATA_DIR, "prompts");
 
 function promptFile(id: string): string {
   // ids are generated here (UUIDs), but this value reaches the filesystem, so
   // refuse anything that could escape the directory.
   if (!/^[A-Za-z0-9-]+$/.test(id)) throw new Error(`Invalid prompt id: ${JSON.stringify(id)}`);
-  return path.join(PROMPTS_DIR, `${id}.json`);
+  return path.join(/*turbopackIgnore: true*/ PROMPTS_DIR, `${id}.json`);
 }
 
 /** Drop the heavy `versions[]` body for cheap listing. */
@@ -59,7 +59,7 @@ export async function createPrompt(input: {
 export async function getPrompt(id: string): Promise<Prompt | null> {
   if (process.env.NEXT_PUBLIC_DEMO_MODE === "true") return (await import("@/lib/demo/stores")).demoPromptById(id);
   try {
-    return JSON.parse(await fs.readFile(promptFile(id), "utf8")) as Prompt;
+    return JSON.parse(await fs.readFile(/*turbopackIgnore: true*/ promptFile(id), "utf8")) as Prompt;
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code !== "ENOENT") console.error("[prompt-store] read failed:", err);
     return null;
@@ -75,7 +75,7 @@ export async function listPrompts(): Promise<PromptSummary[]> {
   if (process.env.NEXT_PUBLIC_DEMO_MODE === "true") return (await import("@/lib/demo/stores")).demoPromptSummaries();
   let names: string[];
   try {
-    names = await fs.readdir(PROMPTS_DIR);
+    names = await fs.readdir(/*turbopackIgnore: true*/ PROMPTS_DIR);
   } catch {
     return []; // no prompts yet
   }
@@ -83,7 +83,7 @@ export async function listPrompts(): Promise<PromptSummary[]> {
   for (const name of names) {
     if (!name.endsWith(".json")) continue;
     try {
-      out.push(summarize(JSON.parse(await fs.readFile(path.join(PROMPTS_DIR, name), "utf8")) as Prompt));
+      out.push(summarize(JSON.parse(await fs.readFile(/*turbopackIgnore: true*/ path.join(/*turbopackIgnore: true*/ PROMPTS_DIR, name), "utf8")) as Prompt));
     } catch {
       /* skip a corrupt/half-written file rather than failing the whole list */
     }
@@ -92,7 +92,7 @@ export async function listPrompts(): Promise<PromptSummary[]> {
 }
 
 export async function deletePrompt(id: string): Promise<void> {
-  await fs.rm(promptFile(id), { force: true });
+  await fs.rm(/*turbopackIgnore: true*/ promptFile(id), { force: true });
 }
 
 /** Find the most-recently-updated prompt with this exact name (names are not
@@ -101,7 +101,7 @@ export async function findPromptByName(name: string): Promise<Prompt | null> {
   if (process.env.NEXT_PUBLIC_DEMO_MODE === "true") return (await import("@/lib/demo/stores")).demoPromptByName(name);
   let names: string[];
   try {
-    names = await fs.readdir(PROMPTS_DIR);
+    names = await fs.readdir(/*turbopackIgnore: true*/ PROMPTS_DIR);
   } catch {
     return null;
   }
@@ -109,7 +109,7 @@ export async function findPromptByName(name: string): Promise<Prompt | null> {
   for (const file of names) {
     if (!file.endsWith(".json")) continue;
     try {
-      const p = JSON.parse(await fs.readFile(path.join(PROMPTS_DIR, file), "utf8")) as Prompt;
+      const p = JSON.parse(await fs.readFile(/*turbopackIgnore: true*/ path.join(/*turbopackIgnore: true*/ PROMPTS_DIR, file), "utf8")) as Prompt;
       if (p.name === name) matches.push(p);
     } catch {
       /* skip a corrupt/half-written file */

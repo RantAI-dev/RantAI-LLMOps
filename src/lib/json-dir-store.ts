@@ -14,15 +14,15 @@ import path from "node:path";
 export type StoredRecord = { id: string; status: string; updatedAt: number; error?: string };
 
 export function dataDir(): string {
-  return process.env.RANTAI_DATA_DIR ?? path.join(process.cwd(), ".rantai-data");
+  return process.env.RANTAI_DATA_DIR ?? path.join(/*turbopackIgnore: true*/ process.cwd(), ".rantai-data");
 }
 
 /** Write via a temp file + rename so a reader never sees a half-written file. */
 export async function atomicWrite(file: string, data: string): Promise<void> {
-  await fs.mkdir(path.dirname(file), { recursive: true });
+  await fs.mkdir(/*turbopackIgnore: true*/ path.dirname(file), { recursive: true });
   const tmp = `${file}.${process.pid}.${crypto.randomUUID()}.tmp`;
-  await fs.writeFile(tmp, data, "utf8");
-  await fs.rename(tmp, file);
+  await fs.writeFile(/*turbopackIgnore: true*/ tmp, data, "utf8");
+  await fs.rename(/*turbopackIgnore: true*/ tmp, file);
 }
 
 export function createJsonDirStore<T extends StoredRecord>(opts: {
@@ -34,11 +34,11 @@ export function createJsonDirStore<T extends StoredRecord>(opts: {
   heavy: ReadonlyArray<keyof T>;
   sortKey: keyof T & string;
 }) {
-  const dir = () => path.join(dataDir(), opts.dirName);
+  const dir = () => path.join(/*turbopackIgnore: true*/ dataDir(), opts.dirName);
   const file = (id: string) => {
     // ids are generated here (UUIDs), but this value reaches the filesystem: refuse anything that could escape.
     if (!/^[A-Za-z0-9-]+$/.test(id)) throw new Error(`Invalid id: ${JSON.stringify(id)}`);
-    return path.join(dir(), `${id}.json`);
+    return path.join(/*turbopackIgnore: true*/ dir(), `${id}.json`);
   };
   const derive = (rec: T): T =>
     rec.status === "running" && Date.now() - rec.updatedAt > opts.staleMs
@@ -54,7 +54,7 @@ export function createJsonDirStore<T extends StoredRecord>(opts: {
     async read(id: string): Promise<T | null> {
       const f = file(id);
       try {
-        return derive(JSON.parse(await fs.readFile(f, "utf8")) as T);
+        return derive(JSON.parse(await fs.readFile(/*turbopackIgnore: true*/ f, "utf8")) as T);
       } catch (err) {
         if ((err as NodeJS.ErrnoException).code !== "ENOENT") console.error(`[${opts.dirName}] read failed:`, err);
         return null;
@@ -63,7 +63,7 @@ export function createJsonDirStore<T extends StoredRecord>(opts: {
     /** Updates an existing record only: a record deleted meanwhile (a run still going) must not reappear. */
     async save(rec: T): Promise<void> {
       try {
-        await fs.access(file(rec.id));
+        await fs.access(/*turbopackIgnore: true*/ file(rec.id));
       } catch {
         return;
       }
@@ -73,7 +73,7 @@ export function createJsonDirStore<T extends StoredRecord>(opts: {
     async list(): Promise<Array<StoredRecord & Partial<T>>> {
       let names: string[];
       try {
-        names = await fs.readdir(dir());
+        names = await fs.readdir(/*turbopackIgnore: true*/ dir());
       } catch {
         return [];
       }
@@ -81,7 +81,7 @@ export function createJsonDirStore<T extends StoredRecord>(opts: {
       for (const name of names) {
         if (!name.endsWith(".json")) continue;
         try {
-          const rec = derive(JSON.parse(await fs.readFile(path.join(dir(), name), "utf8")) as T);
+          const rec = derive(JSON.parse(await fs.readFile(/*turbopackIgnore: true*/ path.join(/*turbopackIgnore: true*/ dir(), name), "utf8")) as T);
           for (const k of opts.heavy) delete (rec as Record<string, unknown>)[k as string];
           out.push(rec as StoredRecord & Partial<T>);
         } catch {
@@ -91,7 +91,7 @@ export function createJsonDirStore<T extends StoredRecord>(opts: {
       return out.sort((a, b) => Number((b as Record<string, unknown>)[opts.sortKey]) - Number((a as Record<string, unknown>)[opts.sortKey]));
     },
     async remove(id: string): Promise<void> {
-      await fs.rm(file(id), { force: true });
+      await fs.rm(/*turbopackIgnore: true*/ file(id), { force: true });
     },
     async prune(): Promise<void> {
       try {

@@ -96,8 +96,8 @@ const checkId = (id: string): void => {
   if (!ID.test(id)) throw new VlmEvalSetError(`Invalid eval set id: ${JSON.stringify(id)}`, 400);
 };
 
-const root = () => path.join(dataDir(), "vlm-eval-sets");
-const setDir = (id: string) => path.join(root(), id);
+const root = () => path.join(/*turbopackIgnore: true*/ dataDir(), "vlm-eval-sets");
+const setDir = (id: string) => path.join(/*turbopackIgnore: true*/ root(), id);
 
 const mb = (bytes: number) => `${Math.round((bytes / 1024 / 1024) * 10) / 10} MB`;
 
@@ -203,8 +203,8 @@ export async function createVlmEvalSetFromZip(input: {
   if (declared > lim.maxBytes) throw new VlmEvalSetError(`The images add up to more than ${mb(lim.maxBytes)}`, 413);
 
   // 4. Written into a scratch folder first, then renamed into place.
-  await fs.mkdir(root(), { recursive: true });
-  const tmp = path.join(root(), `.tmp-${crypto.randomUUID()}`);
+  await fs.mkdir(/*turbopackIgnore: true*/ root(), { recursive: true });
+  const tmp = path.join(/*turbopackIgnore: true*/ root(), `.tmp-${crypto.randomUUID()}`);
   try {
     let total = 0;
     for (const p of used) {
@@ -220,14 +220,14 @@ export async function createVlmEvalSetFromZip(input: {
       if (sniffed !== mimeForPath(p)) throw new VlmEvalSetError(`${p} is a ${sniffed.slice(6)} image, but its name says otherwise`);
       const dest = imagePath(tmp, p);
       if (!dest) throw new VlmEvalSetError(`${p} is not a valid image path`);
-      await fs.mkdir(path.dirname(dest), { recursive: true });
-      await fs.writeFile(dest, bytes);
+      await fs.mkdir(/*turbopackIgnore: true*/ path.dirname(dest), { recursive: true });
+      await fs.writeFile(/*turbopackIgnore: true*/ dest, bytes);
     }
     const set: VlmEvalSet = { id, name, scoring, rows: rows.length, images: used.length, source: "upload", createdAt: Date.now() };
-    await atomicWrite(path.join(tmp, "rows.jsonl"), rows.map((r) => JSON.stringify(r)).join("\n") + "\n");
-    await atomicWrite(path.join(tmp, "meta.json"), JSON.stringify(set));
+    await atomicWrite(path.join(/*turbopackIgnore: true*/ tmp, "rows.jsonl"), rows.map((r) => JSON.stringify(r)).join("\n") + "\n");
+    await atomicWrite(path.join(/*turbopackIgnore: true*/ tmp, "meta.json"), JSON.stringify(set));
     try {
-      await fs.rename(tmp, setDir(id));
+      await fs.rename(/*turbopackIgnore: true*/ tmp, setDir(id));
     } catch (err) {
       const code = (err as NodeJS.ErrnoException).code;
       // Another upload with the same name won the race.
@@ -236,14 +236,14 @@ export async function createVlmEvalSetFromZip(input: {
     }
     return set;
   } catch (err) {
-    await fs.rm(tmp, { recursive: true, force: true }).catch(() => {});
+    await fs.rm(/*turbopackIgnore: true*/ tmp, { recursive: true, force: true }).catch(() => {});
     throw err;
   }
 }
 
 async function exists(p: string): Promise<boolean> {
   try {
-    await fs.access(p);
+    await fs.access(/*turbopackIgnore: true*/ p);
     return true;
   } catch {
     return false;
@@ -261,7 +261,7 @@ function imagePath(base: string, relpath: string): string | null {
 export async function listVlmEvalSets(): Promise<VlmEvalSet[]> {
   let names: string[];
   try {
-    names = await fs.readdir(root());
+    names = await fs.readdir(/*turbopackIgnore: true*/ root());
   } catch {
     return [];
   }
@@ -269,7 +269,7 @@ export async function listVlmEvalSets(): Promise<VlmEvalSet[]> {
   for (const n of names) {
     if (!ID.test(n)) continue; // scratch folders (.tmp-*) and strangers
     try {
-      sets.push(JSON.parse(await fs.readFile(path.join(root(), n, "meta.json"), "utf8")) as VlmEvalSet);
+      sets.push(JSON.parse(await fs.readFile(/*turbopackIgnore: true*/ path.join(/*turbopackIgnore: true*/ root(), n, "meta.json"), "utf8")) as VlmEvalSet);
     } catch {
       /* a folder without a readable meta.json is not a set */
     }
@@ -281,7 +281,7 @@ export async function listVlmEvalSets(): Promise<VlmEvalSet[]> {
 export async function getVlmEvalSet(id: string): Promise<VlmEvalSet | null> {
   checkId(id);
   try {
-    return JSON.parse(await fs.readFile(path.join(setDir(id), "meta.json"), "utf8")) as VlmEvalSet;
+    return JSON.parse(await fs.readFile(/*turbopackIgnore: true*/ path.join(/*turbopackIgnore: true*/ setDir(id), "meta.json"), "utf8")) as VlmEvalSet;
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code !== "ENOENT") console.error("[vlm-eval-sets] read failed:", err);
     return null;
@@ -292,7 +292,7 @@ export async function getVlmEvalSet(id: string): Promise<VlmEvalSet | null> {
 export async function readVlmEvalRows(id: string): Promise<VlmEvalRow[] | null> {
   checkId(id);
   try {
-    const text = await fs.readFile(path.join(setDir(id), "rows.jsonl"), "utf8");
+    const text = await fs.readFile(/*turbopackIgnore: true*/ path.join(/*turbopackIgnore: true*/ setDir(id), "rows.jsonl"), "utf8");
     return text
       .split("\n")
       .filter(Boolean)
@@ -312,9 +312,9 @@ export async function readVlmEvalImage(id: string, relpath: string): Promise<{ b
   const file = imagePath(setDir(id), relpath);
   if (!file) return null;
   try {
-    const st = await fs.lstat(file);
+    const st = await fs.lstat(/*turbopackIgnore: true*/ file);
     if (!st.isFile()) return null;
-    const bytes = new Uint8Array(await fs.readFile(file));
+    const bytes = new Uint8Array(await fs.readFile(/*turbopackIgnore: true*/ file));
     const mime = sniffImageMime(bytes);
     return mime ? { bytes, mime } : null;
   } catch {
@@ -324,5 +324,5 @@ export async function readVlmEvalImage(id: string, relpath: string): Promise<{ b
 
 export async function deleteVlmEvalSet(id: string): Promise<void> {
   checkId(id);
-  await fs.rm(setDir(id), { recursive: true, force: true });
+  await fs.rm(/*turbopackIgnore: true*/ setDir(id), { recursive: true, force: true });
 }

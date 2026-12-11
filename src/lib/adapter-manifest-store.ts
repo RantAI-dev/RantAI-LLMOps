@@ -15,15 +15,15 @@ import path from "node:path";
 
 import type { LoraEngineId } from "@/lib/engine-lora";
 
-const DATA_DIR = process.env.RANTAI_DATA_DIR ?? path.join(process.cwd(), ".rantai-data");
+const DATA_DIR = process.env.RANTAI_DATA_DIR ?? path.join(/*turbopackIgnore: true*/ process.cwd(), ".rantai-data");
 const fileFor = (engine: LoraEngineId) =>
-  path.join(DATA_DIR, engine === "vllm" ? "adapter-manifest.json" : `adapter-manifest-${engine}.json`);
+  path.join(/*turbopackIgnore: true*/ DATA_DIR, engine === "vllm" ? "adapter-manifest.json" : `adapter-manifest-${engine}.json`);
 
 export type ManifestAdapter = { name: string; path: string };
 
 export async function readManifest(engine: LoraEngineId = "vllm"): Promise<ManifestAdapter[]> {
   try {
-    const raw = await fs.readFile(fileFor(engine), "utf8");
+    const raw = await fs.readFile(/*turbopackIgnore: true*/ fileFor(engine), "utf8");
     const parsed = JSON.parse(raw) as unknown;
     if (!Array.isArray(parsed)) return [];
     return parsed.filter(
@@ -38,8 +38,8 @@ export async function readManifest(engine: LoraEngineId = "vllm"): Promise<Manif
 }
 
 async function writeManifest(engine: LoraEngineId, items: ManifestAdapter[]): Promise<void> {
-  await fs.mkdir(DATA_DIR, { recursive: true });
-  await fs.writeFile(fileFor(engine), JSON.stringify(items, null, 2), "utf8");
+  await fs.mkdir(/*turbopackIgnore: true*/ DATA_DIR, { recursive: true });
+  await fs.writeFile(/*turbopackIgnore: true*/ fileFor(engine), JSON.stringify(items, null, 2), "utf8");
 }
 
 /** Remember an attached adapter (upsert by name — last path wins). */

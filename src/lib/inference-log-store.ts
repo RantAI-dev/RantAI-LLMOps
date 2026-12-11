@@ -15,8 +15,8 @@ import path from "node:path";
 import { DEMO_MODE } from "@/lib/demo";
 import { demoInferenceEvents, demoInferenceStats } from "@/lib/demo/traces";
 
-const DATA_DIR = process.env.RANTAI_DATA_DIR ?? path.join(process.cwd(), ".rantai-data");
-const FILE = path.join(DATA_DIR, "inference-log.jsonl");
+const DATA_DIR = process.env.RANTAI_DATA_DIR ?? path.join(/*turbopackIgnore: true*/ process.cwd(), ".rantai-data");
+const FILE = path.join(/*turbopackIgnore: true*/ DATA_DIR, "inference-log.jsonl");
 const MAX_READ = 5000;
 
 export type InferenceEvent = {
@@ -39,8 +39,8 @@ export type InferenceEvent = {
 export async function logInference(ev: InferenceEvent): Promise<void> {
   if (DEMO_MODE) return; // no filesystem on Vercel; the demo log is static fixtures
   try {
-    await fs.mkdir(DATA_DIR, { recursive: true });
-    await fs.appendFile(FILE, `${JSON.stringify(ev)}\n`, "utf8");
+    await fs.mkdir(/*turbopackIgnore: true*/ DATA_DIR, { recursive: true });
+    await fs.appendFile(/*turbopackIgnore: true*/ FILE, `${JSON.stringify(ev)}\n`, "utf8");
   } catch (err) {
     console.error("[inference-log] append failed:", err);
   }
@@ -49,7 +49,7 @@ export async function logInference(ev: InferenceEvent): Promise<void> {
 async function readEvents(): Promise<InferenceEvent[]> {
   let raw: string;
   try {
-    raw = await fs.readFile(FILE, "utf8");
+    raw = await fs.readFile(/*turbopackIgnore: true*/ FILE, "utf8");
   } catch {
     return [];
   }

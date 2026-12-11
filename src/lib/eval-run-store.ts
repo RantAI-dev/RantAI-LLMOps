@@ -47,8 +47,8 @@ export type EvalRun = {
 /** A run without its per-row cases — enough to list history cheaply. */
 export type EvalRunSummary = Omit<EvalRun, "cases">;
 
-const DATA_DIR = process.env.RANTAI_DATA_DIR ?? path.join(process.cwd(), ".rantai-data");
-const RUNS_DIR = path.join(DATA_DIR, "eval-runs");
+const DATA_DIR = process.env.RANTAI_DATA_DIR ?? path.join(/*turbopackIgnore: true*/ process.cwd(), ".rantai-data");
+const RUNS_DIR = path.join(/*turbopackIgnore: true*/ DATA_DIR, "eval-runs");
 /** A "running" run whose progress stopped this long ago lost its process (a
  *  container restart, say). Reporting it as still running would be a lie. */
 const STALE_MS = 5 * 60 * 1000;
@@ -59,7 +59,7 @@ function runFile(id: string): string {
   // ids are generated here (UUIDs), but this value reaches the filesystem, so
   // refuse anything that could escape the directory.
   if (!/^[A-Za-z0-9-]+$/.test(id)) throw new Error(`Invalid run id: ${JSON.stringify(id)}`);
-  return path.join(RUNS_DIR, `${id}.json`);
+  return path.join(/*turbopackIgnore: true*/ RUNS_DIR, `${id}.json`);
 }
 
 /** Surface a stalled run as interrupted rather than perpetually "running". */
@@ -97,7 +97,7 @@ export async function createEvalRun(input: {
 
 export async function readEvalRun(id: string): Promise<EvalRun | null> {
   try {
-    return withDerivedStatus(JSON.parse(await fs.readFile(runFile(id), "utf8")) as EvalRun);
+    return withDerivedStatus(JSON.parse(await fs.readFile(/*turbopackIgnore: true*/ runFile(id), "utf8")) as EvalRun);
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code !== "ENOENT") {
       console.error("[eval-run-store] read failed:", err);
@@ -114,7 +114,7 @@ export async function listEvalRuns(): Promise<EvalRunSummary[]> {
   if (process.env.NEXT_PUBLIC_DEMO_MODE === "true") return (await import("@/lib/demo/stores")).demoEvalRunSummaries();
   let names: string[];
   try {
-    names = await fs.readdir(RUNS_DIR);
+    names = await fs.readdir(/*turbopackIgnore: true*/ RUNS_DIR);
   } catch {
     return []; // no runs yet
   }
@@ -122,7 +122,7 @@ export async function listEvalRuns(): Promise<EvalRunSummary[]> {
   for (const name of names) {
     if (!name.endsWith(".json")) continue;
     try {
-      const raw = JSON.parse(await fs.readFile(path.join(RUNS_DIR, name), "utf8")) as EvalRun;
+      const raw = JSON.parse(await fs.readFile(/*turbopackIgnore: true*/ path.join(/*turbopackIgnore: true*/ RUNS_DIR, name), "utf8")) as EvalRun;
       const { cases: _cases, ...summary } = withDerivedStatus(raw);
       void _cases;
       runs.push(summary);
@@ -134,7 +134,7 @@ export async function listEvalRuns(): Promise<EvalRunSummary[]> {
 }
 
 export async function deleteEvalRun(id: string): Promise<void> {
-  await fs.rm(runFile(id), { force: true });
+  await fs.rm(/*turbopackIgnore: true*/ runFile(id), { force: true });
 }
 
 /** Drop the oldest runs beyond KEEP_RUNS. Best-effort: history is a convenience,

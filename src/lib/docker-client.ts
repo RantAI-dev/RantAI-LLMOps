@@ -20,7 +20,7 @@ const SOCKET = process.env.DOCKER_SOCKET ?? "/var/run/docker.sock";
 /** True when the Docker socket is present (feature can be used). */
 export function dockerAvailable(): boolean {
   try {
-    return existsSync(SOCKET);
+    return existsSync(/*turbopackIgnore: true*/ SOCKET);
   } catch {
     return false;
   }

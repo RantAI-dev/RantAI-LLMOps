@@ -31,9 +31,9 @@ export const MAX_EVAL_SET_BYTES = 20 * 1024 * 1024;
 const ID = /^[a-z0-9][a-z0-9-]{0,80}$/;
 const slugifyDatasetName = (name: string): string => name.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "").slice(0, 80);
 
-const dir = () => path.join(dataDir(), "decision-eval-sets");
-const metaFile = (id: string) => path.join(dir(), `${id}.json`);
-const dataFile = (id: string) => path.join(dir(), `${id}.jsonl`);
+const dir = () => path.join(/*turbopackIgnore: true*/ dataDir(), "decision-eval-sets");
+const metaFile = (id: string) => path.join(/*turbopackIgnore: true*/ dir(), `${id}.json`);
+const dataFile = (id: string) => path.join(/*turbopackIgnore: true*/ dir(), `${id}.jsonl`);
 
 export const isEvalSetId = (id: string): boolean => ID.test(id);
 
@@ -78,7 +78,7 @@ export async function saveDecisionEvalSet(input: {
 export async function listDecisionEvalSets(): Promise<DecisionEvalSet[]> {
   let names: string[];
   try {
-    names = await fs.readdir(dir());
+    names = await fs.readdir(/*turbopackIgnore: true*/ dir());
   } catch {
     return [];
   }
@@ -86,7 +86,7 @@ export async function listDecisionEvalSets(): Promise<DecisionEvalSet[]> {
   for (const n of names) {
     if (!n.endsWith(".json")) continue;
     try {
-      sets.push(JSON.parse(await fs.readFile(path.join(dir(), n), "utf8")) as DecisionEvalSet);
+      sets.push(JSON.parse(await fs.readFile(/*turbopackIgnore: true*/ path.join(/*turbopackIgnore: true*/ dir(), n), "utf8")) as DecisionEvalSet);
     } catch {
       /* skip a corrupt meta file */
     }
@@ -97,7 +97,7 @@ export async function listDecisionEvalSets(): Promise<DecisionEvalSet[]> {
 export async function readDecisionEvalSet(id: string): Promise<{ meta: DecisionEvalSet; jsonl: string } | null> {
   checkId(id);
   try {
-    const [meta, jsonl] = await Promise.all([fs.readFile(metaFile(id), "utf8"), fs.readFile(dataFile(id), "utf8")]);
+    const [meta, jsonl] = await Promise.all([fs.readFile(/*turbopackIgnore: true*/ metaFile(id), "utf8"), fs.readFile(/*turbopackIgnore: true*/ dataFile(id), "utf8")]);
     return { meta: JSON.parse(meta) as DecisionEvalSet, jsonl };
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code !== "ENOENT") console.error("[decision-eval-sets] read failed:", err);
@@ -108,7 +108,7 @@ export async function readDecisionEvalSet(id: string): Promise<{ meta: DecisionE
 export async function decisionEvalSetExists(id: string): Promise<boolean> {
   checkId(id);
   try {
-    await fs.access(metaFile(id));
+    await fs.access(/*turbopackIgnore: true*/ metaFile(id));
     return true;
   } catch {
     return false;
@@ -117,7 +117,7 @@ export async function decisionEvalSetExists(id: string): Promise<boolean> {
 
 export async function deleteDecisionEvalSet(id: string): Promise<void> {
   checkId(id);
-  await Promise.all([fs.rm(metaFile(id), { force: true }), fs.rm(dataFile(id), { force: true })]);
+  await Promise.all([fs.rm(/*turbopackIgnore: true*/ metaFile(id), { force: true }), fs.rm(/*turbopackIgnore: true*/ dataFile(id), { force: true })]);
 }
 
 /**

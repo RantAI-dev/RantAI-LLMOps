@@ -18,8 +18,8 @@ import { atomicWrite } from "@/lib/json-dir-store";
 export type ApiKey = { id: string; name: string; key: string; createdAt: number };
 export type GatewayStore = { deployedModels: string[]; apiKeys: ApiKey[] };
 
-const DATA_DIR = process.env.RANTAI_DATA_DIR ?? path.join(process.cwd(), ".rantai-data");
-const FILE = path.join(DATA_DIR, "gateway.json");
+const DATA_DIR = process.env.RANTAI_DATA_DIR ?? path.join(/*turbopackIgnore: true*/ process.cwd(), ".rantai-data");
+const FILE = path.join(/*turbopackIgnore: true*/ DATA_DIR, "gateway.json");
 /** The file the gateway container reads (GATEWAY_CONFIG_FILE on its side). Unset
  *  in local dev → we simply skip writing it. */
 const GATEWAY_CONFIG_PATH = process.env.GATEWAY_CONFIG_PATH ?? "";
@@ -43,7 +43,7 @@ function normalize(raw: unknown): GatewayStore {
 export async function readGatewayStore(): Promise<GatewayStore> {
   if (process.env.NEXT_PUBLIC_DEMO_MODE === "true") return (await import("@/lib/demo/stores")).demoGateway();
   try {
-    return normalize(JSON.parse(await fs.readFile(FILE, "utf8")));
+    return normalize(JSON.parse(await fs.readFile(/*turbopackIgnore: true*/ FILE, "utf8")));
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code !== "ENOENT") {
       console.error("[gateway-store] read failed:", err);
@@ -59,7 +59,7 @@ export async function writeGatewayStore(store: GatewayStore): Promise<GatewaySto
   // owner-only (0600). NOTE: we deliberately do NOT restrict GATEWAY_CONFIG_PATH
   // below — that file is read by the separate gateway container, and 0600 could
   // block its read (different UID) and break client auth.
-  await fs.chmod(FILE, 0o600).catch(() => {}); // best-effort (no-op on Windows dev)
+  await fs.chmod(/*turbopackIgnore: true*/ FILE, 0o600).catch(() => {}); // best-effort (no-op on Windows dev)
   // Push the minimal live config to the gateway's shared file (best-effort: a
   // failure here must not lose the UI edit already saved above).
   if (GATEWAY_CONFIG_PATH) {

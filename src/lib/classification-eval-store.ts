@@ -38,14 +38,14 @@ export type ClassEvalRun = {
 /** A run without its per-row cases — enough to list history cheaply. */
 export type ClassEvalRunSummary = Omit<ClassEvalRun, "cases">;
 
-const DATA_DIR = process.env.RANTAI_DATA_DIR ?? path.join(process.cwd(), ".rantai-data");
-const RUNS_DIR = path.join(DATA_DIR, "class-eval-runs");
+const DATA_DIR = process.env.RANTAI_DATA_DIR ?? path.join(/*turbopackIgnore: true*/ process.cwd(), ".rantai-data");
+const RUNS_DIR = path.join(/*turbopackIgnore: true*/ DATA_DIR, "class-eval-runs");
 const STALE_MS = 5 * 60 * 1000;
 const KEEP_RUNS = 30;
 
 function runFile(id: string): string {
   if (!/^[A-Za-z0-9-]+$/.test(id)) throw new Error(`Invalid run id: ${JSON.stringify(id)}`);
-  return path.join(RUNS_DIR, `${id}.json`);
+  return path.join(/*turbopackIgnore: true*/ RUNS_DIR, `${id}.json`);
 }
 
 function withDerivedStatus(run: ClassEvalRun): ClassEvalRun {
@@ -84,7 +84,7 @@ export async function createClassEvalRun(input: {
 
 export async function readClassEvalRun(id: string): Promise<ClassEvalRun | null> {
   try {
-    return withDerivedStatus(JSON.parse(await fs.readFile(runFile(id), "utf8")) as ClassEvalRun);
+    return withDerivedStatus(JSON.parse(await fs.readFile(/*turbopackIgnore: true*/ runFile(id), "utf8")) as ClassEvalRun);
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code !== "ENOENT") {
       console.error("[class-eval-store] read failed:", err);
@@ -101,7 +101,7 @@ export async function listClassEvalRuns(): Promise<ClassEvalRunSummary[]> {
   if (process.env.NEXT_PUBLIC_DEMO_MODE === "true") return (await import("@/lib/demo/stores")).demoClassRunSummaries();
   let names: string[];
   try {
-    names = await fs.readdir(RUNS_DIR);
+    names = await fs.readdir(/*turbopackIgnore: true*/ RUNS_DIR);
   } catch {
     return [];
   }
@@ -109,7 +109,7 @@ export async function listClassEvalRuns(): Promise<ClassEvalRunSummary[]> {
   for (const name of names) {
     if (!name.endsWith(".json")) continue;
     try {
-      const raw = JSON.parse(await fs.readFile(path.join(RUNS_DIR, name), "utf8")) as ClassEvalRun;
+      const raw = JSON.parse(await fs.readFile(/*turbopackIgnore: true*/ path.join(/*turbopackIgnore: true*/ RUNS_DIR, name), "utf8")) as ClassEvalRun;
       const { cases: _cases, ...summary } = withDerivedStatus(raw);
       void _cases;
       runs.push(summary);
@@ -121,7 +121,7 @@ export async function listClassEvalRuns(): Promise<ClassEvalRunSummary[]> {
 }
 
 export async function deleteClassEvalRun(id: string): Promise<void> {
-  await fs.rm(runFile(id), { force: true });
+  await fs.rm(/*turbopackIgnore: true*/ runFile(id), { force: true });
 }
 
 export async function pruneClassEvalRuns(): Promise<void> {
