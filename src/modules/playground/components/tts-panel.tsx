@@ -4,7 +4,10 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { AudioLines, Download, Loader2, Volume2 } from "lucide-react";
 
+import { DemoAudio, DemoAudioNotice } from "@/components/demo-audio";
 import { Button } from "@/components/ui/button";
+import { DEMO_MODE } from "@/lib/demo";
+import { DEMO_SPEAK_HEARD, DEMO_SPEAK_TEXT } from "@/lib/demo/speech";
 import { scoreUtterance } from "@/lib/speech-metrics";
 import { cn } from "@/lib/utils";
 import { useSpeechEngines } from "@/modules/playground/hooks/use-speech-engines";
@@ -25,7 +28,7 @@ export function TtsPanel() {
   const models = engines?.tts.models ?? [];
   const asrModels = engines?.asr.available ? engines.asr.models : [];
   const [model, setModel] = useState("");
-  const [text, setText] = useState(SAMPLE_TEXT);
+  const [text, setText] = useState(DEMO_MODE ? DEMO_SPEAK_TEXT : SAMPLE_TEXT);
   const [speed, setSpeed] = useState(1);
   const [seed, setSeed] = useState("");
   const [speaking, setSpeaking] = useState(false);
@@ -51,6 +54,13 @@ export function TtsPanel() {
 
   async function speak() {
     if (!activeModel || !trimmed || tooLong || !seedOk) return;
+    if (DEMO_MODE) {
+      // No audio is made online: show the result card with a disabled player and the one sentence pair that was measured.
+      setCheck(null);
+      setError(null);
+      setSpoken({ wav: new Uint8Array(0), url: "", audioSeconds: 0, latencyMs: 0, droppedChars: 0, text: trimmed });
+      return;
+    }
     setSpeaking(true);
     setError(null);
     setCheck(null);
@@ -86,6 +96,10 @@ export function TtsPanel() {
 
   async function runCheck() {
     if (!spoken || asrModels.length === 0) return;
+    if (DEMO_MODE) {
+      setCheck({ transcript: DEMO_SPEAK_HEARD, cer: scoreUtterance(spoken.text, DEMO_SPEAK_HEARD).cer, asrModel: asrModels[0]!.id });
+      return;
+    }
     setChecking(true);
     setError(null);
     try {
@@ -184,11 +198,16 @@ export function TtsPanel() {
           id="tts-text"
           value={text}
           onChange={(e) => setText(e.target.value)}
+          readOnly={DEMO_MODE}
           rows={4}
           aria-label="Text to speak"
           className="w-full resize-y rounded-md border border-border bg-background p-2.5 text-[13px] leading-5 text-ink outline-none focus:border-ring"
         />
-        <p className="mt-1 text-[11px] text-ink-soft">Indonesian. Numbers are read as words; characters the voice does not know are skipped.</p>
+        <p className="mt-1 text-[11px] text-ink-soft">
+          {DEMO_MODE
+            ? "The text is fixed in the online demo. Speak shows the result card without sound; on your server you type your own text and hear it."
+            : "Indonesian. Numbers are read as words; characters the voice does not know are skipped."}
+        </p>
 
         <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
           <label className="block">
@@ -229,19 +248,30 @@ export function TtsPanel() {
         <div className="rounded-xl border border-border bg-surface p-4">
           <div className="mb-1.5 flex items-center justify-between gap-2">
             <span className="text-[12px] font-medium text-ink">Audio</span>
-            <a
-              href={spoken.url}
-              download="speech.wav"
-              className="inline-flex h-7 items-center gap-1.5 rounded-md border border-border bg-background px-2 text-[12px] text-ink hover:bg-surface-2"
-            >
-              <Download className="size-3.5" aria-hidden /> Download
-            </a>
+            {DEMO_MODE ? null : (
+              <a
+                href={spoken.url}
+                download="speech.wav"
+                className="inline-flex h-7 items-center gap-1.5 rounded-md border border-border bg-background px-2 text-[12px] text-ink hover:bg-surface-2"
+              >
+                <Download className="size-3.5" aria-hidden /> Download
+              </a>
+            )}
           </div>
-          <audio controls src={spoken.url} className="w-full" aria-label="Spoken audio" />
-          <p className="mt-1.5 text-[11px] tabular-nums text-ink-soft">
-            Took {(spoken.latencyMs / 1000).toFixed(1)} s for {spoken.audioSeconds.toFixed(1)} s of audio (RTF{" "}
-            {spoken.audioSeconds > 0 ? (spoken.latencyMs / 1000 / spoken.audioSeconds).toFixed(2) : "—"})
-          </p>
+          {DEMO_MODE ? (
+            <div className="space-y-1.5">
+              <DemoAudio label="Spoken audio" />
+              <DemoAudioNotice />
+            </div>
+          ) : (
+            <audio controls src={spoken.url} className="w-full" aria-label="Spoken audio" />
+          )}
+          {DEMO_MODE ? null : (
+            <p className="mt-1.5 text-[11px] tabular-nums text-ink-soft">
+              Took {(spoken.latencyMs / 1000).toFixed(1)} s for {spoken.audioSeconds.toFixed(1)} s of audio (RTF{" "}
+              {spoken.audioSeconds > 0 ? (spoken.latencyMs / 1000 / spoken.audioSeconds).toFixed(2) : "—"})
+            </p>
+          )}
           {spoken.droppedChars > 0 ? (
             <p role="status" className="mt-1.5 rounded-md border border-warning/40 bg-warning/10 px-2.5 py-1.5 text-[11px] text-ink">
               {spoken.droppedChars} {spoken.droppedChars === 1 ? "character was" : "characters were"} skipped because this voice cannot say {spoken.droppedChars === 1 ? "it" : "them"}.

@@ -4,7 +4,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { strToU8, zipSync } from "fflate";
 import { ChevronDown, ChevronRight, Loader2, Mic, Plus, Trash2 } from "lucide-react";
 
+import { DEMO_AUDIO_NOTE, DemoAudio } from "@/components/demo-audio";
 import { Button } from "@/components/ui/button";
+import { DEMO_MODE } from "@/lib/demo";
 import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
 import { InfoTip } from "@/components/ui/tooltip";
@@ -26,6 +28,7 @@ const audioUrl = (setId: string, path: string) => `/api/evals/asr/sets/${encodeU
 /** A clip from a test set. Loads nothing until played; hidden-text fallback when the set (or the file) is gone. */
 function Clip({ setId, path }: { setId: string; path: string }) {
   const [broken, setBroken] = useState(false);
+  if (DEMO_MODE) return <DemoAudio label={`Clip ${path}`} />;
   if (broken) return <span className="text-[10px] text-ink-faint">audio unavailable</span>;
   return <audio controls preload="none" src={audioUrl(setId, path)} onError={() => setBroken(true)} className="h-8 w-44" aria-label={`Clip ${path}`} />;
 }
@@ -206,14 +209,29 @@ function Pairs({ title, pairs, setId, tone }: { title: string; pairs: AsrCasePai
 
 /** Two runs on the same test set (A the baseline, usually the base model; B the one being judged, usually the fine-tune). */
 function Compare({ a, b }: { a: AsrEvalRun; b: AsrEvalRun }) {
-  const result = useMemo(() => {
+  const local = useMemo(() => {
+    // The online demo has no per-clip data behind its runs, so the measured comparison comes from the server.
+    if (DEMO_MODE) return {} as { cmp?: AsrComparison; error?: string };
     try {
       return { cmp: compareAsrRuns(a, b) };
     } catch (err) {
       return { error: err instanceof AsrCompareError ? err.message : "These runs cannot be compared." };
     }
   }, [a, b]);
-  if (result.error || !result.cmp) return <p role="alert" className="text-[12px] text-warning">{result.error}</p>;
+  const [remote, setRemote] = useState<{ cmp?: AsrComparison; error?: string }>({});
+  useEffect(() => {
+    if (!DEMO_MODE) return;
+    let cancelled = false;
+    fetch(`/api/evals/asr/compare?a=${encodeURIComponent(a.id)}&b=${encodeURIComponent(b.id)}`, { cache: "no-store" })
+      .then((r) => r.json() as Promise<{ comparison?: AsrComparison; error?: string }>)
+      .then((d) => !cancelled && setRemote(d.comparison ? { cmp: d.comparison } : { error: d.error ?? "These runs cannot be compared." }))
+      .catch(() => !cancelled && setRemote({ error: "These runs cannot be compared." }));
+    return () => {
+      cancelled = true;
+    };
+  }, [a.id, b.id]);
+  const result = DEMO_MODE ? remote : local;
+  if (result.error || !result.cmp) return <p role="alert" className="text-[12px] text-warning">{result.error ?? "Loading the comparison…"}</p>;
   const cmp = result.cmp;
   const tone = cmp.verdict === "better" ? "text-success" : cmp.verdict === "worse" ? "text-danger" : "text-ink-soft";
   const ra = a.report;
@@ -582,6 +600,15 @@ export function AsrEval() {
 
   return (
     <div className="space-y-4">
+      {DEMO_MODE ? (
+        <div role="note" className="space-y-1 rounded-md border border-border bg-surface-2 px-3 py-2 text-[11px] text-ink-soft">
+          <p>
+            Demo data. The error rates, the response times and the paired comparison are measured results from a real test run; the clip rows and the
+            other details are illustrative.
+          </p>
+          <p>{DEMO_AUDIO_NOTE}</p>
+        </div>
+      ) : null}
       <div className="rounded-xl border border-border bg-surface p-4">
         <div className="mb-3 flex items-center gap-1.5">
           <Mic className="size-4 text-primary" aria-hidden />

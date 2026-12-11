@@ -63,7 +63,7 @@ function LoginForm() {
           <div>
             <div className="text-sm font-semibold text-primary">RantAI LLMOps</div>
             <div className="text-[12px] text-ink-soft">
-              {DEMO_MODE ? "Mode demo — akses terbuka" : "Sign in with your team password"}
+              {DEMO_MODE ? "Demo mode — open access, password is prefilled" : "Sign in with your team password"}
             </div>
           </div>
         </div>
@@ -83,7 +83,7 @@ function LoginForm() {
 
         {DEMO_MODE ? (
           <p className="mt-2 rounded-md bg-primary-soft px-3 py-2 text-[12px] text-primary">
-            🔓 Mode demo — password: <b>{DEMO_PASSWORD}</b> (sudah terisi, tinggal klik <b>Sign in</b>)
+            🔓 Demo mode — password: <b>{DEMO_PASSWORD}</b> (already filled in, just click <b>Sign in</b>)
           </p>
         ) : null}
 

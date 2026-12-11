@@ -6,6 +6,7 @@ import { AudioLines, Copy, Loader2, Mic, Square, Upload } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import { DEMO_MODE } from "@/lib/demo";
 import { MicError, micSupported, normalizeClip, recordMic, type MicRecording } from "@/lib/audio-browser";
 import { cn } from "@/lib/utils";
 import { useSpeechEngines } from "@/modules/playground/hooks/use-speech-engines";
@@ -22,7 +23,7 @@ const LANGUAGES = [
 ];
 
 type Clip = { wav: Uint8Array; url: string; durationSec: number; label: string };
-type Result = { text: string; audioSeconds: number; latencyMs: number; rtf: number };
+type Result = { text: string; audioSeconds: number; latencyMs: number; rtf: number; demo?: boolean };
 
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
@@ -146,6 +147,26 @@ export function AsrPanel() {
     }
   }
 
+  // Demo only: no microphone and no upload. One click asks the server for its fixed sample transcript.
+  async function runDemoSample() {
+    setTranscribing(true);
+    setError(null);
+    setResult(null);
+    try {
+      const res = await fetch("/api/speech/transcribe", { method: "POST", body: new FormData() });
+      const data = (await res.json().catch(() => null)) as (Result & { error?: string }) | null;
+      if (!res.ok || !data || typeof data.text !== "string") {
+        setError(data?.error ?? `The server answered ${res.status}.`);
+        return;
+      }
+      setResult(data);
+    } catch {
+      setError("Network error while contacting the server.");
+    } finally {
+      setTranscribing(false);
+    }
+  }
+
   async function copy() {
     if (!result) return;
     try {
@@ -240,7 +261,19 @@ export function AsrPanel() {
       </div>
 
       <div className="rounded-xl border border-border bg-surface p-4">
-        <div className="flex flex-wrap items-center gap-2">
+        {DEMO_MODE ? (
+          <div className="space-y-2">
+            <p className="text-[12px] text-ink-soft">
+              Recording and uploading are off in the online demo, and no audio is sent anywhere. Try a built-in sample clip to see what a result looks like;
+              on your own server you record or upload audio here and hear it played back.
+            </p>
+            <Button size="sm" variant="default" disabled={transcribing} onClick={() => void runDemoSample()}>
+              {transcribing ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <AudioLines className="size-3.5" aria-hidden />}
+              Try a sample clip
+            </Button>
+          </div>
+        ) : null}
+        <div className={cn("flex flex-wrap items-center gap-2", DEMO_MODE && "hidden")}>
           {recording ? (
             <Button size="sm" variant="default" onClick={() => void finishRecording()}>
               <Square className="size-3.5" aria-hidden /> Stop · {clock(recording.seconds)}
@@ -260,11 +293,13 @@ export function AsrPanel() {
             </span>
           ) : null}
         </div>
-        {!micSupported() ? <p className="mt-2 text-[11px] text-ink-soft">This browser cannot record; upload a file instead.</p> : null}
-        <p className="mt-2 text-[11px] text-ink-soft">
-          Recordings stop after {MAX_RECORD_SECONDS / 60} minutes. Any audio format your browser can play works; it is converted to 16 kHz mono WAV here
-          before it is sent. Audio is not stored.
-        </p>
+        {!DEMO_MODE && !micSupported() ? <p className="mt-2 text-[11px] text-ink-soft">This browser cannot record; upload a file instead.</p> : null}
+        {!DEMO_MODE ? (
+          <p className="mt-2 text-[11px] text-ink-soft">
+            Recordings stop after {MAX_RECORD_SECONDS / 60} minutes. Any audio format your browser can play works; it is converted to 16 kHz mono WAV here
+            before it is sent. Audio is not stored.
+          </p>
+        ) : null}
 
         {clip ? (
           <div className="mt-3 space-y-1.5">
@@ -275,7 +310,7 @@ export function AsrPanel() {
           </div>
         ) : null}
 
-        <div className="mt-3">
+        <div className={cn("mt-3", DEMO_MODE && "hidden")}>
           <Button size="sm" variant="default" disabled={!clip || busy} onClick={() => void run()}>
             {transcribing ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <AudioLines className="size-3.5" aria-hidden />}
             Transcribe
@@ -292,7 +327,7 @@ export function AsrPanel() {
       {result ? (
         <div className="rounded-xl border border-border bg-surface p-4">
           <div className="mb-1.5 flex items-center justify-between gap-2">
-            <span className="text-[12px] font-medium text-ink">Transcript</span>
+            <span className="text-[12px] font-medium text-ink">{result.demo ? "Transcript (demo sample)" : "Transcript"}</span>
             <Button size="sm" variant="outline" onClick={() => void copy()}>
               <Copy className="size-3.5" aria-hidden /> Copy
             </Button>

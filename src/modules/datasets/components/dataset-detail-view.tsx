@@ -3,6 +3,7 @@
 import { Search, ExternalLink } from "lucide-react";
 import { useState } from "react";
 
+import { DemoAudio } from "@/components/demo-audio";
 import { BreadcrumbNav } from "@/components/ui/breadcrumb";
 import { Input } from "@/components/ui/input";
 import {
@@ -26,6 +27,7 @@ import { useDatasetPreview } from "@/modules/datasets/hooks/use-dataset-preview"
 import { audioDataUrlOf } from "@/modules/datasets/lib/audio-cell";
 import { formatDate, formatDateTime, formatNumber, sourceLabel } from "@/modules/datasets/lib/utils";
 import type { Dataset, HuggingFaceDatasetSource } from "@/modules/datasets/types";
+import { DEMO_MODE } from "@/lib/demo";
 import { cn } from "@/lib/utils";
 
 type DatasetDetailViewProps = {
@@ -198,6 +200,14 @@ const isImageCell = (v: string | undefined): boolean => typeof v === "string" &&
  */
 function PreviewCell({ id, column, value, vision, speech }: { id: string; column: string; value: string; vision: boolean; speech: boolean }) {
   const dataAudio = audioDataUrlOf(value);
+  if (DEMO_MODE && (dataAudio || (speech && column === "audio" && value.startsWith("audio/")))) {
+    return (
+      <div className="space-y-0.5">
+        <DemoAudio label={column} className="w-44" />
+        {dataAudio ? null : <code className="block break-all text-[10px] text-ink-soft">{value}</code>}
+      </div>
+    );
+  }
   if (dataAudio) return <audio controls preload="none" src={dataAudio} className="h-8 w-56" aria-label={column} />;
   if (speech && column === "audio" && value.startsWith("audio/")) {
     return (

@@ -93,7 +93,7 @@ export function ComputePage({ embedded = false }: { embedded?: boolean } = {}) {
         <div className="mb-3 flex flex-wrap items-center gap-2">
           <Cpu className="size-4 text-primary" aria-hidden />
           <h2 className="text-sm font-semibold text-primary">GPU realtime</h2>
-          <span className="text-[11px] text-ink-soft">nvidia-smi · refresh tiap ~2,5 dtk</span>
+          <span className="text-[11px] text-ink-soft">nvidia-smi · refreshes every ~2.5 s</span>
         </div>
         <GpuMeters />
       </section>

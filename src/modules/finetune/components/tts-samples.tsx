@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 
+import { DemoAudio } from "@/components/demo-audio";
+import { DEMO_MODE } from "@/lib/demo";
 import type { TtsSample } from "@/lib/finetune-artifacts";
 
 const sampleUrl = (jobId: string, name: string) => `/api/finetune/${encodeURIComponent(jobId)}/artifacts/${encodeURIComponent(name)}`;
@@ -41,7 +43,9 @@ export function TtsSamples({ jobId }: { jobId: string }) {
             ].map(({ label, sample }) => (
               <div key={label}>
                 <p className="mb-1 text-[11px] font-medium text-ink">{label}</p>
-                {sample ? (
+                {sample && DEMO_MODE ? (
+                  <DemoAudio label={`${label} training sample`} />
+                ) : sample ? (
                   <audio controls preload="none" src={sampleUrl(jobId, sample.name)} aria-label={`${label} training sample`} className="h-9 w-full" />
                 ) : (
                   <p className="text-[11px] text-ink-faint">Not saved.</p>
