@@ -136,4 +136,29 @@ describe("/api/serve/speech/models", () => {
     expect(body.models[0]).toMatchObject({ kind: "tts", served: false });
     expect(fetchMock).not.toHaveBeenCalled();
   });
+
+  it("lists tts fine-tunes and the HF model rantai-tts serves, marked served by the tts status", async () => {
+    const TTS_PATH = "/root/.transformerlab/orgs/t/workspace/experiments/rantai-ft/jobs/9/models/vits_tts_model";
+    m.jobs = [{ id: "9", name: "voice", status: "COMPLETE", progress: 100, kind: "tts", model: "facebook/mms-tts-ind" }];
+    m.located.models = [located({ jobId: "9", path: TTS_PATH, kind: "tts", base: "facebook/mms-tts-ind", werBefore: null, werAfter: null })];
+    fetchMock.mockImplementation(async (url: string) =>
+      String(url).endsWith("/engines/tts/status")
+        ? Response.json({ phase: "ready", models: [{ model: TTS_PATH, servedName: "ft" }, { model: "facebook/mms-tts-ind", servedName: "mms-tts-ind" }] })
+        : Response.json({ phase: "idle", model: null })
+    );
+    const body = await (await GET(req())).json();
+    expect(body.models).toHaveLength(2);
+    expect(body.models[0]).toMatchObject({ source: "finetune", jobId: "9", kind: "tts", path: TTS_PATH, served: true });
+    expect(body.models[1]).toMatchObject({ source: "hf", kind: "tts", name: "facebook/mms-tts-ind", base: "facebook/mms-tts-ind", served: true });
+  });
+
+  it("a stopped tts engine marks nothing served", async () => {
+    const TTS_PATH = "/root/.transformerlab/orgs/t/workspace/experiments/rantai-ft/jobs/9/models/vits_tts_model";
+    m.jobs = [{ id: "9", name: "voice", status: "COMPLETE", progress: 100, kind: "tts" }];
+    m.located.models = [located({ jobId: "9", path: TTS_PATH, kind: "tts" })];
+    fetchMock.mockImplementation(async () => Response.json({ phase: "stopped", models: [{ model: TTS_PATH, servedName: "ft" }] }));
+    const body = await (await GET(req())).json();
+    expect(body.models).toHaveLength(1);
+    expect(body.models[0]).toMatchObject({ kind: "tts", served: false });
+  });
 });

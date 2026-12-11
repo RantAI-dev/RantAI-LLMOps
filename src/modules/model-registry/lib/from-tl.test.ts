@@ -100,6 +100,16 @@ describe("speechToRegistryModel", () => {
     expect(m.deployment).toMatchObject({ servingEngine: "Custom", status: "Not Deployed" });
   });
 
+  it("a tts fine-tune is Text-to-Speech and read-only", () => {
+    const m = speechToRegistryModel({ ...ft, kind: "tts", base: "facebook/mms-tts-ind", werBefore: null, werAfter: null, served: true }, now);
+    expect(m).toMatchObject({ task: "Text-to-Speech", repoId: "facebook/mms-tts-ind", vllmCompatible: "No", transformersCompatible: "Yes", libraryName: "transformers" });
+    expect(m.deployment).toMatchObject({ servingEngine: "Custom", status: "Running" });
+    expect(m.auditLogs[0]!.notes).toBe("Fine-tune job 57e9b57e-6437.");
+    expect(isSpeechRegistryId(m.id)).toBe(true);
+    const hf = speechToRegistryModel({ ...ft, kind: "tts", source: "hf", jobId: null, name: "facebook/mms-tts-ind", base: "facebook/mms-tts-ind", path: null, weightsBytes: null, dtype: null, language: null }, now);
+    expect(hf.auditLogs[0]!.notes).toBe("Hugging Face model served by rantai-tts.");
+  });
+
   it("speech ids carry no slash or colon", () => {
     for (const row of [ft, { ...ft, source: "hf" as const, jobId: null, base: "Systran/faster-whisper:small" }]) {
       const id = speechToRegistryModel(row, now).id;

@@ -175,14 +175,14 @@ function languageName(code: string | null): string {
 
 /**
  * Map a speech model (from `/api/serve/speech/models`) into a registry row: a fine-tune a Transformer Lab job saved,
- * or the Hugging Face model `rantai-asr` is serving. The id has no `:` or `/` (so it is never an Ollama tag or a
+ * or a Hugging Face model `rantai-asr` or `rantai-tts` is serving. The id has no `:` or `/` (so it is never an Ollama tag or a
  * Transformer Lab model id), and the row is read-only: nothing here can be deleted or fine-tuned from the registry.
  */
 export function speechToRegistryModel(m: SpeechModelRow, now: string): RegistryModel {
   const fromHub = m.source === "hf";
   const id = fromHub ? `speech-hf-${m.base.replace(/[/:]/g, "--")}` : `speech-ft-${m.jobId}`;
   const asr = m.kind === "asr";
-  const base = tlToRegistryModel({ id, name: m.name, architecture: "WhisperForConditionalGeneration", sizeMb: null, isGguf: false, downloaded: fromHub || m.path !== null, speech: asr ? "asr" : "tts" }, now);
+  const base = tlToRegistryModel({ id, name: m.name, architecture: asr ? "WhisperForConditionalGeneration" : "VitsModel", sizeMb: null, isGguf: false, downloaded: fromHub || m.path !== null, speech: asr ? "asr" : "tts" }, now);
   return {
     ...base,
     id,
@@ -218,7 +218,7 @@ export function speechToRegistryModel(m: SpeechModelRow, now: string): RegistryM
         actor: "System",
         timestamp: now,
         status: "Info",
-        notes: fromHub ? "Hugging Face model served by rantai-asr." : `Fine-tune job ${m.jobId}${m.werAfter !== null ? `, WER ${(m.werAfter * 100).toFixed(1)}%` : ""}.`,
+        notes: fromHub ? `Hugging Face model served by ${asr ? "rantai-asr" : "rantai-tts"}.` : `Fine-tune job ${m.jobId}${m.werAfter !== null ? `, WER ${(m.werAfter * 100).toFixed(1)}%` : ""}.`,
       },
     ],
   };

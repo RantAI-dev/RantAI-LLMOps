@@ -1,10 +1,10 @@
-import type { AsrDeployStatus } from "@/lib/engine-deployer-types";
+import type { AsrDeployStatus, TtsDeployStatus } from "@/lib/engine-deployer-types";
 import type { TrainingJob } from "@/lib/finetune";
 import type { TrainedSpeechGeneration, TrainedSpeechModelInfo } from "@/lib/serve-trained-models";
 
 /**
  * One speech model the app knows about: a fine-tune (a Transformer Lab job, with the model it saved if the scan found
- * one) or the Hugging Face model `rantai-asr` is serving right now. Shared by the Deploy dialog and the Model Registry.
+ * one) or a Hugging Face model `rantai-asr` or `rantai-tts` is serving right now. Shared by the Deploy dialog and the Model Registry.
  */
 export type SpeechModelRow = {
   source: "finetune" | "hf";
@@ -21,7 +21,7 @@ export type SpeechModelRow = {
   werAfter: number | null;
   dtype: string | null;
   weightsBytes: number | null;
-  /** True when `rantai-asr` is ready and serving exactly this model. */
+  /** True when `rantai-asr` (kind asr) or `rantai-tts` (kind tts) is ready and serving exactly this model. */
   served: boolean;
   /** Only with `?details=1`. */
   generation?: TrainedSpeechGeneration;
@@ -41,10 +41,11 @@ export function joinSpeechModels(
   jobs: TrainingJob[],
   located: TrainedSpeechModelInfo[],
   asr: Pick<AsrDeployStatus, "phase" | "model" | "servedName"> | null,
-  opts: { details?: boolean } = {}
+  opts: { details?: boolean; tts?: Pick<TtsDeployStatus, "phase" | "models"> | null } = {}
 ): SpeechModelRow[] {
   const byJob = new Map(located.map((m) => [m.jobId, m]));
   const servedModel = asr?.phase === "ready" ? asr.model : null;
+  const ttsServed = opts.tts?.phase === "ready" ? (opts.tts.models ?? []).map((m) => m.model) : [];
   const rows: SpeechModelRow[] = [];
   for (const j of jobs) {
     if (j.kind !== "asr" && j.kind !== "tts") continue;
@@ -62,7 +63,7 @@ export function joinSpeechModels(
       werAfter: m?.werAfter ?? null,
       dtype: m?.dtype ?? null,
       weightsBytes: m ? m.weightsBytes : null,
-      served: Boolean(m && servedModel && servedModel === m.path),
+      served: Boolean(m && (m.kind === "tts" ? ttsServed.includes(m.path) : servedModel && servedModel === m.path)),
       ...(opts.details && m ? { generation: m.generation, files: m.files } : {}),
     });
   }
@@ -74,6 +75,24 @@ export function joinSpeechModels(
       status: "READY",
       base: servedModel,
       kind: "asr",
+      path: null,
+      language: null,
+      werBefore: null,
+      werAfter: null,
+      dtype: null,
+      weightsBytes: null,
+      served: true,
+    });
+  }
+  for (const model of ttsServed) {
+    if (!HF_ID_RE.test(model)) continue;
+    rows.push({
+      source: "hf",
+      jobId: null,
+      name: model,
+      status: "READY",
+      base: model,
+      kind: "tts",
       path: null,
       language: null,
       werBefore: null,
