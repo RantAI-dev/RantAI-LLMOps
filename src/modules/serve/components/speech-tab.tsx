@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { AlertTriangle, AudioLines, CheckCircle2, CircleAlert, CircleDashed, Loader2, Square } from "lucide-react";
+import { AlertTriangle, AudioLines, CheckCircle2, Loader2, Square } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -17,27 +17,13 @@ import {
 } from "@/lib/engine-deployer-types";
 import type { SpeechModelRow, SpeechModelsResponse } from "@/lib/speech-models";
 import { cn } from "@/lib/utils";
+import { phaseBadge } from "@/modules/serve/components/speech-status";
+import { TtsCard } from "@/modules/serve/components/tts-card";
 import { asrBusy, useAsrEngine } from "@/modules/serve/hooks/use-speech";
 
 const GIB = 1024 ** 3;
 
-type Badge = { label: string; tone: "ok" | "off" | "warn" | "busy"; icon: typeof CheckCircle2 };
-
-function badgeOf(s: AsrDeployStatus | null): Badge {
-  switch (s?.phase) {
-    case "ready":
-      return { label: "Ready", tone: "ok", icon: CheckCircle2 };
-    case "pulling":
-    case "starting":
-      return { label: s.phase === "pulling" ? "Pulling image" : "Starting", tone: "busy", icon: Loader2 };
-    case "failed":
-      return { label: "Failed", tone: "warn", icon: CircleAlert };
-    case "stopped":
-      return { label: "Stopped", tone: "off", icon: CircleDashed };
-    default:
-      return { label: "Not deployed", tone: "off", icon: CircleDashed };
-  }
-}
+const badgeOf = (s: AsrDeployStatus | null) => phaseBadge(s?.phase);
 
 /** " · WER 17.2% → 14.9%" when the trainer recorded both numbers. */
 const werLabel = (m: SpeechModelRow) =>
@@ -289,7 +275,7 @@ function DeployDialog({
 /**
  * Deploy → Speech: the speech recognition engine. One card with its status and Deploy / Switch / Stop; the dialog
  * picks a Hugging Face Whisper or one of your fine-tunes. `?job=<id>` (from a finished fine-tune) opens the dialog
- * on that fine-tune. A text-to-speech card is not here: it appears when that engine exists.
+ * on that fine-tune. A second card, Text to speech, has its own status, Deploy / Switch / Stop (see `tts-card.tsx`).
  */
 export function SpeechTab({ capacity }: { capacity: HostCapacity | null }) {
   const { configured, status, error, loading, deploy, stop } = useAsrEngine();
@@ -322,7 +308,7 @@ export function SpeechTab({ capacity }: { capacity: HostCapacity | null }) {
             Deploying speech models needs the RantAI deployer (set DEPLOYER_URL and DEPLOYER_TOKEN). It is not connected on this server.
           </p>
         ) : (
-          <div className="rounded-xl border border-border bg-surface p-4">
+          <div className="rounded-xl border border-border bg-surface p-4" data-testid="asr-card">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="flex min-w-0 items-start gap-3">
                 <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary-soft text-primary">
@@ -382,6 +368,8 @@ export function SpeechTab({ capacity }: { capacity: HostCapacity | null }) {
           </div>
         )}
       </div>
+
+      {!loading && configured ? <TtsCard capacity={capacity} /> : null}
 
       <DeployDialog
         key={dialogOpen ? "open" : "closed"}

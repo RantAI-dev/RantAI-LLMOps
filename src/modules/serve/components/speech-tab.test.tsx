@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -42,13 +42,18 @@ const row = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
+const ttsIdle = { phase: "idle", message: null, error: null, models: null, device: null, startedAt: null, finishedAt: null, container: { exists: false, running: false } };
+const TTS_PATH = "/root/.transformerlab/orgs/t/workspace/experiments/rantai-ft/jobs/9/models/vits_tts_model";
+
 let status: Record<string, unknown>;
+let ttsStatus: Record<string, unknown>;
 let speechModels: Record<string, unknown>;
 let calls: Array<{ url: string; method: string; body?: unknown }>;
 
 beforeEach(() => {
   params.value = "";
   status = idle;
+  ttsStatus = ttsIdle;
   speechModels = { models: [row(), row({ jobId: "43", name: "still training", status: "RUNNING", path: null }), row({ jobId: "9", name: "voice", kind: "tts" })] };
   calls = [];
   vi.stubGlobal(
@@ -56,6 +61,11 @@ beforeEach(() => {
     vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
       const url = String(input);
       calls.push({ url, method: init?.method ?? "GET", body: init?.body ? JSON.parse(String(init.body)) : undefined });
+      if (url.startsWith("/api/serve/speech/tts/stop")) return Response.json({ ...ttsStatus, phase: "stopped" });
+      if (url.startsWith("/api/serve/speech/tts")) {
+        if (init?.method === "POST") return Response.json({ ...ttsIdle, phase: "starting" }, { status: 202 });
+        return Response.json({ configured: true, status: ttsStatus });
+      }
       if (url.startsWith("/api/serve/speech/asr/stop")) return Response.json({ ...status, phase: "stopped" });
       if (url.startsWith("/api/serve/speech/asr")) {
         if (init?.method === "POST") return Response.json({ ...idle, phase: "starting", model: "openai/whisper-small", servedName: "whisper" }, { status: 202 });
@@ -71,16 +81,86 @@ afterEach(() => vi.unstubAllGlobals());
 describe("SpeechTab", () => {
   it("shows Not deployed with a Deploy button", async () => {
     render(<SpeechTab capacity={capacity} />);
-    expect(await screen.findByText("Not deployed")).toBeTruthy();
+    expect((await screen.findAllByText("Not deployed")).length).toBeGreaterThan(0);
     expect(screen.getByRole("button", { name: "Deploy model" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
-    expect(screen.queryByText(/text to speech/i)).toBeNull();
+  });
+
+  it("shows a Text to speech card with Deploy", async () => {
+    render(<SpeechTab capacity={capacity} />);
+    const card = await screen.findByTestId("tts-card");
+    expect(within(card).getByText("Text to speech")).toBeTruthy();
+    expect(within(card).getByText("Not deployed")).toBeTruthy();
+    expect(within(card).getByRole("button", { name: "Deploy voice" })).toBeTruthy();
+    expect(within(card).queryByRole("button", { name: /Stop/ })).toBeNull();
+  });
+
+  it("shows the licence note", async () => {
+    render(<SpeechTab capacity={capacity} />);
+    const card = await screen.findByTestId("tts-card");
+    expect(within(card).getByText(/CC-BY-NC 4\.0 \(non-commercial\)/)).toBeTruthy();
+    await userEvent.click(within(card).getByRole("button", { name: "Deploy voice" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText(/MMS models are CC-BY-NC 4\.0 \(non-commercial\)/)).toBeTruthy();
+  });
+
+  it("deploys the MMS voice on the CPU with the chosen name", async () => {
+    render(<SpeechTab capacity={capacity} />);
+    await userEvent.click(await within(await screen.findByTestId("tts-card")).findByRole("button", { name: "Deploy voice" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(await within(dialog).findByText("Fits on this host")).toBeTruthy();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Deploy voice" }));
+    await waitFor(() => expect(calls.find((c) => c.method === "POST" && c.url === "/api/serve/speech/tts")?.body).toEqual({ models: [{ source: "hf", model: "facebook/mms-tts-ind", servedName: "mms-tts-ind" }], device: "cpu" }));
+  });
+
+  it("serves the base and a fine-tune side by side (second model, up to 3)", async () => {
+    speechModels = { models: [row({ jobId: "9", name: "voice-ft", kind: "tts", base: "facebook/mms-tts-ind", path: TTS_PATH, werBefore: null, werAfter: null }), row()] };
+    render(<SpeechTab capacity={capacity} />);
+    await userEvent.click(await within(await screen.findByTestId("tts-card")).findByRole("button", { name: "Deploy voice" }));
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.click(within(dialog).getByRole("button", { name: /Add a second model/ }));
+    const select = (await within(dialog).findByLabelText("Fine-tuned voice 2")) as HTMLSelectElement;
+    // only finished text-to-speech jobs are offered, not the recognition one
+    expect(select.options).toHaveLength(1);
+    expect(select.options[0]!.textContent).toBe("voice-ft · facebook/mms-tts-ind");
+    expect((within(dialog).getByLabelText("Hugging Face model id 1") as HTMLInputElement).value).toBe("facebook/mms-tts-ind");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Deploy voice" }));
+    await waitFor(() =>
+      expect(calls.find((c) => c.method === "POST" && c.url === "/api/serve/speech/tts")?.body).toEqual({
+        models: [
+          { source: "hf", model: "facebook/mms-tts-ind", servedName: "mms-tts-ind" },
+          { source: "finetune", fineTuneJobId: "9", servedName: "mms-tts-ind-ft" },
+        ],
+        device: "cpu",
+      })
+    );
+  });
+
+  it("shows the served voices when ready, with Switch and Stop", async () => {
+    ttsStatus = { ...ttsIdle, phase: "ready", message: 'Serving "mms-tts-ind", "ft"', device: "cpu", container: { exists: true, running: true }, models: [{ model: "facebook/mms-tts-ind", servedName: "mms-tts-ind" }, { model: TTS_PATH, servedName: "ft" }] };
+    render(<SpeechTab capacity={capacity} />);
+    const card = await screen.findByTestId("tts-card");
+    expect(await within(card).findByText("Ready")).toBeTruthy();
+    expect(within(card).getByText("facebook/mms-tts-ind")).toBeTruthy();
+    expect(within(card).getByText("Fine-tune job 9")).toBeTruthy();
+    expect(within(card).getByText("ft")).toBeTruthy();
+    expect(within(card).getByRole("button", { name: "Switch voices" })).toBeTruthy();
+    await userEvent.click(within(card).getByRole("button", { name: "Stop text to speech" }));
+    await waitFor(() => expect(calls.some((c) => c.url === "/api/serve/speech/tts/stop" && c.method === "POST")).toBe(true));
+  });
+
+  it("blocks Deploy voice when the host cannot fit it", async () => {
+    render(<SpeechTab capacity={{ ...capacity, memory: { ...capacity.memory, availableBytes: 11 * GIB } }} />);
+    await userEvent.click(await within(await screen.findByTestId("tts-card")).findByRole("button", { name: "Deploy voice" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(await within(dialog).findByText("Does not fit on this host")).toBeTruthy();
+    expect((within(dialog).getByRole("button", { name: "Deploy voice" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it("shows the served model when ready, with Switch and Stop", async () => {
     status = ready;
     render(<SpeechTab capacity={capacity} />);
-    expect(await screen.findByText("Ready")).toBeTruthy();
+    expect(await within(await screen.findByTestId("asr-card")).findByText("Ready")).toBeTruthy();
     expect(screen.getByText("openai/whisper-small")).toBeTruthy();
     expect(screen.getByText("whisper")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Switch model" })).toBeTruthy();

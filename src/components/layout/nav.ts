@@ -56,7 +56,7 @@ export function navGroups({ duo }: { duo: boolean }): NavGroup[] {
           label: "Fine-tune",
           href: "/finetune",
           icon: Sparkles,
-          keywords: ["train", "lora", "sweep", "workflows", "whisper", "speech"],
+          keywords: ["train", "lora", "sweep", "workflows", "whisper", "speech", "tts", "text to speech", "voice"],
         },
         {
           label: "Evaluate",
@@ -88,7 +88,7 @@ export function navGroups({ duo }: { duo: boolean }): NavGroup[] {
           label: "Playground",
           href: "/playground",
           icon: MessageSquareMore,
-          keywords: ["chat", "interact", "speech", "transcribe", "voice", "microphone"],
+          keywords: ["chat", "interact", "speech", "transcribe", "voice", "microphone", "tts", "text to speech", "speak"],
         },
         {
           label: "Deploy",
@@ -113,6 +113,9 @@ export function navGroups({ duo }: { duo: boolean }): NavGroup[] {
             "asr",
             "whisper",
             "transcribe",
+            "tts",
+            "text to speech",
+            "voice",
           ],
         },
       ],
