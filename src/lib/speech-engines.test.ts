@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { engineErrorMessage, listSpeechModels, SpeechEngineError, speechEngine, transcribe } from "@/lib/speech-engines";
+import { engineErrorMessage, listSpeechModels, SpeechEngineError, speechEngine, synthesize, transcribe } from "@/lib/speech-engines";
 
 const clearEnv = () => {
   for (const k of ["SPEECH_ASR_BASE_URL", "SPEECH_ASR_API_KEY", "SPEECH_TTS_BASE_URL", "DEPLOYER_URL", "DEPLOYER_TOKEN", "DUO_DEPLOYER_URL", "DUO_DEPLOYER_TOKEN"]) vi.stubEnv(k, "");
@@ -22,8 +22,16 @@ describe("speechEngine", () => {
     vi.stubEnv("DEPLOYER_URL", "http://deployer:8097");
     vi.stubEnv("DEPLOYER_TOKEN", "t".repeat(32));
     expect(speechEngine("asr")).toMatchObject({ configured: true, v1BaseUrl: "http://asr:8000/v1" });
-    // there is no managed text-to-speech container to default to
+  });
+
+  it("tts defaults to http://tts:8300/v1 with the deployer", () => {
     expect(speechEngine("tts").configured).toBe(false);
+    vi.stubEnv("DEPLOYER_URL", "http://deployer:8097");
+    vi.stubEnv("DEPLOYER_TOKEN", "t".repeat(32));
+    expect(speechEngine("tts")).toMatchObject({ configured: true, v1BaseUrl: "http://tts:8300/v1" });
+    vi.stubEnv("SPEECH_TTS_BASE_URL", "http://voice:9/v1/");
+    vi.stubEnv("SPEECH_TTS_API_KEY", "k2");
+    expect(speechEngine("tts")).toEqual({ configured: true, v1BaseUrl: "http://voice:9/v1", headers: { Authorization: "Bearer k2" } });
   });
 
   it("an explicit SPEECH_ASR_BASE_URL wins, loses its trailing slash and may carry a key", () => {
@@ -100,5 +108,29 @@ describe("engineErrorMessage", () => {
     expect(engineErrorMessage('{"detail":"c"}', 400)).toBe("c");
     expect(engineErrorMessage("plain", 500)).toBe("plain");
     expect(engineErrorMessage("", 503)).toMatch(/503/);
+  });
+});
+
+describe("synthesize", () => {
+  beforeEach(() => vi.stubEnv("SPEECH_TTS_BASE_URL", "http://tts:8300/v1"));
+  const wav = () => new Uint8Array(44 + 100);
+
+  it("posts JSON and returns the WAV with the timing headers", async () => {
+    const f = vi.fn(async (_url: string, _init: RequestInit) => new Response(wav(), { headers: { "Content-Type": "audio/wav", "X-Audio-Seconds": "1.5", "X-Dropped-Chars": "2" } }));
+    vi.stubGlobal("fetch", f);
+    const out = await synthesize({ model: "mms-tts-ind", input: "Halo.", speed: 1.2, seed: 7 });
+    expect(out.wav.byteLength).toBe(144);
+    expect(out).toMatchObject({ audioSeconds: 1.5, droppedChars: 2 });
+    const [url, init] = f.mock.calls[0]!;
+    expect(url).toBe("http://tts:8300/v1/audio/speech");
+    expect(JSON.parse(String(init.body))).toEqual({ model: "mms-tts-ind", input: "Halo.", response_format: "wav", speed: 1.2, seed: 7 });
+  });
+
+  it("is a 503 when not configured and a 502 with the engine message on an error", async () => {
+    vi.stubEnv("SPEECH_TTS_BASE_URL", "");
+    await expect(synthesize({ model: "m", input: "x" })).rejects.toMatchObject({ status: 503 });
+    vi.stubEnv("SPEECH_TTS_BASE_URL", "http://tts:8300/v1");
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ error: { message: "model_not_found" } }, { status: 404 })));
+    await expect(synthesize({ model: "m", input: "x" })).rejects.toMatchObject({ status: 502, message: "model_not_found" });
   });
 });

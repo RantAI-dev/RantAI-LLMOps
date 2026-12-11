@@ -1,10 +1,11 @@
 /**
- * Server-side client for the speech engines (speech recognition now, text to speech later). Kept apart from
+ * Server-side client for the speech engines (speech recognition and text to speech). Kept apart from
  * `engine-catalog.ts` on purpose: the chat engine pickers must never see a Whisper model, and a speech model is
  * not something Chat, Evals or the gateway's chat paths can use.
  *
- * Where the engine is: `SPEECH_ASR_BASE_URL` (and `SPEECH_ASR_API_KEY`) when set; otherwise, when the RantAI
- * deployer is connected, the `rantai-asr` container it manages at http://asr:8000/v1; otherwise not configured.
+ * Where the engine is: `SPEECH_ASR_BASE_URL` / `SPEECH_TTS_BASE_URL` (and `SPEECH_*_API_KEY`) when set; otherwise,
+ * when the RantAI deployer is connected, the `rantai-asr` container it manages at http://asr:8000/v1 and the
+ * `rantai-tts` container at http://tts:8300/v1; otherwise not configured.
  */
 import { engineDeployerConfigured } from "@/lib/deployer-client";
 
@@ -20,16 +21,18 @@ export class SpeechEngineError extends Error {
 }
 
 const DEFAULT_ASR_BASE = "http://asr:8000/v1";
+const DEFAULT_TTS_BASE = "http://tts:8300/v1";
 const LIST_TIMEOUT_MS = 3000;
 const TRANSCRIBE_TIMEOUT_MS = 120_000;
+const SYNTHESIZE_TIMEOUT_MS = 60_000;
 
 const clean = (v: string | undefined) => (v ?? "").trim().replace(/\/+$/, "");
 
 export function speechEngine(kind: SpeechKind): { configured: boolean; v1BaseUrl: string; headers: Record<string, string> } {
   const prefix = kind === "asr" ? "SPEECH_ASR" : "SPEECH_TTS";
   const explicit = clean(process.env[`${prefix}_BASE_URL`]);
-  // Only the ASR container exists as a managed default; a text-to-speech engine is configured explicitly.
-  const v1BaseUrl = explicit || (kind === "asr" && engineDeployerConfigured() ? DEFAULT_ASR_BASE : "");
+  // With the deployer connected both engines have a managed default (the containers it creates); otherwise explicit only.
+  const v1BaseUrl = explicit || (engineDeployerConfigured() ? (kind === "asr" ? DEFAULT_ASR_BASE : DEFAULT_TTS_BASE) : "");
   const key = (process.env[`${prefix}_API_KEY`] ?? "").trim();
   return { configured: v1BaseUrl !== "", v1BaseUrl, headers: key ? { Authorization: `Bearer ${key}` } : {} };
 }
@@ -100,4 +103,49 @@ export async function transcribe(input: {
   }
   if (typeof json?.text !== "string") throw new SpeechEngineError("The speech engine returned an answer without text.", 502);
   return { text: json.text.trim(), latencyMs: Date.now() - started };
+}
+
+export type SynthesizeResult = { wav: Uint8Array; latencyMs: number; audioSeconds: number; droppedChars: number };
+
+/**
+ * POST `{ model, input, speed?, seed? }` to `{base}/audio/speech` and return the WAV. `audioSeconds` and
+ * `droppedChars` come from the engine's headers (0 when it does not send them). Throws SpeechEngineError
+ * (502 for engine errors and timeouts, 499 when the caller cancelled). The text is never logged.
+ */
+export async function synthesize(input: {
+  model: string;
+  input: string;
+  speed?: number;
+  seed?: number;
+  signal?: AbortSignal;
+}): Promise<SynthesizeResult> {
+  const eng = speechEngine("tts");
+  if (!eng.configured) throw new SpeechEngineError("The text-to-speech engine is not configured.", 503);
+  const body: Record<string, unknown> = { model: input.model, input: input.input, response_format: "wav" };
+  if (input.speed !== undefined) body.speed = input.speed;
+  if (input.seed !== undefined) body.seed = input.seed;
+  const signals = [AbortSignal.timeout(SYNTHESIZE_TIMEOUT_MS), ...(input.signal ? [input.signal] : [])];
+  const started = Date.now();
+  let res: Response;
+  try {
+    res = await fetch(`${eng.v1BaseUrl}/audio/speech`, {
+      method: "POST",
+      headers: { ...eng.headers, "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      signal: AbortSignal.any(signals),
+      cache: "no-store",
+    });
+  } catch (err) {
+    if (input.signal?.aborted) throw new SpeechEngineError("The request was cancelled.", 499);
+    const timedOut = err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError");
+    throw new SpeechEngineError(timedOut ? `The text-to-speech engine did not answer within ${SYNTHESIZE_TIMEOUT_MS / 1000} s.` : "The text-to-speech engine is not reachable.", 502);
+  }
+  if (!res.ok) throw new SpeechEngineError(engineErrorMessage(await res.text(), res.status), 502);
+  const wav = new Uint8Array(await res.arrayBuffer());
+  if (wav.byteLength < 44) throw new SpeechEngineError("The text-to-speech engine returned an empty audio file.", 502);
+  const num = (name: string) => {
+    const n = Number(res.headers.get(name));
+    return Number.isFinite(n) && n >= 0 ? n : 0;
+  };
+  return { wav, latencyMs: Date.now() - started, audioSeconds: num("X-Audio-Seconds"), droppedChars: Math.round(num("X-Dropped-Chars")) };
 }
