@@ -15,6 +15,7 @@ import { EvalForm } from "@/modules/evals/components/eval-form";
 import { EvalJobList } from "@/modules/evals/components/eval-job-list";
 import { GroundingEval } from "@/modules/evals/components/grounding-eval";
 import { RetentionView } from "@/modules/evals/components/retention-view";
+import { TtsEval } from "@/modules/evals/components/tts-eval";
 import { VlmEval } from "@/modules/evals/components/vlm-eval";
 import { useEvals } from "@/modules/evals/hooks/use-evals";
 import { GenerationsPage } from "@/modules/generations";
@@ -39,6 +40,7 @@ const ADVANCED_VIEWS = [
   { id: "decision", label: "Decision model" },
   { id: "vision", label: "Vision model" },
   { id: "asr", label: "Speech (ASR)" },
+  { id: "tts", label: "Speech (TTS)" },
 ] as const;
 type AdvancedView = (typeof ADVANCED_VIEWS)[number]["id"];
 
@@ -50,6 +52,7 @@ const TAB_ALIASES: Record<string, Tab> = {
   decision: "advanced",
   vision: "advanced",
   asr: "advanced",
+  tts: "advanced",
   generations: "side-by-side",
 };
 
@@ -75,7 +78,13 @@ export function EvalsPage() {
     legacy === "compare" || legacy === "retention" ? legacy : "run"
   );
   const [advancedView, setAdvancedView] = useState<AdvancedView>(
-    legacy === "vision" ? "vision" : legacy === "asr" || params.get("adv") === "asr" ? "asr" : "decision"
+    legacy === "vision"
+      ? "vision"
+      : legacy === "asr" || params.get("adv") === "asr"
+        ? "asr"
+        : legacy === "tts" || params.get("adv") === "tts"
+          ? "tts"
+          : "decision"
   );
 
   return (
@@ -88,7 +97,7 @@ export function EvalsPage() {
           checks that the model answers only from the material provided, refuses when the answer is not there, and
           cites its source. <strong>Classification</strong> scores answers against labelled cases.{" "}
           <strong>Side-by-side</strong> sends the same prompts to two models so you can read the answers.{" "}
-          <strong>Advanced</strong> grades Decision, Vision and Speech (ASR) fine-tunes.
+          <strong>Advanced</strong> grades Decision, Vision and Speech (ASR and TTS) fine-tunes.
         </InfoTip>
       </div>
 
@@ -175,6 +184,8 @@ export function EvalsPage() {
             <DecisionEval />
           ) : advancedView === "asr" ? (
             <AsrEval />
+          ) : advancedView === "tts" ? (
+            <TtsEval />
           ) : (
             <VlmEval />
           )}
