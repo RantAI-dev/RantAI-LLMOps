@@ -5,8 +5,8 @@ import { duoChat, duoConfigured, DuoError, parseDuoRequest } from "@/lib/duo";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-// A System 2 answer with a judge can take minutes.
-export const maxDuration = 900;
+// Vercel Hobby rejects more than 300 s. A self-hosted Next server ignores maxDuration, so the box keeps its long Duo streams.
+export const maxDuration = 300;
 
 /** Whether the Duo gateway is configured, for the page's empty state. Never reveals the address or token. */
 export async function GET(req: NextRequest) {

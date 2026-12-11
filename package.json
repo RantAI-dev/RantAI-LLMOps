@@ -12,7 +12,8 @@
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "check:vercel": "node scripts/check-vercel-limits.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.4.1",

@@ -5,8 +5,8 @@ import { duoProxy } from "@/lib/duo-proxy";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-// A System 2 answer, a document upload or an export can take minutes.
-export const maxDuration = 900;
+// Vercel Hobby rejects more than 300 s. A self-hosted Next server ignores maxDuration, so the box keeps its long Duo streams.
+export const maxDuration = 300;
 
 type Ctx = { params: Promise<{ path: string[] }> };
 

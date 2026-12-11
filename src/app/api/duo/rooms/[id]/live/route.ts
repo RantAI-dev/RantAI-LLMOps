@@ -5,8 +5,8 @@ import { openRoomRelay, sendRoomFrame } from "@/lib/duo-rooms";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-// A room page can stay open for a long time; the relay ends when the page closes.
-export const maxDuration = 3600;
+// Vercel Hobby rejects more than 300 s. A self-hosted Next server ignores maxDuration, so the box keeps its long Duo streams.
+export const maxDuration = 300;
 
 type Ctx = { params: Promise<{ id: string }> };
 

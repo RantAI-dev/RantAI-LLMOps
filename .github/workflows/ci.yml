@@ -51,6 +51,11 @@ jobs:
       - name: Unit tests
         run: npm test
 
+      # What a Vercel Hobby build rejects (maxDuration above 300 s, edge runtime, multi-region): the demo
+      # deploys from every push to main, and a rejected build is only visible there otherwise.
+      - name: Vercel limits
+        run: npm run check:vercel
+
       # Catches what typecheck alone does not: a route that fails to compile,
       # a server/client boundary violation, a missing env at build time.
       - name: Build
