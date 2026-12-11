@@ -70,3 +70,14 @@ export function demoJson(body: unknown, status = 200): Response {
 export function demoOk(extra: Record<string, unknown> = {}): Response {
   return demoJson({ ok: true, demo: true, ...extra });
 }
+
+/** What a blocked demo write tells the person (the UI shows it as a toast). */
+export const DEMO_NOTE = "Demo: changes are not saved";
+
+/**
+ * The answer of a mutating route in DEMO_MODE: 200 `{ ok, demo, note }` and nothing written. A handler that
+ * the page reads a result from passes the shape the page expects as `extra`.
+ */
+export function demoWriteBlocked(extra: Record<string, unknown> = {}): Response {
+  return demoOk({ note: DEMO_NOTE, ...extra });
+}

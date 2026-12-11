@@ -5,9 +5,11 @@
  * of experiments + jobs here drives Fine-tune, Evals and Jobs at once.
  */
 import { demoJson, livingLoss, livingProgress, minutesAgo } from "@/lib/demo";
+import { DEMO_ASR_JOB, DEMO_TTS_JOB, demoJobArtifacts } from "@/lib/demo/speech";
 
 const iso = (ms: number) => new Date(ms).toISOString();
 
+const DEMO_USER = { name: "Demo admin", email: "demo@example.com" };
 const RUN_TRAINER = "local/unsloth-llm-train/train.py";
 const RUN_EVAL = "eleutherai-lm-evaluation-harness/main.py";
 
@@ -15,7 +17,7 @@ const RUN_EVAL = "eleutherai-lm-evaluation-harness/main.py";
 function runningTrainJob() {
   const percent = livingProgress(30); // 4→96% over 30 min, loops
   return {
-    id: "c653fc81-demo",
+    id: "demo-t01",
     type: "TRAIN",
     status: "RUNNING",
     progress: percent,
@@ -25,7 +27,7 @@ function runningTrainJob() {
       subtype: "TRAIN",
       run: RUN_TRAINER,
       model_name: "aisingapore/Gemma-SEA-LION-v4-4B-VL",
-      dataset: "s3://buku-korpus/learn/v5/",
+      dataset: "s3://datasets/tutor-dialogues/v5/",
       start_time: iso(minutesAgo(42)),
       launch_progress: { percent },
       num_train_epochs: 1,
@@ -34,10 +36,10 @@ function runningTrainJob() {
       max_steps: -1,
       lora_r: 16,
       lora_alpha: 32,
-      user_info: { name: "Admin", email: "admin@rantai.ai" },
+      user_info: DEMO_USER,
       parameters: {
         model_name: "aisingapore/Gemma-SEA-LION-v4-4B-VL",
-        dataset: "s3://buku-korpus/learn/v5/",
+        dataset: "s3://datasets/tutor-dialogues/v5/",
         num_train_epochs: 1,
         batch_size: 2,
         learning_rate: 0.0002,
@@ -81,7 +83,7 @@ function trainJob(
       max_steps: -1,
       lora_r: 16,
       lora_alpha: 32,
-      user_info: { name: "Admin", email: "admin@rantai.ai" },
+      user_info: DEMO_USER,
       ...(score ? { score } : {}),
       parameters: { model_name: model, dataset, num_train_epochs: 1, lora_r: 16, lora_alpha: 32 },
     },
@@ -103,9 +105,9 @@ function evalJob(id: string, name: string, model: string, startedMinAgo: number,
       score,
       start_time: iso(minutesAgo(startedMinAgo)),
       end_time: iso(minutesAgo(startedMinAgo - 12)),
-      user_info: { name: "Admin", email: "admin@rantai.ai" },
-      parameters: { model_name: model, tasks: "arc_easy,winogrande,hellaswag", limit: "0.1", dtype: "bfloat16" },
-      config: { script_parameters: { tasks: "arc_easy,winogrande,hellaswag" } },
+      user_info: DEMO_USER,
+      parameters: { model_name: model, tasks: "arc_easy", limit: "0.1", dtype: "bfloat16" },
+      config: { script_parameters: { tasks: "arc_easy" } },
     },
   };
 }
@@ -124,26 +126,77 @@ function exportJob(id: string, name: string, model: string, startedMinAgo: numbe
       output_model_name: `${name}-gguf`,
       start_time: iso(minutesAgo(startedMinAgo)),
       end_time: iso(minutesAgo(startedMinAgo - 8)),
-      user_info: { name: "Admin", email: "admin@rantai.ai" },
+      user_info: DEMO_USER,
       artifacts: [`${name}-Q8_0.gguf`],
     },
   };
 }
 
-const SCORE_ASK = JSON.stringify([{ type: "grounded", score: 0.98 }, { type: "refusal", score: 1.0 }]);
-const SCORE_AMAL = JSON.stringify([{ type: "macro_f1", score: 0.989 }, { type: "acc", score: 0.982 }]);
-const SCORE_RET = JSON.stringify([{ type: "arc_easy", score: 0.769 }, { type: "winogrande", score: 0.748 }]);
+
+const SCORE_ARC = JSON.stringify([{ type: "arc_easy", score: 0.604 }]);
+
+/** A speech fine-tune job: its subtype and trainer are what the app classifies on (ASR / TTS), the base is a public model. */
+function speechJob(id: string, kind: "ASR" | "TTS", name: string, model: string, dataset: string, startedMinAgo: number, minutes: number) {
+  return {
+    id,
+    type: "TRAIN",
+    status: "COMPLETE",
+    progress: 100,
+    job_data: {
+      task_name: name,
+      template_name: name,
+      subtype: kind,
+      run: kind === "ASR" ? "python whisper-asr-train/train.py" : "python vits-tts-train/train.py",
+      model_name: model,
+      output_model_name: name,
+      output_model_id: id,
+      dataset,
+      start_time: iso(minutesAgo(startedMinAgo)),
+      end_time: iso(minutesAgo(startedMinAgo - minutes)),
+      user_info: DEMO_USER,
+      parameters: { model_name: model, dataset },
+    },
+  };
+}
+
+/** A finished decision-model job (subtype DECISION): the model the demo serves as `support-triage-v1`. */
+function decisionJob(id: string, name: string, startedMinAgo: number) {
+  return {
+    id,
+    type: "TRAIN",
+    status: "COMPLETE",
+    progress: 100,
+    job_data: {
+      task_name: name,
+      template_name: name,
+      subtype: "DECISION",
+      run: "python decision-train/train.py",
+      model_name: "unsloth/Qwen2.5-0.5B-Instruct",
+      output_model_name: name,
+      output_model_id: id,
+      dataset: "ticket-triage-sample",
+      start_time: iso(minutesAgo(startedMinAgo)),
+      end_time: iso(minutesAgo(startedMinAgo - 21)),
+      user_info: DEMO_USER,
+      models: [`/root/.transformerlab/orgs/demo/workspace/experiments/rantai-ft/jobs/${id}/models/${name}_unsloth_decision_model`],
+      parameters: { model_name: "unsloth/Qwen2.5-0.5B-Instruct", dataset: "ticket-triage-sample" },
+    },
+  };
+}
 
 function allJobs() {
   return [
     runningTrainJob(),
-    trainJob("b95ccad0-demo", "ask-4b", "aisingapore/Gemma-SEA-LION-v4-4B-VL", "s3://buku-korpus/ask/v2/", 190, SCORE_ASK),
-    trainJob("6dcd6da9-demo", "practice-4b", "aisingapore/Gemma-SEA-LION-v4-4B-VL", "s3://buku-korpus/practice/v1/", 260),
-    trainJob("26f5f0fa-demo", "ask-8b", "aisingapore/Llama-SEA-LION-v3.5-8B-R", "s3://buku-korpus/ask/v2/", 1400, SCORE_ASK),
-    trainJob("0a7acadf-demo", "amal-classifier-v4", "unsloth/Qwen2.5-3B-Instruct", "amal-malware-v4", 2600, SCORE_AMAL),
-    evalJob("e17c9a20-demo", "eval-ask-grounding", "rantai-ask-4b", 120, SCORE_ASK),
-    evalJob("e2f4b881-demo", "retention-amal-v4", "unsloth/Qwen2.5-3B-Instruct", 2550, SCORE_RET),
-    exportJob("x9911abc-demo", "ask-4b-export", "aisingapore/Gemma-SEA-LION-v4-4B-VL", 150),
+    trainJob("demo-t02", "ask-4b", "aisingapore/Gemma-SEA-LION-v4-4B-VL", "s3://datasets/edu-qa/v2/", 190),
+    trainJob("demo-t03", "practice-4b", "aisingapore/Gemma-SEA-LION-v4-4B-VL", "s3://datasets/quiz-gen/v1/", 260),
+    trainJob("demo-t04", "ask-8b", "aisingapore/Llama-SEA-LION-v3.5-8B-R", "s3://datasets/edu-qa/v2/", 1400),
+    trainJob("demo-t05", "ticket-intent-v1", "unsloth/Qwen2.5-3B-Instruct", "ticket-intent-v1", 2600),
+    decisionJob("demo-d01", "support-triage", 600),
+    speechJob(DEMO_ASR_JOB, "ASR", "whisper-asr-train", "openai/whisper-small", "fleurs-id-train", 3000, 38),
+    speechJob(DEMO_TTS_JOB, "TTS", "vits-tts-train", "facebook/mms-tts-ind", "voice-demo-150", 2900, 24),
+    // The one real evaluation: Qwen2.5-0.5B on ARC-Easy, 60.4% accuracy.
+    evalJob("demo-e01", "eval-qwen2.5-0.5b", "Qwen/Qwen2.5-0.5B-Instruct", 120, SCORE_ARC),
+    exportJob("demo-x01", "ask-4b-export", "aisingapore/Gemma-SEA-LION-v4-4B-VL", 150),
   ];
 }
 
@@ -168,13 +221,25 @@ function localModels() {
   ];
 }
 
+/**
+ * `rows` and `format` are extra fields only the demo adds (see `listTlDatasets`): a real Transformer Lab list has
+ * neither, so the Datasets page shows 0 rows for a real box exactly as before.
+ */
 function datasets() {
-  const d = (id: string, size: number, desc: string) => ({ dataset_id: id, size, json_data: { description: desc } });
+  const d = (id: string, size: number, desc: string, rows: number, format = "JSONL") => ({
+    dataset_id: id,
+    size,
+    rows,
+    format,
+    json_data: { description: desc },
+  });
   return [
-    d("buku-korpus/ask/v2", 5_100_000, "Grounded QA (ask) — kurikulum SD/SMP/SMA"),
-    d("buku-korpus/learn/v5", 9_800_000, "Guided learning (Socratic) turns"),
-    d("buku-korpus/practice/v1", 1_200_000, "MCQ practice generation pairs"),
-    d("amal-malware-v4", 3_400_000, "Behavioral malware classification (leakage-free)"),
+    d("edu-qa/v2", 5_100_000, "Grounded question answering over course material", 4800),
+    d("tutor-dialogues/v5", 9_800_000, "Guided learning turns (explain a little, then ask)", 9200),
+    d("quiz-gen/v1", 1_200_000, "Multiple-choice question generation pairs", 1500),
+    d("ticket-intent-v1", 3_400_000, "Support ticket intent classification (5 labels)", 3000),
+    d("fleurs-id-train", 1_400_000_000, "Speech recognition, Indonesian read speech (16 kHz clips with transcripts)", 2600, "Speech · 16 kHz"),
+    d("voice-demo-150", 52_000_000, "Text to speech, one voice (24 kHz clips with transcripts)", 150, "Speech · 24 kHz"),
   ];
 }
 
@@ -201,7 +266,7 @@ function datasetPreview() {
 function providers() {
   return [
     {
-      id: "56b5f6dc-demo",
+      id: "provider-local",
       name: "local",
       type: "local",
       disabled: false,
@@ -255,14 +320,21 @@ function trainerLog() {
   return lines.join("\n");
 }
 
+/** A short, neutral log for a finished speech job: no loss lines and no quality numbers (those are in Evaluate). */
+function speechLog(jobId: string) {
+  const asr = jobId === DEMO_ASR_JOB;
+  return [
+    asr ? "Speech recognition fine-tune: openai/whisper-small on fleurs-id-train" : "Text-to-speech fine-tune: facebook/mms-tts-ind on voice-demo-150",
+    "Training finished. The model was saved to the job's models folder.",
+    "Open Evaluate -> Advanced to measure it against its base on held-out data.",
+  ].join("\n");
+}
+
 function evalResultsScores() {
   return {
     results: {
-      arc_easy: { "acc,none": 0.769, "acc_stderr,none": 0.011, "acc_norm,none": 0.742 },
-      winogrande: { "acc,none": 0.748, "acc_stderr,none": 0.012 },
-      hellaswag: { "acc,none": 0.712, "acc_stderr,none": 0.009, "acc_norm,none": 0.808 },
+      arc_easy: { "acc,none": 0.604 },
     },
-    "n-samples": { arc_easy: { original: 2376, effective: 238 } },
   };
 }
 
@@ -270,10 +342,10 @@ function evalSamplesCsv() {
   return {
     header: ["test_case_id", "score", "input", "output", "expected_output"],
     body: [
-      ["q1", "1.0", "Ibukota Indonesia?", "Jakarta", "Jakarta"],
-      ["q2", "1.0", "2 + 2 = ?", "4", "4"],
-      ["q3", "0.0", "Presiden pertama RI?", "Soekarno-Hatta", "Soekarno"],
-      ["q4", "1.0", "Warna bendera Indonesia?", "Merah putih", "Merah putih"],
+      ["q1", "1.0", "Which gas do plants take in for photosynthesis?", "Carbon dioxide", "Carbon dioxide"],
+      ["q2", "1.0", "What is 2 + 2?", "4", "4"],
+      ["q3", "0.0", "Which planet is closest to the Sun?", "Venus", "Mercury"],
+      ["q4", "1.0", "What do we call water as a gas?", "Water vapor", "Water vapor"],
     ],
   };
 }
@@ -301,15 +373,17 @@ export function demoTlResponse(pathAndQuery: string, init?: { method?: string })
   if (path.includes("/get_eval_results")) {
     return demoJson(query.has("file_index") ? evalSamplesCsv() : evalResultsScores());
   }
+  // The files a speech job saved (sample clips); only the TTS job has any.
+  const art = path.match(/^\/experiment\/[^/]+\/jobs\/([^/]+)\/artifacts$/);
+  if (art) return demoJson({ artifacts: demoJobArtifacts(art[1]) });
   // Job logs. The loss curve is parsed out of THIS text by parse-loss.ts, which
   // looks for the HF Trainer's own `'loss': X` dict lines. An earlier demo log
   // used `loss=0.83`, which never matched — so the monitor showed a progress bar
   // and GPU meters but no curve. Keep this in the trainer's real format.
-  if (path.endsWith("/provider_logs")) {
-    return demoJson({ logs: trainerLog() });
-  }
-  if (path.endsWith("/output")) {
-    return demoJson({ output: trainerLog() });
+  const logJob = path.match(/\/jobs\/([^/]+)\/(?:provider_logs|output)$/)?.[1] ?? "";
+  if (path.endsWith("/provider_logs") || path.endsWith("/output")) {
+    const text = logJob === DEMO_ASR_JOB || logJob === DEMO_TTS_JOB ? speechLog(logJob) : trainerLog();
+    return demoJson(path.endsWith("/provider_logs") ? { logs: text } : { output: text });
   }
   // Single job: /experiment/{exp}/jobs/{id}
   const single = path.match(/^\/experiment\/[^/]+\/jobs\/([^/]+)$/);

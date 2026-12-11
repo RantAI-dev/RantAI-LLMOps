@@ -13,7 +13,7 @@ const MODELS: { model: string; engine: string }[] = [
   { model: "ask", engine: "vllm" },
   { model: "learn", engine: "vllm" },
   { model: "practice", engine: "vllm" },
-  { model: "rantai-amal-classifier-v4:latest", engine: "ollama" },
+  { model: "support-intent-classifier:latest", engine: "ollama" },
   { model: "qwen2.5:3b-instruct", engine: "ollama" },
 ];
 

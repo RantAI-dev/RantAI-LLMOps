@@ -83,16 +83,16 @@ export function demoGpus(): GpuMetric[] {
 export function demoClassRunSummaries(): ClassEvalRunSummary[] {
   return [
     {
-      id: "cls-amal-v4",
-      model: "rantai-amal-classifier-v4:latest",
-      systemPrompt: "Klasifikasikan sampel malware ke salah satu keluarga.",
+      id: "cls-ticket-intent",
+      model: "support-intent-classifier:latest",
+      systemPrompt: "Classify the support ticket into one intent.",
       maxTokens: 32,
       status: "done",
       createdAt: minutesAgo(2600),
       updatedAt: minutesAgo(2585),
       total: 200,
       completed: 200,
-      labels: ["Trojan", "Worm", "Ransomware", "Spyware", "Adware", "Benign"],
+      labels: ["Billing", "Technical", "Account", "Sales", "Other"],
       errorCount: 0,
     } as ClassEvalRunSummary,
   ];
@@ -115,6 +115,9 @@ export function demoEvalRunSummaries(): EvalRunSummary[] {
 }
 
 // ---------------- Serve / Deployments (gateway) ----------------
+/** What a client sees as the gateway address in the demo: a placeholder, nothing listens there. */
+export const DEMO_GATEWAY_BASE_URL = "https://llm.example.com/v1";
+
 export function demoGateway(): GatewayStore {
   return {
     deployedModels: ["base", "ask", "learn", "practice"],
@@ -169,8 +172,8 @@ export function demoOllamaModels(): OllamaModel[] {
     },
     { id: "qwen2.5:3b-instruct", name: "qwen2.5:3b-instruct", sizeMb: 6144, capabilities: ["completion"] },
     {
-      id: "rantai-amal-classifier-v4:latest",
-      name: "rantai-amal-classifier-v4:latest",
+      id: "support-intent-classifier:latest",
+      name: "support-intent-classifier:latest",
       sizeMb: 6100,
       capabilities: ["completion"],
     },
