@@ -6,6 +6,7 @@ import { ensureHfDecisionDataset, isHfDatasetId } from "@/lib/decision-hf";
 import { getGpuStatus } from "@/lib/gpu-metrics";
 import { getHfToken } from "@/lib/settings-store";
 import { asrBaseProblem, asrParamProblems } from "@/lib/asr-base";
+import { isVitsTtsBase, vitsParamProblems } from "@/lib/tts-base";
 import { visionBaseProblem, visionDatasetRefProblem, visionParamProblems } from "@/lib/vision-base";
 
 export const runtime = "nodejs";
@@ -176,6 +177,26 @@ export async function POST(req: NextRequest) {
       }
       // A Hugging Face id (loaded by the trainer), an s3:// prefix or an absolute path need no check here;
       // a bare dataset name must exist on this server, or the job would fail after its setup.
+      if (!/^(s3):\/\//.test(ref) && !ref.startsWith("/") && !isHfDatasetId(ref)) {
+        const local = await fetchLocalDatasets();
+        if (!local.some((d) => d.dataset_id === ref)) {
+          return Response.json({ error: `Dataset "${ref}" was not found on this server. Upload it in Datasets first.` }, { status: 400 });
+        }
+      }
+    }
+    if (body.method === "tts" && isVitsTtsBase(String(body.baseModel), body.baseModelArchitecture)) {
+      // MMS-TTS (VITS) voice fine-tune: same dataset rules as speech recognition (clips travel with the dataset).
+      const problems = vitsParamProblems(body);
+      if (problems.length > 0) {
+        return Response.json({ error: `Invalid settings: ${problems.join("; ")}` }, { status: 400 });
+      }
+      const ref = String(body.dataset).trim();
+      if (/^https?:\/\//i.test(ref)) {
+        return Response.json(
+          { error: "A speech dataset cannot be an http(s) URL (its audio would not come with it). Use a dataset uploaded in Datasets, an s3:// prefix or a Hugging Face dataset id." },
+          { status: 400 }
+        );
+      }
       if (!/^(s3):\/\//.test(ref) && !ref.startsWith("/") && !isHfDatasetId(ref)) {
         const local = await fetchLocalDatasets();
         if (!local.some((d) => d.dataset_id === ref)) {

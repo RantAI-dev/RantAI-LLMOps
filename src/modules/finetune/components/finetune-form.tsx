@@ -10,6 +10,7 @@ import { InfoTip } from "@/components/ui/tooltip";
 import { ASR_DEFAULT_MODEL, ASR_MODELS } from "@/lib/asr-models";
 import type { FinetuneOptions } from "@/lib/finetune";
 import { withoutSpeech } from "@/lib/model-capabilities";
+import { isVitsTtsBase, TTS_VITS_ARCHITECTURE, TTS_VITS_DEFAULT_MODEL, TTS_VITS_LICENCE_NOTE } from "@/lib/tts-base";
 import { AddDatasetDialog } from "@/modules/datasets/components/add-dataset-dialog";
 import { HfSearch } from "@/modules/hub/components/hf-search";
 import { cn } from "@/lib/utils";
@@ -21,6 +22,9 @@ type Method = "sft" | "grpo" | "tts" | "decision" | "vision" | "asr";
 // applies these same defaults regardless.
 const TTS_DEFAULT_MODEL = "unsloth/orpheus-3b-0.1-ft";
 const TTS_DEFAULT_ARCHITECTURE = "OrpheusForConditionalGeneration";
+// The MMS-TTS (VITS) voice trainer: a short recipe, many epochs on a small model (trainers/vits-tts-train).
+const VITS_EPOCHS = 200;
+const VITS_LEARNING_RATE = 0.00002;
 
 // Decision models (System One): a language model plus a decision head. Mirrors
 // DECISION_DEFAULT_MODEL / buildDecisionParameters in finetune.ts (kept local, same reason as above).
@@ -124,6 +128,12 @@ export function FinetuneForm({
   const [outputField, setOutputField] = useState("answer");
   const [audioColumn, setAudioColumn] = useState("audio");
   const [textColumn, setTextColumn] = useState("text_to_synthesize");
+  // Voice (MMS-TTS / VITS) from a Hugging Face dataset only.
+  const [vitsAudioColumn, setVitsAudioColumn] = useState("audio");
+  const [vitsTextColumn, setVitsTextColumn] = useState("text");
+  const [vitsSpeakerColumn, setVitsSpeakerColumn] = useState("");
+  const [vitsSpeakerValue, setVitsSpeakerValue] = useState("");
+  const [vitsHfConfig, setVitsHfConfig] = useState("");
   // Speech recognition only.
   const [asrLanguage, setAsrLanguage] = useState("id");
   const [asrUseLora, setAsrUseLora] = useState(true);
@@ -201,6 +211,16 @@ export function FinetuneForm({
     }
     if (method !== "tts") return textModels;
     const list = [...options.models];
+    if (!list.some((m) => m.id === TTS_VITS_DEFAULT_MODEL)) {
+      list.unshift({
+        id: TTS_VITS_DEFAULT_MODEL,
+        name: "MMS-TTS Indonesian (recommended)",
+        architecture: TTS_VITS_ARCHITECTURE,
+        sizeMb: 145,
+        isGguf: false,
+        downloaded: false,
+      });
+    }
     if (!list.some((m) => m.id === TTS_DEFAULT_MODEL)) {
       list.unshift({
         id: TTS_DEFAULT_MODEL,
@@ -229,10 +249,15 @@ export function FinetuneForm({
     else if (method === "vision") setGradAccum(4);
     // A speech run is short (about two passes over the clips); the other methods start at one.
     if (next === "asr") setEpochs(2);
-    else if (method === "asr") setEpochs(1);
+    else if (next === "tts") {
+      setEpochs(VITS_EPOCHS);
+      setLearningRate(VITS_LEARNING_RATE);
+    } else if (method === "asr" || method === "tts") setEpochs(1);
+    // Leaving the voice method: its learning rate (2e-5) is only right for the VITS trainer.
+    if (method === "tts" && next !== "tts") setLearningRate(defaultsFor(next).learningRate);
     setMethod(next);
     if (next === "tts") {
-      setBaseModel(TTS_DEFAULT_MODEL);
+      setBaseModel(TTS_VITS_DEFAULT_MODEL);
     } else if (next === "decision") {
       // A base picked for another method (an SFT chat model, the TTS one) is the wrong thing here.
       if (!DECISION_MODELS.some((m) => m.id === baseModel)) setBaseModel(DECISION_DEFAULT_MODEL);
@@ -244,6 +269,7 @@ export function FinetuneForm({
       if (!VISION_MODELS.some((m) => m.id === baseModel)) setBaseModel(VISION_DEFAULT_MODEL);
     } else if (
       baseModel === TTS_DEFAULT_MODEL ||
+      baseModel === TTS_VITS_DEFAULT_MODEL ||
       (method === "decision" && baseModel === DECISION_DEFAULT_MODEL) ||
       (method === "vision" && baseModel === VISION_DEFAULT_MODEL) ||
       (method === "asr" && /whisper/i.test(baseModel))
@@ -253,6 +279,23 @@ export function FinetuneForm({
   }
 
   const selectedModel = modelOptions.find((m) => m.id === baseModel);
+  // A voice run on an MMS-TTS base (the VITS trainer) behaves differently from the Orpheus one: many epochs, no LoRA.
+  const vits = method === "tts" && isVitsTtsBase(baseModel, selectedModel?.architecture);
+
+  // Picking a base inside the voice method swaps the starting values between the two trainers.
+  function pickBase(id: string) {
+    if (method === "tts") {
+      const next = isVitsTtsBase(id, modelOptions.find((m) => m.id === id)?.architecture);
+      if (next && !vits) {
+        setEpochs(VITS_EPOCHS);
+        setLearningRate(VITS_LEARNING_RATE);
+      } else if (!next && vits) {
+        setEpochs(1);
+        setLearningRate(0.0002);
+      }
+    }
+    setBaseModel(id);
+  }
   const selectedDataset = datasetOptions.find((d) => d.id === dataset);
 
   // Suggest an adaptor name from the chosen model + dataset until the user edits it.
@@ -271,6 +314,9 @@ export function FinetuneForm({
 
   // A Hugging Face dataset id on a speech run: the trainer loads it with an Audio column (FLEURS: config id_id).
   const asrFromHf = method === "asr" && /^[\w.-]+\/[\w.-]+$/.test(dataset.trim()) && !dataset.startsWith(".");
+
+  // A Hugging Face dataset id on a voice (VITS) run: the trainer loads it with an Audio column and can keep one speaker.
+  const vitsFromHf = vits && /^[\w.-]+\/[\w.-]+$/.test(dataset.trim()) && !dataset.startsWith(".");
 
   async function handleSubmit() {
     const ok = await onSubmit({
@@ -291,7 +337,20 @@ export function FinetuneForm({
       ...(method === "grpo"
         ? { datasetInputField: inputField, datasetOutputField: outputField }
         : {}),
-      ...(method === "tts" ? { audioColumn, textColumn } : {}),
+      ...(method === "tts" && !vits ? { audioColumn, textColumn } : {}),
+      ...(vits
+        ? {
+            ...(vitsFromHf
+              ? {
+                  audioColumn: vitsAudioColumn.trim(),
+                  textColumn: vitsTextColumn.trim(),
+                  speakerColumn: vitsSpeakerColumn.trim(),
+                  speakerValue: vitsSpeakerValue.trim(),
+                  hfConfig: vitsHfConfig.trim(),
+                }
+              : {}),
+          }
+        : {}),
       ...(method === "asr"
         ? {
             language: asrLanguage.trim() || "id",
@@ -341,7 +400,7 @@ export function FinetuneForm({
     <div className="rounded-xl border border-border bg-surface p-4">
       <div className="mb-3 flex items-center gap-2">
         <Sparkles className="size-4 text-primary" aria-hidden />
-        <h2 className="text-sm font-semibold text-primary">New fine-tune (LoRA)</h2>
+        <h2 className="text-sm font-semibold text-primary">{vits ? "New fine-tune (voice)" : "New fine-tune (LoRA)"}</h2>
       </div>
 
       <div className="mb-3">
@@ -363,7 +422,7 @@ export function FinetuneForm({
             active={method === "tts"}
             onClick={() => chooseMethod("tts")}
             title="TTS"
-            desc="Text-to-speech (Orpheus, needs a large GPU)"
+            desc="Indonesian voice (MMS-VITS). Needs 80–150 clips of one speaker."
           />
           <MethodButton
             active={method === "decision"}
@@ -404,7 +463,23 @@ export function FinetuneForm({
             </div>
           </div>
         ) : null}
-        {method === "tts" ? (
+        {vits ? (
+          <div className="mt-2 rounded-md border border-primary-soft bg-primary-tint-2 p-2.5 text-[12px]">
+            <p className="text-ink">
+              Trains a <strong>voice</strong>: the Indonesian MMS-TTS model (VITS, about 36M parameters) learns to speak
+              like <strong>one speaker</strong> from a speech dataset of clips and transcripts. About <strong>80–150 clips</strong>{" "}
+              (10–20 minutes) of clean audio is enough; the first run downloads about 560 MB of base weights.
+            </p>
+            <ul className="mt-1.5 list-disc space-y-0.5 pl-4 text-[11px] leading-4 text-ink-soft">
+              <li>
+                The result is a <strong>whole voice model</strong> (16 kHz), served from Deploy → Speech. It is not a chat model.
+              </li>
+              <li>The job saves a sample sentence before and after training so you can hear the difference.</li>
+            </ul>
+            <p className="mt-1.5 rounded bg-warning-soft px-2 py-1 text-[11px] text-warning">{TTS_VITS_LICENCE_NOTE}</p>
+          </div>
+        ) : null}
+        {method === "tts" && !vits ? (
           <div className="mt-2 rounded-md border border-primary-soft bg-primary-tint-2 p-2.5 text-[12px]">
             <p className="text-ink">
               Trains a <strong>text-to-speech</strong> model (Orpheus) to mimic a voice from an{" "}
@@ -556,7 +631,7 @@ export function FinetuneForm({
             key={baseQuery || "model"}
             kind="model"
             selected={baseModel}
-            onPick={setBaseModel}
+            onPick={pickBase}
             initialQuery={baseQuery}
             presets={modelOptions.map((m) => ({ id: m.id, label: `${m.name} (${m.architecture})` }))}
           />
@@ -622,6 +697,21 @@ export function FinetuneForm({
               </div>
             </div>
           ) : null}
+          {vitsFromHf ? (
+            <div className="mt-1.5 space-y-1.5">
+              <p className="text-[11px] leading-4 text-ink-soft">
+                From Hugging Face: the trainer loads it when the job starts. Name the audio and transcript columns. If the
+                dataset has several speakers, name the speaker column and the one voice to keep (a voice model learns one).
+              </p>
+              <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+                <Input value={vitsAudioColumn} onChange={(e) => setVitsAudioColumn(e.target.value)} placeholder="Audio column" aria-label="Audio column" />
+                <Input value={vitsTextColumn} onChange={(e) => setVitsTextColumn(e.target.value)} placeholder="Text column" aria-label="Text column" />
+                <Input value={vitsHfConfig} onChange={(e) => setVitsHfConfig(e.target.value)} placeholder="Subset (optional)" aria-label="Hugging Face subset" />
+                <Input value={vitsSpeakerColumn} onChange={(e) => setVitsSpeakerColumn(e.target.value)} placeholder="Speaker column (optional)" aria-label="Speaker column" />
+                <Input value={vitsSpeakerValue} onChange={(e) => setVitsSpeakerValue(e.target.value)} placeholder="Speaker to keep" aria-label="Speaker to keep" />
+              </div>
+            </div>
+          ) : null}
           {method === "asr" && asrFromHf ? (
             <div className="mt-1.5 space-y-1.5">
               <p className="text-[11px] leading-4 text-ink-soft">
@@ -658,7 +748,7 @@ export function FinetuneForm({
         <AddDatasetDialog
           open={addOpen}
           onClose={() => setAddOpen(false)}
-          defaultKind={method === "decision" ? "decision" : method === "asr" ? "speech" : "text"}
+          defaultKind={method === "decision" ? "decision" : method === "asr" || vits ? "speech" : "text"}
           onAdded={(ref) => {
             setDataset(ref);
             void onDatasetAdded();
@@ -693,12 +783,13 @@ export function FinetuneForm({
         onClick={() => setShowAdvanced((v) => !v)}
         className="mt-3 text-[12px] font-medium text-ink-soft hover:text-ink"
       >
-        {showAdvanced ? "− Hide" : "+ Advanced"} (LoRA, learning rate, max steps, context length)
+        {showAdvanced ? "− Hide" : "+ Advanced"} ({vits ? "learning rate, max steps" : "LoRA, learning rate, max steps, context length"})
       </button>
 
       {showAdvanced ? (
         <div className="mt-2 space-y-3">
           <div className="grid gap-3 sm:grid-cols-2">
+            {vits ? null : (
             <label className="block">
               <span className="mb-1 block text-[13px] font-medium text-ink">LoRA rank (r)</span>
               <Input
@@ -708,6 +799,8 @@ export function FinetuneForm({
                 onChange={(e) => setLoraR(Math.max(1, Number(e.target.value) || 8))}
               />
             </label>
+            )}
+            {vits ? null : (
             <label className="block">
               <span className="mb-1 block text-[13px] font-medium text-ink">LoRA alpha</span>
               <Input
@@ -717,7 +810,8 @@ export function FinetuneForm({
                 onChange={(e) => setLoraAlpha(Math.max(1, Number(e.target.value) || 16))}
               />
             </label>
-            {method !== "asr" ? (
+            )}
+            {method !== "asr" && !vits ? (
             <div className="block">
               <span className="mb-1 flex items-center gap-1.5 text-[13px] font-medium text-ink">
                 <label htmlFor="ft-lora-dropout">LoRA dropout</label>
@@ -774,7 +868,7 @@ export function FinetuneForm({
                 }}
               />
             </div>
-            {method !== "asr" ? (
+            {method !== "asr" && !vits ? (
             <div className="block">
               <span className="mb-1 flex items-center gap-1.5 text-[13px] font-medium text-ink">
                 <label htmlFor="ft-max-context">Max context length</label>
@@ -800,7 +894,7 @@ export function FinetuneForm({
               />
             </div>
             ) : null}
-            {method !== "decision" && method !== "asr" ? (
+            {method !== "decision" && method !== "asr" && !vits ? (
             <div className="block">
               <span className="mb-1 flex items-center gap-1.5 text-[13px] font-medium text-ink">
                 <label htmlFor="ft-eval-steps">Eval steps</label>
@@ -1016,7 +1110,7 @@ export function FinetuneForm({
             </div>
           ) : null}
 
-          {method !== "vision" && method !== "asr" ? (
+          {method !== "vision" && method !== "asr" && !vits ? (
           <div className="flex items-center gap-1.5 rounded-md bg-surface-2 px-3 py-2">
             <label className="flex cursor-pointer items-center gap-2">
               <input
@@ -1056,7 +1150,7 @@ export function FinetuneForm({
 
       <div className="mt-4 flex items-center gap-2">
         <Button type="button" onClick={handleSubmit} disabled={!canSubmit}>
-          {submitting ? (decisionFromHf ? "Downloading dataset, then starting…" : "Starting…") : method === "decision" ? "Start decision training" : method === "vision" ? "Start vision fine-tune" : method === "asr" ? "Start speech fine-tune" : "Start fine-tune"}
+          {submitting ? (decisionFromHf ? "Downloading dataset, then starting…" : "Starting…") : method === "decision" ? "Start decision training" : method === "vision" ? "Start vision fine-tune" : method === "asr" ? "Start speech fine-tune" : vits ? "Start voice training" : "Start fine-tune"}
         </Button>
         <InfoTip label="About the run">
           Runs on the GPU. A small model with a small dataset finishes fastest.

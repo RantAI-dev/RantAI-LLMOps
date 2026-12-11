@@ -56,6 +56,8 @@ export type CapabilitySource = {
   architecture?: string | string[] | null;
   pipelineTag?: string | null;
   ollamaCapabilities?: string[] | null;
+  /** `model_type` of the model's config.json: "vits" is a text-to-speech model whatever the architecture list says. */
+  modelType?: string | null;
 };
 
 export function modelCapabilities(src: CapabilitySource): Capabilities {
@@ -73,15 +75,15 @@ export function modelCapabilities(src: CapabilitySource): Capabilities {
 export type SpeechTask = "asr" | "tts";
 
 const ASR_ARCH = /WhisperForConditionalGeneration/i;
-const TTS_ARCH = /(?:Orpheus|Csm)ForConditionalGeneration/i;
+const TTS_ARCH = /(?:(?:Orpheus|Csm)ForConditionalGeneration|^VitsModel(?:ForPreTraining)?$)/i;
 const ASR_PIPELINE_TAGS = new Set(["automatic-speech-recognition"]);
 const TTS_PIPELINE_TAGS = new Set(["text-to-speech", "text-to-audio"]);
 const ASR_NAME = /whisper/i;
-const TTS_NAME = /orpheus|csm-1b/i;
+const TTS_NAME = /orpheus|csm-1b|mms-tts/i;
 
 /**
  * Is this a speech model, and which way does it go? "asr" = audio in, text out (Whisper); "tts" = text in,
- * audio out (Orpheus, CSM); null for everything else. Signals, strongest first: the architecture, the
+ * audio out (Orpheus, CSM, MMS-TTS / VITS); null for everything else. Signals, strongest first: the architecture, the
  * Hugging Face `pipeline_tag`, then the repo name. Only a positive answer means something.
  *
  * The chat-model pickers use this to leave speech models out: a Whisper checkpoint answers
@@ -96,6 +98,7 @@ export function speechTask(src: CapabilitySource & { name?: string | null }): Sp
   const arch = Array.isArray(src.architecture) ? src.architecture : src.architecture ? [src.architecture] : [];
   if (arch.some((a) => ASR_ARCH.test(a))) return "asr";
   if (arch.some((a) => TTS_ARCH.test(a))) return "tts";
+  if (src.modelType === "vits") return "tts";
   if (src.pipelineTag && ASR_PIPELINE_TAGS.has(src.pipelineTag)) return "asr";
   if (src.pipelineTag && TTS_PIPELINE_TAGS.has(src.pipelineTag)) return "tts";
   if (src.name && ASR_NAME.test(src.name)) return "asr";

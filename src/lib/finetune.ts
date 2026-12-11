@@ -17,6 +17,7 @@
  *  - The trainer saves a fused model via `lab.save_model(...)` into the job's
  *    artifacts; progress/log stream to the job via the `lab` SDK.
  */
+import { isVitsTtsBase, TTS_VITS_DEFAULT_MODEL, vitsLanguageOf } from "@/lib/tts-base";
 import { runHostScript, runHostScriptStream } from "@/lib/host-runner";
 import {
   fetchDownloaded,
@@ -210,6 +211,28 @@ export const ASR_RUN = "python whisper-asr-train/train.py";
 /** job_data.subtype of a speech-recognition fine-tune job. */
 export const ASR_SUBTYPE = "ASR";
 export { ASR_BASE_OPTIONS, ASR_DEFAULT_MODEL };
+
+/**
+ * Text-to-speech trainer for MMS-TTS (VITS) — a RantAI trainer in THIS repo, `trainers/vits-tts-train`: a plain
+ * PyTorch GAN loop around the Meta generator + discriminator (code adapted from ylacombe/finetune-hf-vits, MIT),
+ * one speaker, 16 kHz, the whole model saved at the end. `setup` is a copy of the trainer's task.yaml: the same
+ * torch/transformers stack as the ASR trainer (no torchaudio, torchcodec, librosa, phonemizer), `datasets` on 3.6.0,
+ * plus Cython and setuptools for the monotonic-align extension the trainer builds when the job starts.
+ * Jobs are tagged subtype "TTS", NOT "TRAIN": the text-adapter paths must not see them. Cloned from the default
+ * branch; to try a feature branch set TTS_TRAINER_BRANCH on the frontend (read per launch, not at import).
+ * Orpheus/CSM bases keep using the gallery trainer above.
+ */
+export const VITS_TTS_DIR = "trainers/vits-tts-train";
+export const VITS_TTS_SETUP =
+  "uv pip install --index-url https://download.pytorch.org/whl/cu130 --extra-index-url https://pypi.org/simple " +
+  '--index-strategy unsafe-best-match "torch==2.10.0+cu130" "torchvision==0.25.0+cu130" ' +
+  "&& (uv pip uninstall torchaudio || true) " +
+  '&& uv pip install --index-strategy unsafe-best-match "transformers==5.17.0" "accelerate==1.15.0" ' +
+  '"datasets==3.6.0" soundfile soxr huggingface-hub safetensors Cython numpy setuptools';
+export const VITS_TTS_RUN = "python vits-tts-train/train.py";
+/** job_data.subtype of a VITS text-to-speech fine-tune job. */
+export const TTS_SUBTYPE = "TTS";
+export { TTS_VITS_DEFAULT_MODEL };
 
 export type FinetuneDataset = {
   id: string;
@@ -795,6 +818,9 @@ export type SubmitFinetuneParams = {
   hfTrustRemoteCode?: boolean;
   /** ASR only: how many held-out clips are decoded before and after training for the WER report (default 50). */
   evalWerRows?: number;
+  /** VITS TTS only, Hugging Face datasets: the column that names the speaker, and the one speaker to keep. */
+  speakerColumn?: string;
+  speakerValue?: string;
 };
 
 /**
@@ -918,6 +944,37 @@ export function buildAsrParameters(p: SubmitFinetuneParams): Record<string, unkn
     max_audio_seconds: 30,
     logging_steps: 5,
     save_steps: 200,
+    seed: 3407,
+    ...optional,
+  };
+}
+
+/**
+ * `parameters` for the VITS text-to-speech trainer (`lab.get_config()` keys of trainers/vits-tts-train/train.py).
+ * Pure. Defaults follow the trainer's task.yaml (the upstream recipe): 200 epochs, batch 16, lr 2e-5. The language
+ * is the MMS code of the base. Column names, speaker filter, dataset config and split of a Hugging Face dataset are
+ * sent only when given, so the trainer's own defaults stay in charge otherwise.
+ */
+export function buildTtsParameters(p: SubmitFinetuneParams): Record<string, unknown> {
+  const optional: Record<string, unknown> = {};
+  if (p.audioColumn?.trim()) optional.audio_column = p.audioColumn.trim();
+  if (p.textColumn?.trim()) optional.text_column = p.textColumn.trim();
+  if (p.speakerColumn?.trim()) optional.speaker_column = p.speakerColumn.trim();
+  if (p.speakerValue?.trim()) optional.speaker_value = p.speakerValue.trim();
+  if (p.hfConfig?.trim()) optional.hf_config = p.hfConfig.trim();
+  if (p.hfSplit?.trim()) optional.hf_split = p.hfSplit.trim();
+  return {
+    model_name: p.baseModel,
+    dataset: p.dataset,
+    language: vitsLanguageOf(p.baseModel),
+    num_train_epochs: p.epochs ?? 200,
+    // -1 = train the full `num_train_epochs`; a positive value silently overrides it.
+    max_steps: p.maxSteps ?? -1,
+    batch_size: p.batchSize ?? 16,
+    gradient_accumulation_steps: p.gradientAccumulationSteps ?? 1,
+    learning_rate: p.learningRate ?? 0.00002,
+    max_train_rows: p.maxTrainRows ?? 0,
+    logging_steps: 10,
     seed: 3407,
     ...optional,
   };
@@ -1079,6 +1136,25 @@ export async function submitFinetune(p: SubmitFinetuneParams): Promise<string> {
     });
   }
 
+  if (p.method === "tts" && isVitsTtsBase(p.baseModel, p.baseModelArchitecture)) {
+    // Text-to-speech on an MMS-TTS (VITS) base — maps onto trainers/vits-tts-train. The dataset is a speech
+    // dataset uploaded in Datasets (train.jsonl + audio/ + speech.json) or a Hugging Face id with an Audio column.
+    return launchProviderTask({
+      experimentId: experiment,
+      taskName: adaptorName,
+      run: VITS_TTS_RUN,
+      setup: VITS_TTS_SETUP,
+      githubRepoUrl: TRAINER_GITHUB_URL,
+      githubRepoDir: VITS_TTS_DIR,
+      githubRepoBranch: process.env.TTS_TRAINER_BRANCH?.trim() || undefined,
+      accelerators: "NVIDIA:1",
+      parameters: buildTtsParameters(p),
+      envVars: env_vars,
+      description: `TTS fine-tune "${adaptorName}" on ${p.baseModel} with ${p.dataset}`,
+      subtype: TTS_SUBTYPE,
+    });
+  }
+
   if (p.method === "tts") {
     // Text-to-speech — maps onto the unsloth-text-to-speech-train config keys.
     // The base model is an Orpheus/CSM audio model, and the dataset needs an
@@ -1166,6 +1242,8 @@ export function isTrainJob(j: TlJob): boolean {
   if (typeof d.run === "string" && d.run.includes("unsloth-vision-train")) return false;
   // Nor is a speech-recognition job: its output is a whole Whisper model, not a text adapter.
   if (d.subtype === ASR_SUBTYPE || (typeof d.run === "string" && d.run.includes("whisper-asr-train"))) return false;
+  // Nor a VITS text-to-speech job: a whole voice model, not a chat adapter.
+  if (d.subtype === TTS_SUBTYPE || (typeof d.run === "string" && d.run.includes("vits-tts-train"))) return false;
   if (d.subtype === "TRAIN") return true;
   return typeof d.run === "string" && d.run.includes(TRAINER_DIR_TAG);
 }
@@ -1195,10 +1273,13 @@ export function isAsrJob(j: { job_data?: { subtype?: string; run?: string } }): 
   return typeof d.run === "string" && d.run.includes("whisper-asr-train");
 }
 
-/** A text-to-speech fine-tune (Orpheus/CSM): its output is audio tokens, so it is not a chat model to serve. */
-export function isTtsJob(j: { job_data?: { run?: string } }): boolean {
-  const run = j.job_data?.run;
-  return typeof run === "string" && run.includes("unsloth-text-to-speech-train");
+/** A text-to-speech fine-tune: the Orpheus/CSM gallery trainer (audio tokens, not a chat model to serve) or the
+ *  VITS trainer (subtype TTS, a whole voice model served by the TTS engine). */
+export function isTtsJob(j: { job_data?: { subtype?: string; run?: string } }): boolean {
+  const d = j.job_data ?? {};
+  if (d.subtype === TTS_SUBTYPE) return true;
+  const run = d.run;
+  return typeof run === "string" && (run.includes("unsloth-text-to-speech-train") || run.includes("vits-tts-train"));
 }
 
 /**
@@ -1465,7 +1546,7 @@ function normalizeJob(j: TlJob): TrainingJob {
 export async function fetchTrainingJobs(): Promise<TrainingJob[]> {
   try {
     const rows = await listJobsAllExperiments();
-    return rows.filter((j) => isTrainJob(j) || isDecisionJob(j) || isVisionJob(j) || isAsrJob(j)).map(normalizeJob);
+    return rows.filter((j) => isTrainJob(j) || isDecisionJob(j) || isVisionJob(j) || isAsrJob(j) || isTtsJob(j)).map(normalizeJob);
   } catch (err) {
     logServerError("fetchTrainingJobs", err);
     return [];

@@ -136,6 +136,13 @@ describe("speechTask", () => {
     expect(speechTask({ name: "unsloth/orpheus-3b-0.1-ft" })).toBe("tts");
     expect(speechTask({ name: "unsloth/csm-1b" })).toBe("tts");
   });
+  it("mms-tts is a tts model", () => {
+    expect(speechTask({ architecture: "VitsModel" })).toBe("tts");
+    expect(speechTask({ architecture: ["VitsModel"] })).toBe("tts");
+    expect(speechTask({ modelType: "vits" })).toBe("tts");
+    expect(speechTask({ name: "facebook/mms-tts-ind" })).toBe("tts");
+    expect(speechTask({ pipelineTag: "text-to-speech", name: "facebook/mms-tts-ind" })).toBe("tts");
+  });
   it("a chat model has no speech task", () => {
     expect(speechTask({ architecture: "Qwen3ForCausalLM", pipelineTag: "text-generation", name: "Qwen/Qwen3-4B" })).toBeNull();
     expect(speechTask({})).toBeNull();
