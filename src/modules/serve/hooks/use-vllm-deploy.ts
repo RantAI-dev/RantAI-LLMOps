@@ -57,6 +57,7 @@ export function useVllmDeploy(route = "/api/serve/vllm") {
   }, [route]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- poll: state is only set once the request resolves
     refresh();
     const t = setInterval(refresh, 5000); // reflect WAITING → RUNNING as the task starts
     return () => clearInterval(t);

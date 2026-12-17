@@ -232,11 +232,14 @@ export function ChatArea({
                 <div className="flex max-w-[80%] flex-col gap-1">
                   <div
                     className={cn(
-                      "rounded-2xl px-3.5 py-2 text-sm whitespace-pre-wrap",
-                      m.role === "user" ? "bg-primary text-primary-foreground" : "bg-surface-2 text-ink"
+                      "rounded-2xl px-3.5 py-2 text-sm",
+                      m.role === "user"
+                        ? "whitespace-pre-wrap bg-primary text-primary-foreground"
+                        : "min-w-0 bg-surface-2 text-ink"
                     )}
                   >
                     <MessageContentView
+                      markdown={m.role === "assistant"}
                       content={m.content}
                       placeholder={isStreaming && m.role === "assistant" ? "…" : ""}
                     />

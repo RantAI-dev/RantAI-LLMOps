@@ -3,20 +3,30 @@
 import { useState } from "react";
 
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { ChatMarkdown } from "@/components/ui/chat-markdown";
 import { imagesOf, textOf, type MessageContent } from "@/lib/chat-content";
 
 /**
  * A message body: its text (line breaks kept) and, for a message with images, the pictures — small
  * in the bubble, full size in a dialog on click. Images are served from `/api/chat-images/<sha>`.
  */
-export function MessageContentView({ content, placeholder = "" }: { content: MessageContent; placeholder?: string }) {
+export function MessageContentView({
+  content,
+  placeholder = "",
+  markdown = false,
+}: {
+  content: MessageContent;
+  placeholder?: string;
+  /** Render the text as Markdown (assistant replies). User text stays plain. */
+  markdown?: boolean;
+}) {
   const [zoom, setZoom] = useState<string | null>(null);
   const text = textOf(content);
   const images = imagesOf(content);
-  if (images.length === 0) return <>{text || placeholder}</>;
+  if (images.length === 0) return markdown && text ? <ChatMarkdown source={text} /> : <>{text || placeholder}</>;
   return (
     <>
-      {text ? <div className="whitespace-pre-wrap">{text}</div> : null}
+      {text ? markdown ? <ChatMarkdown source={text} /> : <div className="whitespace-pre-wrap">{text}</div> : null}
       <div className={text ? "mt-2 flex flex-wrap gap-2" : "flex flex-wrap gap-2"}>
         {images.map((img, i) => (
           <button

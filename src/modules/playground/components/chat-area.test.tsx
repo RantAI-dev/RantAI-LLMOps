@@ -227,3 +227,21 @@ describe("ChatArea preset from /playground?engine=&model=", () => {
     expect(chatBodies[0]).toMatchObject({ engine: "peregrine", model: "rantai-ask-f7c2ce1d" });
   });
 });
+
+describe("ChatArea Markdown", () => {
+  it("renders an assistant reply as Markdown", () => {
+    setup([
+      { role: "user", content: "hi" },
+      { role: "assistant", content: "Here is **bold**" },
+    ]);
+    const bold = screen.getByText("bold");
+    expect(bold.tagName).toBe("STRONG");
+    expect(bold.closest("[data-testid='chat-markdown']")).not.toBeNull();
+  });
+
+  it("keeps a user message plain", () => {
+    const { container } = setup([{ role: "user", content: "**not bold**" }]);
+    expect(screen.getByText("**not bold**")).toBeInTheDocument();
+    expect(container.querySelector("strong")).toBeNull();
+  });
+});
