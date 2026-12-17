@@ -16,6 +16,7 @@ import {
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
+import { GetStarted } from "@/modules/dashboard/components/get-started";
 
 type CatalogModel = { id: string };
 type Catalog = {
@@ -214,6 +215,8 @@ export default function Page() {
           Live overview of your models, datasets, and jobs.
         </p>
       </div>
+
+      <GetStarted />
 
       {!data ? (
         <div className="flex items-center gap-2 px-1 py-10 text-sm text-ink-soft">
