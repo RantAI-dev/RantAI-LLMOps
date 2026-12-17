@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -380,5 +381,47 @@ describe("ChatArea document input", () => {
     expect(
       within(dialog).getByText("This is the text extracted from the file. Layout, images and scanned pages are not included."),
     ).toBeInTheDocument();
+  });
+});
+
+describe("ChatArea reply actions and chat export", () => {
+  function Harness({ initial = [] as ChatMessage[] }) {
+    const [messages, setMessages] = useState<ChatMessage[]>(initial);
+    return <ChatArea messages={messages} setMessages={setMessages} title="Trip" />;
+  }
+
+  it("shows no actions on the last reply while it streams, and shows them once it ends", async () => {
+    let controller!: ReadableStreamDefaultController<Uint8Array>;
+    const enc = new TextEncoder();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (url === "/api/chat") {
+          const stream = new ReadableStream<Uint8Array>({
+            start(c) {
+              controller = c;
+              c.enqueue(enc.encode('data: {"choices":[{"delta":{"content":"Hello"}}]}\n\n'));
+            },
+          });
+          return new Response(stream);
+        }
+        return Response.json({});
+      }),
+    );
+    render(<Harness />);
+    await userEvent.type(screen.getByPlaceholderText("Ask anything…"), "hi");
+    await userEvent.click(screen.getByRole("button", { name: "Send" }));
+    expect(await screen.findByText("Hello")).toBeInTheDocument();
+    expect(screen.queryByTestId("message-actions")).toBeNull();
+    controller.close();
+    expect(await screen.findByTestId("message-actions")).toBeInTheDocument();
+  });
+
+  it("Export chat is disabled on an empty chat and enabled after one exchange", async () => {
+    render(<Harness />);
+    expect(screen.getByRole("button", { name: "Export chat as Word (.docx)" })).toBeDisabled();
+    await userEvent.type(screen.getByPlaceholderText("Ask anything…"), "hi");
+    await userEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Export chat as Word (.docx)" })).toBeEnabled());
   });
 });

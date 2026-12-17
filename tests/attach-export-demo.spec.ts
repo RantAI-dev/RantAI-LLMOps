@@ -1,7 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { expect, test, type Page, type Request } from "@playwright/test";
+import { expect, test, type Download, type Page, type Request } from "@playwright/test";
+import { strFromU8, unzipSync } from "fflate";
 
 import { DOCX_SAMPLE_BODY, DOCM_MAIN_TYPE, makeDocx, makePdf } from "../src/lib/doc-test-helpers";
 
@@ -265,6 +266,134 @@ test("AE11 the document button stays enabled on every Ollama model", async ({ pa
   await page.getByRole("button", { name: /Select model|rantai-sealion-v3-ask/ }).first().click();
   await page.getByRole("button", { name: /qwen2\.5:3b-instruct/ }).last().click();
   await expect(page.getByRole("button", { name: "Attach documents" })).toBeEnabled();
+  expect(w.pageErrors).toEqual([]);
+});
+
+// ---------- Export to Word and Excel ----------
+
+/** Read a download into a map of its zip parts as strings. */
+async function unzipDownload(download: Download) {
+  const files = unzipSync(new Uint8Array(fs.readFileSync((await download.path())!)));
+  return Object.fromEntries(Object.entries(files).map(([name, data]) => [name, strFromU8(data)]));
+}
+
+/**
+ * Click a button that downloads a file. Export is client-side only: the dynamic import of the Word or Excel
+ * writer is a GET of a static chunk, but there must be no /api call and no non-GET request until the download.
+ */
+async function downloadVia(page: Page, click: () => Promise<void>) {
+  const seen: Array<{ method: string; path: string }> = [];
+  const on = (r: Request) => seen.push({ method: r.method(), path: new URL(r.url()).pathname });
+  page.on("request", on);
+  const waiting = page.waitForEvent("download");
+  await click();
+  const download = await waiting;
+  page.off("request", on);
+  expect(seen.filter((r) => r.path.startsWith("/api/") || r.method !== "GET")).toEqual([]);
+  return download;
+}
+
+const actions = (page: Page) => page.getByTestId("message-actions");
+
+test("EX1 + EX2 + EX3 + EX5 a reply with a table offers Copy, Word and Excel, and both files hold the reply", async ({ page, context }) => {
+  const w = watch(page);
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.emulateMedia({ colorScheme: "light" });
+  await openNewChat(page);
+  const req = page.waitForRequest((r) => new URL(r.url()).pathname === "/api/chat" && r.method() === "POST");
+  await chatBox(page).fill("Show me a table");
+  await chatBox(page).press("Enter");
+  await req;
+  // While the reply streams, the newest message has no action row.
+  await expect(actions(page)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Send" })).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator("table").first()).toBeVisible();
+  await expect(actions(page)).toHaveCount(1);
+  await expect(actions(page).getByRole("button", { name: "Copy reply" })).toBeEnabled();
+  await expect(actions(page).getByRole("button", { name: "Download reply as Word (.docx)" })).toBeEnabled();
+  await expect(actions(page).getByRole("button", { name: "Download tables as Excel (.xlsx)" })).toBeEnabled();
+  await actions(page).scrollIntoViewIfNeeded();
+  await shot(page, "ae-08-reply-actions");
+
+  const word = await downloadVia(page, () => actions(page).getByRole("button", { name: "Download reply as Word (.docx)" }).click());
+  expect(word.suggestedFilename()).toMatch(/^reply-\d{8}-\d{4}\.docx$/);
+  const docx = await unzipDownload(word);
+  const doc = docx["word/document.xml"];
+  expect(doc).toContain("Demo reply");
+  expect(doc).toContain("<w:tbl>");
+  expect(doc).toContain("Fine-tune");
+  expect(doc).toContain("Consolas");
+
+  const excel = await downloadVia(page, () => actions(page).getByRole("button", { name: "Download tables as Excel (.xlsx)" }).click());
+  expect(excel.suggestedFilename()).toMatch(/^tables-\d{8}-\d{4}\.xlsx$/);
+  const xlsx = await unzipDownload(excel);
+  expect(xlsx["xl/workbook.xml"]).toContain("Table 1");
+  expect(xlsx["xl/worksheets/sheet1.xml"]).toContain("Train");
+  expect(xlsx["xl/worksheets/sheet1.xml"]).toContain("Fine-tune");
+  expect(xlsx["xl/worksheets/sheet1.xml"]).not.toContain("<f>");
+
+  await actions(page).getByRole("button", { name: "Copy reply" }).click();
+  await expect(actions(page).getByText("Copied")).toBeVisible();
+  expect(w.pageErrors).toEqual([]);
+  expect(w.badApi).toEqual([]);
+});
+
+test("EX4 a reply without a table has Excel disabled, with the reason in the title", async ({ page }) => {
+  const w = watch(page);
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.route("**/api/chat", async (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    await route.fulfill({
+      status: 200,
+      contentType: "text/event-stream",
+      body: 'data: {"choices":[{"delta":{"content":"Just a sentence."}}]}\n\ndata: [DONE]\n\n',
+    });
+  });
+  await openNewChat(page);
+  await ask(page, "Say something");
+  await expect(page.getByText("Just a sentence.")).toBeVisible();
+  const excel = actions(page).getByRole("button", { name: "Download tables as Excel (.xlsx)" });
+  await expect(excel).toBeDisabled();
+  await expect(excel.locator("xpath=..")).toHaveAttribute("title", "No table in this reply");
+  await expect(actions(page).getByRole("button", { name: "Download reply as Word (.docx)" })).toBeEnabled();
+  await shot(page, "ae-09-excel-disabled");
+  expect(w.pageErrors).toEqual([]);
+});
+
+test("EX6 Export chat gives one Word file with You and Assistant sections and a placeholder for the document", async ({ page }) => {
+  const w = watch(page);
+  await page.emulateMedia({ colorScheme: "light" });
+  await openNewChat(page);
+  await docInput(page).setInputFiles(pdfFile());
+  await expect(attachedDocs(page).getByText(/PDF · 2 pages ·/)).toBeVisible();
+  await ask(page, "Summarise this document");
+  const button = page.getByRole("button", { name: "Export chat as Word (.docx)" });
+  await expect(button).toBeEnabled();
+  await scrollChatToTop(page);
+  await shot(page, "ae-10-export-chat");
+  const download = await downloadVia(page, () => button.click());
+  expect(download.suggestedFilename()).toMatch(/^chat-[a-z0-9-]+-\d{8}-\d{4}\.docx$/);
+  const doc = (await unzipDownload(download))["word/document.xml"];
+  expect(doc).toContain(">You<");
+  expect(doc).toContain(">Assistant<");
+  expect(doc).toContain("[Document attached: sample.pdf, PDF · 2 pages ·");
+  // The document's own text is not exported. (The demo's canned reply quotes a snippet of it, so only the
+  // part before the Assistant section is checked: that is where the user's message and its document sit.)
+  const beforeAssistant = doc.slice(0, doc.indexOf(">Assistant<"));
+  expect(beforeAssistant).not.toContain("LoRA adapts");
+  expect(beforeAssistant).not.toContain("Page two talks");
+  expect(w.pageErrors).toEqual([]);
+  expect(w.badApi).toEqual([]);
+});
+
+test("EX7 the action row is readable in the dark theme", async ({ page }) => {
+  const w = watch(page);
+  await page.emulateMedia({ colorScheme: "dark" });
+  await openNewChat(page);
+  await ask(page, "Show me a table");
+  await expect(actions(page)).toHaveCount(1);
+  await actions(page).scrollIntoViewIfNeeded();
+  await shot(page, "ae-11-actions-dark");
   expect(w.pageErrors).toEqual([]);
 });
 

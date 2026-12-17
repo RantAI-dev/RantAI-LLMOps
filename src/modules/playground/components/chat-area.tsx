@@ -1,6 +1,6 @@
 "use client";
 
-import { Bot, Send, Square, User } from "lucide-react";
+import { Bot, Download, Loader2, Send, Square, User } from "lucide-react";
 import { useEffect, useRef, useState, type ClipboardEvent, type DragEvent } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -8,6 +8,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { textOf } from "@/lib/chat-content";
 import { DocumentButton, PendingDocuments, useDocumentAttachments } from "@/modules/playground/components/document-attach";
 import { AttachButton, AttachmentThumbs, useImageAttachments } from "@/modules/playground/components/image-attach";
+import { MessageActions } from "@/modules/playground/components/message-actions";
+import { parseMarkdown } from "@/modules/playground/lib/markdown-ast";
 import { MessageContentView } from "@/modules/playground/components/message-content-view";
 import { EnginePicker } from "@/modules/playground/components/engine-picker";
 import { ModelPicker } from "@/modules/playground/components/model-picker";
@@ -19,6 +21,8 @@ import { parseChatMetrics, parseChatSseError, parseChatSseLine } from "@/modules
 import type { ChatMessage, ChatMetrics } from "@/modules/playground/types";
 import { DEFAULT_CHAT_SELECTION, type ChatSelection } from "@/modules/playground/lib/chat-selection";
 import { useEngines, type EngineInfo } from "@/modules/serve/hooks/use-engines";
+import { downloadBlob, slug, stamp } from "@/lib/download-blob";
+import { sessionTitle } from "@/modules/playground/lib/storage";
 import { cn } from "@/lib/utils";
 
 type SetMessages = (updater: (prev: ChatMessage[]) => ChatMessage[]) => void;
@@ -31,6 +35,7 @@ export function ChatArea({
   onPresetApplied,
   initialSelection = DEFAULT_CHAT_SELECTION,
   onSelectionChange,
+  title,
 }: {
   messages: ChatMessage[];
   setMessages: SetMessages;
@@ -43,6 +48,8 @@ export function ChatArea({
   initialSelection?: ChatSelection;
   /** Told about every engine / model pick, so the parent can hand it to the next chat. */
   onSelectionChange?: (update: Partial<ChatSelection>) => void;
+  /** The chat's title, used to name the exported Word file; falls back to the first message. */
+  title?: string;
 }) {
   const [input, setInput] = useState("");
   const [model, setModelState] = useState(initialSelection.model);
@@ -262,6 +269,24 @@ export function ChatArea({
     abortRef.current?.abort();
   }
 
+  const [exporting, setExporting] = useState(false);
+  async function exportChat() {
+    if (exporting) return;
+    setExporting(true);
+    try {
+      const { chatDocument, toDocxBlob } = await import("@/modules/playground/lib/export-docx");
+      const now = new Date();
+      const firstUser = messages.find((m) => m.role === "user");
+      const heading = (title && title !== "New chat" ? title : "") || (firstUser ? sessionTitle(firstUser.content) : "") || "Chat";
+      downloadBlob(await toDocxBlob(await chatDocument(heading, messages, { created: now, parse: parseMarkdown })), `chat-${slug(heading)}-${stamp(now)}.docx`);
+    } catch (err) {
+      console.error("[export] chat export failed:", err);
+      setError("Could not export the chat.");
+    } finally {
+      setExporting(false);
+    }
+  }
+
   return (
     <section className="flex min-h-0 min-w-0 flex-1 flex-col">
       <div className="flex items-center gap-2 px-4 py-2.5">
@@ -272,6 +297,18 @@ export function ChatArea({
           <VllmModelPicker value={effectiveVllmModel} onChange={setVllmModel} models={vllmModels} />
         )}
         <EnginePicker value={engine?.id ?? "ollama"} onChange={setEngine} />
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="ml-auto"
+          onClick={() => void exportChat()}
+          disabled={messages.length === 0 || isStreaming || exporting}
+          aria-label="Export chat as Word (.docx)"
+        >
+          {exporting ? <Loader2 className="animate-spin" aria-hidden /> : <Download aria-hidden />}
+          Export chat
+        </Button>
       </div>
 
       <div ref={scrollRef} onScroll={handleScroll} className="min-h-0 flex-1 overflow-y-auto px-4">
@@ -313,6 +350,9 @@ export function ChatArea({
                         <span className="ml-1 font-medium text-warning">· ⚠️ terpotong (kena limit token)</span>
                       ) : null}
                     </p>
+                  ) : null}
+                  {m.role === "assistant" && textOf(m.content).trim() && !(isStreaming && i === messages.length - 1) ? (
+                    <MessageActions markdown={textOf(m.content)} />
                   ) : null}
                 </div>
                 {m.role === "user" ? (

@@ -75,6 +75,7 @@ export function ChatPlayground() {
         <ChatArea
           key={activeSession.id}
           messages={activeSession.messages}
+          title={activeSession.title}
           setMessages={setActiveMessages}
           presetModel={presetModel}
           presetEngine={presetEngine}
