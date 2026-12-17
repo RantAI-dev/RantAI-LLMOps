@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { ChatArea } from "@/modules/playground/components/chat-area";
+import { DEFAULT_CHAT_SELECTION, type ChatSelection } from "@/modules/playground/lib/chat-selection";
 import { ChatSessionsSidebar } from "@/modules/playground/components/chat-sessions-sidebar";
 import { useChatSessions } from "@/modules/playground/hooks/use-chat-sessions";
 
@@ -29,6 +30,12 @@ export function ChatPlayground() {
   const clearPreset = useCallback(() => {
     setPresetModel("");
     setPresetEngine("");
+  }, []);
+  // The last engine + model picked. ChatArea is keyed by session, so "New chat" remounts it; without this
+  // the pick resets and the next message silently loads the default Ollama model.
+  const [selection, setSelection] = useState<ChatSelection>(DEFAULT_CHAT_SELECTION);
+  const updateSelection = useCallback((update: Partial<ChatSelection>) => {
+    setSelection((s) => ({ ...s, ...update }));
   }, []);
   const preselectHandled = useRef(false);
   useEffect(() => {
@@ -72,6 +79,8 @@ export function ChatPlayground() {
           presetModel={presetModel}
           presetEngine={presetEngine}
           onPresetApplied={clearPreset}
+          initialSelection={selection}
+          onSelectionChange={updateSelection}
         />
       ) : null}
     </div>

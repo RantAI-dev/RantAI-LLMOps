@@ -15,6 +15,7 @@ import { clearPrompt, peekPrompt } from "@/modules/prompts/lib/handoff";
 import { buildUserContent, capHistoryImages, visionOf } from "@/modules/playground/lib/image-prep";
 import { parseChatMetrics, parseChatSseError, parseChatSseLine } from "@/modules/playground/lib/sse";
 import type { ChatMessage, ChatMetrics } from "@/modules/playground/types";
+import { DEFAULT_CHAT_SELECTION, type ChatSelection } from "@/modules/playground/lib/chat-selection";
 import { useEngines, type EngineInfo } from "@/modules/serve/hooks/use-engines";
 import { cn } from "@/lib/utils";
 
@@ -26,6 +27,8 @@ export function ChatArea({
   presetModel = "",
   presetEngine = "",
   onPresetApplied,
+  initialSelection = DEFAULT_CHAT_SELECTION,
+  onSelectionChange,
 }: {
   messages: ChatMessage[];
   setMessages: SetMessages;
@@ -34,18 +37,34 @@ export function ChatArea({
   /** The engine serving `presetModel` (from `/playground?engine=`); Ollama when empty. */
   presetEngine?: string;
   onPresetApplied?: () => void;
+  /** The engine + model to start with (the last pick, so a new chat doesn't fall back to the default model). */
+  initialSelection?: ChatSelection;
+  /** Told about every engine / model pick, so the parent can hand it to the next chat. */
+  onSelectionChange?: (update: Partial<ChatSelection>) => void;
 }) {
   const [input, setInput] = useState("");
-  const [model, setModel] = useState("");
+  const [model, setModelState] = useState(initialSelection.model);
   // Which engine serves this chat. Ollama by default; the picker only appears
   // when a second engine (vLLM, SGLang) is configured.
-  const [engine, setEngine] = useState<EngineInfo | null>(null);
+  const [engine, setEngineState] = useState<EngineInfo | null>(initialSelection.engine);
   const isOllama = !engine || engine.id === "ollama";
   // vLLM serves a base + its LoRA adapters (base / ask / learn / practice); the
   // client picks one per request via `model`. Default to the grounded `ask`
   // adapter (the base is a raw reasoning model that rambles). `effectiveVllmModel`
   // snaps to a served name so we never send one vLLM doesn't have.
-  const [vllmModel, setVllmModel] = useState("ask");
+  const [vllmModel, setVllmModelState] = useState(initialSelection.vllmModel);
+  function setModel(m: string) {
+    setModelState(m);
+    onSelectionChange?.({ model: m });
+  }
+  function setEngine(e: EngineInfo | null) {
+    setEngineState(e);
+    onSelectionChange?.({ engine: e });
+  }
+  function setVllmModel(m: string) {
+    setVllmModelState(m);
+    onSelectionChange?.({ vllmModel: m });
+  }
   const vllmModels = engine?.models ?? [];
   const effectiveVllmModel = vllmModels.some((m) => m.id === vllmModel)
     ? vllmModel
@@ -106,18 +125,20 @@ export function ChatArea({
       const info = liveEngines.find((e) => e.id === presetEngine);
       if (!info) return;
       const t = setTimeout(() => {
-        setEngine(info);
-        setVllmModel(presetModel);
+        setEngineState(info);
+        setVllmModelState(presetModel);
+        onSelectionChange?.({ engine: info, vllmModel: presetModel });
         onPresetApplied?.();
       }, 0);
       return () => clearTimeout(t);
     }
     const t = setTimeout(() => {
-      setModel(presetModel);
+      setModelState(presetModel);
+      onSelectionChange?.({ model: presetModel });
       onPresetApplied?.();
     }, 0);
     return () => clearTimeout(t);
-  }, [presetModel, presetEngine, liveEngines, onPresetApplied]);
+  }, [presetModel, presetEngine, liveEngines, onPresetApplied, onSelectionChange]);
 
   async function send() {
     const text = input.trim();

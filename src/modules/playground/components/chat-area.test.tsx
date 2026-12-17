@@ -45,6 +45,7 @@ vi.mock("@/modules/playground/lib/image-prep", async (orig) => ({
 }));
 
 import { ChatArea } from "@/modules/playground/components/chat-area";
+import { DEFAULT_CHAT_SELECTION, type ChatSelection } from "@/modules/playground/lib/chat-selection";
 import { MessageContentView } from "@/modules/playground/components/message-content-view";
 
 const REF = `/api/chat-images/${"c".repeat(64)}`;
@@ -225,6 +226,36 @@ describe("ChatArea preset from /playground?engine=&model=", () => {
     await userEvent.click(screen.getByRole("button", { name: "Send" }));
     await waitFor(() => expect(chatBodies).toHaveLength(1));
     expect(chatBodies[0]).toMatchObject({ engine: "peregrine", model: "rantai-ask-f7c2ce1d" });
+  });
+});
+
+describe("ChatArea keeps the picked model across New chat", () => {
+  it("a new chat (remount) starts on the model picked in the previous one, not the default", async () => {
+    let selection: ChatSelection = DEFAULT_CHAT_SELECTION;
+    const onSelectionChange = (u: Partial<ChatSelection>) => {
+      selection = { ...selection, ...u };
+    };
+    const view = render(
+      <ChatArea key="a" messages={[]} setMessages={vi.fn()} initialSelection={selection} onSelectionChange={onSelectionChange} />
+    );
+    await userEvent.click(screen.getByRole("button", { name: "pick-text-model" }));
+    expect(selection.model).toBe("qwen2.5:0.5b");
+    // "New chat": the parent keys ChatArea by session id, so it remounts with the kept selection.
+    view.rerender(
+      <ChatArea key="b" messages={[]} setMessages={vi.fn()} initialSelection={selection} onSelectionChange={onSelectionChange} />
+    );
+    await userEvent.type(screen.getByPlaceholderText("Ask anything…"), "halo");
+    await userEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(chatBodies).toHaveLength(1));
+    expect(chatBodies[0]).toMatchObject({ model: "qwen2.5:0.5b" });
+  });
+
+  it("without a kept selection a remount falls back to the default (sends no model)", async () => {
+    render(<ChatArea messages={[]} setMessages={vi.fn()} />);
+    await userEvent.type(screen.getByPlaceholderText("Ask anything…"), "halo");
+    await userEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(chatBodies).toHaveLength(1));
+    expect((chatBodies[0] as { model?: string }).model).toBeUndefined();
   });
 });
 
