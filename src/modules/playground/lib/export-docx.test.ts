@@ -100,5 +100,9 @@ describe("chatDocument", () => {
     expect(p.doc).toContain("[Document attached: a.pdf, PDF · 2 pages ·");
     expect(p.doc).not.toContain("SECRET BODY TEXT");
     expect(p.doc).toContain("Trip");
+    // Labels are Heading 2 and the reply's own "## Summary" sits below them (Heading 4), not level with them.
+    expect(p.doc).toMatch(/w:val="Heading2"[\s\S]*?>You</);
+    expect(p.doc).toMatch(/w:val="Heading4"[\s\S]*?>Summary</);
+    expect(p.doc).not.toContain('w:val="Heading3"');
   });
 });

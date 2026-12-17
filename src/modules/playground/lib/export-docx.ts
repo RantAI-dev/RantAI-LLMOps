@@ -56,6 +56,8 @@ type Ctx = {
   nextInstance: () => number;
   /** Blockquote depth. */
   quote: number;
+  /** Levels added to every Markdown heading (a chat export nests replies under its You / Assistant labels). */
+  headingShift: number;
 };
 
 function inline(nodes: PhrasingContent[], ctx: Ctx, st: Style = {}): Run[] {
@@ -218,7 +220,7 @@ function blocks(nodes: RootContent[], ctx: Ctx, listLevel = 0): Block[] {
   for (const n of nodes) {
     switch (n.type) {
       case "heading":
-        out.push(new d.Paragraph({ heading: headings[(n as Heading).depth - 1], children: inline(n.children, ctx), ...quoteOpts(ctx) }));
+        out.push(new d.Paragraph({ heading: headings[Math.min(6, (n as Heading).depth + ctx.headingShift) - 1], children: inline(n.children, ctx), ...quoteOpts(ctx) }));
         break;
       case "paragraph":
         out.push(new d.Paragraph({ children: inline((n as MdParagraph).children, ctx), ...quoteOpts(ctx), ...(listLevel > 0 ? { indent: { left: 360 * listLevel } } : {}) }));
@@ -265,9 +267,9 @@ function numberingConfig(d: D) {
   };
 }
 
-const makeCtx = (d: D): Ctx => {
+const makeCtx = (d: D, headingShift = 0): Ctx => {
   let instance = 0;
-  return { d, quote: 0, nextInstance: () => (instance += 1) };
+  return { d, quote: 0, headingShift, nextInstance: () => (instance += 1) };
 };
 
 function exportedLine(d: D, created: Date): import("docx").Paragraph {
@@ -300,7 +302,8 @@ export async function chatDocument(
   meta: DocxMeta,
 ): Promise<import("docx").Document> {
   const d = await import("docx");
-  const ctx = makeCtx(d);
+  // Title is Heading 1, the You / Assistant labels Heading 2, so a reply's own "#" starts at Heading 3.
+  const ctx = makeCtx(d, 2);
   const children: Block[] = [
     new d.Paragraph({ heading: d.HeadingLevel.HEADING_1, children: [new d.TextRun({ text: clean(title) })] }),
     exportedLine(d, meta.created),
@@ -308,7 +311,7 @@ export async function chatDocument(
   const plain = (text: string) => text.split("\n").map((line) => new d.Paragraph({ children: [new d.TextRun({ text: clean(line) })] }));
   for (const m of messages) {
     const label = m.role === "user" ? "You" : m.role === "assistant" ? "Assistant" : "System";
-    children.push(new d.Paragraph({ heading: d.HeadingLevel.HEADING_3, children: [new d.TextRun({ text: label })] }));
+    children.push(new d.Paragraph({ heading: d.HeadingLevel.HEADING_2, children: [new d.TextRun({ text: label })] }));
     for (const doc of documentsOf(m.content)) {
       children.push(new d.Paragraph({ children: [new d.TextRun({ text: clean(`[Document attached: ${doc.name}, ${docMeta(doc)}]`) })] }));
     }

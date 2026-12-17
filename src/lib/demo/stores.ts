@@ -183,7 +183,35 @@ export function demoOllamaModels(): OllamaModel[] {
 // ---------------- Conversations (Interact history) ----------------
 export function demoConversations(): unknown[] {
   return [
-    { id: "conv-1", name: "Contoh: teks berita", title: "Contoh: teks berita", created_at: minutesAgo(30), updated_at: minutesAgo(28), messages: [] },
-    { id: "conv-2", name: "Contoh: soal SPLDV", title: "Contoh: soal SPLDV", created_at: hoursAgo(3), updated_at: hoursAgo(3), messages: [] },
+    {
+      id: "conv-1",
+      name: "Contoh: teks berita",
+      title: "Contoh: teks berita",
+      created_at: minutesAgo(30),
+      updated_at: minutesAgo(28),
+      messages: [
+        { role: "user", content: "Apa ciri-ciri teks berita? Jawab singkat." },
+        {
+          role: "assistant",
+          content:
+            "Teks berita punya beberapa ciri utama:\n\n- **Faktual**: berisi peristiwa yang benar terjadi.\n- **Aktual**: peristiwanya baru atau sedang hangat.\n- **Lengkap 5W+1H**: apa, siapa, kapan, di mana, mengapa, dan bagaimana.\n- **Piramida terbalik**: informasi terpenting ada di paragraf pertama.\n- **Bahasa baku dan objektif**: tanpa opini penulis.",
+        },
+      ],
+    },
+    {
+      id: "conv-2",
+      name: "Contoh: soal SPLDV",
+      title: "Contoh: soal SPLDV",
+      created_at: hoursAgo(3),
+      updated_at: hoursAgo(3),
+      messages: [
+        { role: "user", content: "Selesaikan: x + y = 10 dan x - y = 4." },
+        {
+          role: "assistant",
+          content:
+            "Pakai metode eliminasi.\n\n1. Jumlahkan kedua persamaan: (x + y) + (x - y) = 10 + 4, jadi 2x = 14 dan **x = 7**.\n2. Substitusi ke persamaan pertama: 7 + y = 10, jadi **y = 3**.\n\n| Variabel | Nilai |\n| --- | --- |\n| x | 7 |\n| y | 3 |\n\nCek: 7 - 3 = 4, sesuai.",
+        },
+      ],
+    },
   ];
 }

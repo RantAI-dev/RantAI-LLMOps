@@ -403,8 +403,9 @@ test("CP1 the Compare tab has no document button", async ({ page }) => {
   const w = watch(page);
   await page.goto(`${BASE}/playground?tab=compare`, { waitUntil: "networkidle" });
   await expect(page.getByRole("heading", { name: "Compare models" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Attach documents" })).toHaveCount(0);
-  await expect(page.getByTestId("message-actions")).toHaveCount(0);
+  // The Chat tab stays mounted (hidden) behind Compare, so count only what is on screen.
+  await expect(page.getByRole("button", { name: "Attach documents" }).filter({ visible: true })).toHaveCount(0);
+  await expect(page.getByTestId("message-actions").filter({ visible: true })).toHaveCount(0);
   expect(w.pageErrors).toEqual([]);
 });
 
