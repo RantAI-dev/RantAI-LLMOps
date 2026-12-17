@@ -19,4 +19,20 @@ describe("demoChatReply", () => {
     expect(r).not.toContain("You asked");
     expect(r).not.toMatch(FORBIDDEN);
   });
+
+  it("acknowledges attached documents and quotes the first 200 characters of the first", () => {
+    const text = "Line one.\nLine two. " + "z".repeat(400);
+    const docs = [
+      { name: "a.pdf", kind: "pdf" as const, pages: 2, pagesRead: 2, totalChars: text.length, text },
+      { name: "b.txt", kind: "text" as const, pages: null, pagesRead: null, totalChars: 3, text: "abc" },
+    ];
+    const r = demoChatReply("q", docs);
+    expect(r).toContain("You attached **a.pdf**, **b.txt** (PDF · 2 pages · 420 characters).");
+    expect(r).toContain("> Line one. Line two. zzz");
+    const quote = r.split("\n").find((l) => l.startsWith("> "))!;
+    expect(quote.length - 2).toBeLessThanOrEqual(200);
+    expect(r).not.toMatch(FORBIDDEN);
+    expect(r).toContain("| Step"); // the rest of the sample is unchanged, so the table can still be exported
+    expect(demoChatReply("q")).not.toContain("You attached");
+  });
 });

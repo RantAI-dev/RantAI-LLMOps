@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   chatLimits,
+  documentsOf,
+  hasDocuments,
   hasImages,
   imageRefSha,
   imagesOf,
@@ -172,5 +174,56 @@ describe("chatLimits", () => {
       maxImagesPerMessage: 2,
       maxBodyBytes: 24 * 1024 * 1024,
     });
+  });
+});
+
+describe("document parts", () => {
+  const doc = (over: Record<string, unknown> = {}) => ({
+    type: "document",
+    document: { name: "a.pdf", kind: "pdf", pages: 2, pagesRead: 2, totalChars: 5, text: "hello", ...over },
+  });
+
+  it("validateContent accepts a well-formed document part", () => {
+    expect(validateContent([doc(), { type: "text", text: "q" }], limits)).toEqual({ ok: true });
+    expect(validateContent([doc({ sentChars: 3, pages: null, pagesRead: null, kind: "text" })], limits)).toEqual({ ok: true });
+  });
+
+  it("validateContent refuses malformed documents", () => {
+    const bad = (over: Record<string, unknown>) => validateContent([doc(over)], limits);
+    expect(bad({ text: undefined })).toMatchObject({ ok: false, status: 400 });
+    expect(bad({ name: "n".repeat(121) })).toMatchObject({ ok: false, status: 400 });
+    expect(bad({ name: "" })).toMatchObject({ ok: false, status: 400 });
+    expect(bad({ text: "x".repeat(60_001), totalChars: 60_001 })).toMatchObject({ ok: false, status: 413 });
+    expect(bad({ sentChars: 6 })).toMatchObject({ ok: false, status: 400 });
+    expect(bad({ kind: "exe" })).toMatchObject({ ok: false, status: 400 });
+    expect(bad({ totalChars: 2 })).toMatchObject({ ok: false, status: 400 });
+    expect(bad({ pages: -1 })).toMatchObject({ ok: false, status: 400 });
+    expect(validateContent([{ type: "document" }], limits)).toMatchObject({ ok: false, status: 400 });
+  });
+
+  it("allows three documents in a message and refuses a fourth", () => {
+    expect(validateContent([doc(), doc(), doc()], limits)).toEqual({ ok: true });
+    const r = validateContent([doc(), doc(), doc(), doc()], limits);
+    expect(r).toMatchObject({ ok: false, status: 400, error: "at most 3 documents per message" });
+  });
+
+  it("normalizeContent keeps an array that has documents but no images", () => {
+    const c = [doc(), { type: "text", text: "q" }, { type: "text", text: "" }] as never;
+    expect(normalizeContent(c)).toEqual([doc(), { type: "text", text: "q" }]);
+  });
+
+  it("textOf ignores the document text; documentsOf and hasDocuments find it", () => {
+    const c = [doc(), { type: "text", text: "q" }] as never;
+    expect(textOf(c)).toBe("q");
+    expect(documentsOf(c)).toHaveLength(1);
+    expect(hasDocuments(c)).toBe(true);
+    expect(hasDocuments("plain")).toBe(false);
+  });
+
+  it("mapImageUrls leaves a document part untouched", () => {
+    const c = [doc(), img(PNG)] as never;
+    const out = mapImageUrls(c, () => "X") as Array<{ type: string }>;
+    expect(out[0]).toEqual(doc());
+    expect(JSON.stringify(out[1])).toContain("X");
   });
 });

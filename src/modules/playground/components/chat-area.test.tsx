@@ -44,6 +44,13 @@ vi.mock("@/modules/playground/lib/image-prep", async (orig) => ({
   uploadChatImage: vi.fn(async () => `/api/chat-images/${"c".repeat(64)}`),
 }));
 
+// The server read is stubbed per test; the rest of document-prep (limits, fitting) is real.
+const extractDocument = vi.hoisted(() => vi.fn());
+vi.mock("@/modules/playground/lib/document-prep", async (orig) => ({
+  ...(await orig<typeof import("@/modules/playground/lib/document-prep")>()),
+  extractChatDocument: extractDocument,
+}));
+
 import { ChatArea } from "@/modules/playground/components/chat-area";
 import { DEFAULT_CHAT_SELECTION, type ChatSelection } from "@/modules/playground/lib/chat-selection";
 import { MessageContentView } from "@/modules/playground/components/message-content-view";
@@ -274,5 +281,104 @@ describe("ChatArea Markdown", () => {
     const { container } = setup([{ role: "user", content: "**not bold**" }]);
     expect(screen.getByText("**not bold**")).toBeInTheDocument();
     expect(container.querySelector("strong")).toBeNull();
+  });
+});
+
+describe("ChatArea document input", () => {
+  const sampleDoc = {
+    name: "report.pdf",
+    kind: "pdf" as const,
+    pages: 3,
+    pagesRead: 3,
+    totalChars: 1234,
+    text: "[Page 1]\nLoRA adapts a model.",
+  };
+  const pdf = (name = "report.pdf") => new File([new Uint8Array([0x25, 0x50, 0x44, 0x46])], name, { type: "application/pdf" });
+  const docInput = () => screen.getByTestId("document-file-input") as HTMLInputElement;
+
+  beforeEach(() => {
+    extractDocument.mockReset();
+  });
+
+  it("shows Reading… then the chip, and sends the document part with sentChars and max_tokens", async () => {
+    let finish!: (d: typeof sampleDoc) => void;
+    extractDocument.mockReturnValue(new Promise((r) => (finish = r)));
+    const { setMessages } = setup();
+    await userEvent.upload(docInput(), pdf());
+    const list = await screen.findByRole("list", { name: "Attached documents" });
+    expect(within(list).getByText("Reading…")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
+    finish(sampleDoc);
+    expect(await within(list).findByText("PDF · 3 pages · 1,234 characters")).toBeInTheDocument();
+    expect(within(list).queryByText("Reading…")).toBeNull();
+    // A document alone is enough to send.
+    await waitFor(() => expect(screen.getByRole("button", { name: "Send" })).toBeEnabled());
+    await userEvent.type(screen.getByPlaceholderText("Ask anything…"), "Ringkas");
+    await userEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(chatBodies).toHaveLength(1));
+    const body = chatBodies[0] as unknown as { messages: ChatMessage[]; max_tokens?: number };
+    const last = body.messages.at(-1)!.content as Array<{ type: string; document?: { sentChars?: number }; text?: string }>;
+    expect(last[0].type).toBe("document");
+    expect(last[0].document?.sentChars).toBe(29); // the stored text is 29 characters
+    expect(last[1]).toEqual({ type: "text", text: "Ringkas" });
+    expect(body.max_tokens).toBe(1024); // a quarter of the assumed 4096-token context
+    // The saved message carries the same sentChars, and the tray is empty again.
+    const saved = setMessages.mock.calls.at(0)![0]([]);
+    expect(JSON.stringify(saved)).toContain('"sentChars":29');
+    expect(screen.queryByRole("list", { name: "Attached documents" })).toBeNull();
+  });
+
+  it("keeps the document button enabled for a text-only model while the image button is disabled", async () => {
+    setup();
+    await userEvent.click(screen.getByText("pick-text-model"));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Attach images" })).toBeDisabled());
+    expect(screen.getByRole("button", { name: "Attach documents" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Attach documents" }).closest("span")).toHaveAttribute(
+      "title",
+      "Attach a PDF, Word (.docx), .txt or .md file",
+    );
+  });
+
+  it("routes a dropped PDF to the document flow and a dropped PNG to the image flow", async () => {
+    extractDocument.mockResolvedValue(sampleDoc);
+    setup();
+    const zone = screen.getByPlaceholderText("Ask anything…").closest("div[class*='rounded-2xl']")!;
+    fireEvent.drop(zone, { dataTransfer: { files: [pdf(), png()], types: ["Files"] } });
+    await screen.findByRole("list", { name: "Attached images" });
+    await screen.findByRole("list", { name: "Attached documents" });
+    expect(extractDocument).toHaveBeenCalledTimes(1);
+    expect((extractDocument.mock.calls[0][0] as File).name).toBe("report.pdf");
+  });
+
+  it("shows the server's message and leaves no chip when a file cannot be read", async () => {
+    extractDocument.mockImplementation(async () => {
+      throw new Error("This PDF is password-protected. Remove the password and attach it again.");
+    });
+    setup();
+    await userEvent.upload(docInput(), pdf("locked.pdf"));
+    expect(await screen.findByText(/This PDF is password-protected/)).toBeInTheDocument();
+    expect(screen.queryByRole("list", { name: "Attached documents" })).toBeNull();
+  });
+
+  it("refuses a fourth document before asking the server", async () => {
+    extractDocument.mockResolvedValue(sampleDoc);
+    setup();
+    await userEvent.upload(docInput(), [pdf("a.pdf"), pdf("b.pdf"), pdf("c.pdf")]);
+    await waitFor(() => expect(screen.getAllByText("PDF · 3 pages · 1,234 characters")).toHaveLength(3));
+    await userEvent.upload(docInput(), pdf("d.pdf"));
+    expect(await screen.findByText("You can attach at most 3 documents per message.")).toBeInTheDocument();
+    expect(extractDocument).toHaveBeenCalledTimes(3);
+  });
+
+  it("a user message with a document shows the chip; clicking it opens the extracted text", async () => {
+    setup([{ role: "user", content: [{ type: "document", document: { ...sampleDoc, sentChars: 500 } }, { type: "text", text: "Ringkas" }] }]);
+    expect(screen.getByText("Ringkas")).toBeInTheDocument();
+    expect(screen.getByText("Sent to the model: the first 500 of 1,234 characters.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Show text of report.pdf" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText(/LoRA adapts a model\./)).toBeInTheDocument();
+    expect(
+      within(dialog).getByText("This is the text extracted from the file. Layout, images and scanned pages are not included."),
+    ).toBeInTheDocument();
   });
 });

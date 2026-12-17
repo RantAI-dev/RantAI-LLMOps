@@ -4,29 +4,55 @@ import { useState } from "react";
 
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { ChatMarkdown } from "@/components/ui/chat-markdown";
-import { imagesOf, textOf, type MessageContent } from "@/lib/chat-content";
+import { documentsOf, imagesOf, textOf, type MessageContent } from "@/lib/chat-content";
+import { DocumentChip } from "@/modules/playground/components/document-chip";
 
 /**
- * A message body: its text (line breaks kept) and, for a message with images, the pictures — small
- * in the bubble, full size in a dialog on click. Images are served from `/api/chat-images/<sha>`.
+ * A message body: attached documents as chips (click shows the extracted text), its text (line breaks
+ * kept) and, for a message with images, the pictures — small in the bubble, full size in a dialog on
+ * click. Images are served from `/api/chat-images/<sha>`.
  */
 export function MessageContentView({
   content,
   placeholder = "",
   markdown = false,
+  tone = "assistant",
 }: {
   content: MessageContent;
   placeholder?: string;
   /** Render the text as Markdown (assistant replies). User text stays plain. */
   markdown?: boolean;
+  /** Colours of the document chips: `user` inside the primary-coloured bubble, `assistant` elsewhere. */
+  tone?: "user" | "assistant";
 }) {
   const [zoom, setZoom] = useState<string | null>(null);
   const text = textOf(content);
   const images = imagesOf(content);
-  if (images.length === 0) return markdown && text ? <ChatMarkdown source={text} /> : <>{text || placeholder}</>;
+  const docs = documentsOf(content);
+  const chips =
+    docs.length > 0 ? (
+      <div className={text || images.length > 0 ? "mb-2 flex flex-wrap gap-2" : "flex flex-wrap gap-2"}>
+        {docs.map((d, i) => (
+          <DocumentChip key={i} doc={d} tone={tone} />
+        ))}
+      </div>
+    ) : null;
+  const body = text ? markdown ? <ChatMarkdown source={text} /> : <div className="whitespace-pre-wrap">{text}</div> : null;
+  if (images.length === 0 && docs.length === 0) {
+    return markdown && text ? <ChatMarkdown source={text} /> : <>{text || placeholder}</>;
+  }
+  if (images.length === 0) {
+    return (
+      <>
+        {chips}
+        {body}
+      </>
+    );
+  }
   return (
     <>
-      {text ? markdown ? <ChatMarkdown source={text} /> : <div className="whitespace-pre-wrap">{text}</div> : null}
+      {chips}
+      {body}
       <div className={text ? "mt-2 flex flex-wrap gap-2" : "flex flex-wrap gap-2"}>
         {images.map((img, i) => (
           <button

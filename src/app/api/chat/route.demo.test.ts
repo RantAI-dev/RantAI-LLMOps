@@ -49,4 +49,13 @@ describe("POST /api/chat in demo mode", () => {
     expect(text).toContain("| Step");
     expect(metrics).toBeNull();
   }, 15_000);
+
+  it("a document in the last user message is acknowledged in the reply", async () => {
+    const document = { name: "sample.pdf", kind: "pdf", pages: 1, pagesRead: 1, totalChars: 20, text: "LoRA adapts a model." };
+    const res = await post({ messages: [{ role: "user", content: [{ type: "document", document }, { type: "text", text: "Ringkas" }] }] });
+    expect(res.status).toBe(200);
+    const { text } = parse(await res.text());
+    expect(text).toContain("You attached **sample.pdf**");
+    expect(text).toContain("LoRA adapts a model.");
+  }, 15_000);
 });

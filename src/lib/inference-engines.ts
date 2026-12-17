@@ -28,7 +28,7 @@
 import { DEFAULT_ENGINE, ENGINE_IDS, ENGINES, isEngineId, type EngineId } from "@/lib/engine-catalog";
 import { INFERENCE_MODEL } from "@/lib/inference";
 import { visionFromModelName, visionFromOllama } from "@/lib/model-capabilities";
-import { OLLAMA_V1, listOllamaModels, loadedOllamaModel, ollamaUp } from "@/lib/ollama";
+import { OLLAMA_V1, listLoadedOllamaModels, listOllamaModels, loadedOllamaModel, ollamaUp } from "@/lib/ollama";
 
 export type { EngineId };
 export { DEFAULT_ENGINE };
@@ -46,7 +46,13 @@ export type ServedModel = {
   /** Takes images. `true` = known to; `false` = known text-only (Ollama reports capabilities);
    *  absent = unknown (vLLM / SGLang do not say, and a name that does not look like a VL model proves nothing). */
   vision?: boolean;
+  /** Max context in tokens when the engine reports it (vLLM / SGLang `max_model_len`, llama.cpp-style
+   *  `meta.n_ctx`, Ollama `/api/ps` `context_length` for models in memory). Absent = unknown. */
+  contextLength?: number;
 };
+
+const positiveInt = (n: unknown): number | undefined =>
+  typeof n === "number" && Number.isInteger(n) && n > 0 ? n : undefined;
 
 /**
  * Mark vLLM / SGLang models whose HF repo id looks like a VL model. Both engines serve one base plus
@@ -122,6 +128,8 @@ export async function listOpenAIModels(
         root?: string;
         parent?: string | null;
         architecture?: { input_modalities?: unknown };
+        max_model_len?: unknown;
+        meta?: { n_ctx?: unknown; n_ctx_train?: unknown };
       }>;
     };
     return (data.data ?? [])
@@ -129,6 +137,7 @@ export async function listOpenAIModels(
       .map((m) => {
         // Peregrine (and other llama.cpp-style servers) say what a model takes; vLLM / SGLang do not.
         const inputs = m.architecture?.input_modalities;
+        const contextLength = positiveInt(m.max_model_len) ?? positiveInt(m.meta?.n_ctx) ?? positiveInt(m.meta?.n_ctx_train);
         return {
           id: m.id as string,
           name: m.id as string,
@@ -136,6 +145,7 @@ export async function listOpenAIModels(
           root: m.root,
           ...(m.parent ? { parent: m.parent } : {}),
           ...(Array.isArray(inputs) ? { vision: inputs.includes("image") } : {}),
+          ...(contextLength ? { contextLength } : {}),
         };
       });
   } catch {
@@ -144,11 +154,14 @@ export async function listOpenAIModels(
 }
 
 async function ollamaInfo(): Promise<EngineInfo> {
-  const [available, models, loaded] = await Promise.all([
+  const [available, models, inMemory] = await Promise.all([
     ollamaUp(),
     listOllamaModels(),
-    loadedOllamaModel(),
+    listLoadedOllamaModels(),
   ]);
+  const loaded = inMemory[0]?.name ?? null;
+  const bare = (n: string) => n.replace(/:latest$/, "");
+  const ctxOf = (id: string) => inMemory.find((l) => bare(l.name) === bare(id))?.contextLength ?? null;
   return {
     id: "ollama",
     label: ENGINES.ollama.label,
@@ -163,6 +176,8 @@ async function ollamaInfo(): Promise<EngineInfo> {
       isGguf: true,
       // Older Ollama builds report no capabilities at all: unknown, not "text only".
       ...(m.capabilities.length ? { vision: visionFromOllama(m.capabilities) } : {}),
+      // Only a model in memory has a context length to report.
+      ...(ctxOf(m.id) ? { contextLength: ctxOf(m.id) as number } : {}),
     })),
   };
 }

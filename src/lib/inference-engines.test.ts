@@ -8,11 +8,15 @@ vi.mock("@/lib/ollama", () => ({
     { id: "qwen2.5:0.5b", name: "qwen2.5:0.5b", sizeMb: 400, capabilities: ["completion"] },
   ]),
   loadedOllamaModel: vi.fn(async () => "qwen2.5:0.5b"),
+  listLoadedOllamaModels: vi.fn(async () => [
+    { name: "qwen2.5:0.5b", sizeBytes: 1, sizeVramBytes: 0, expiresAt: null, contextLength: 8192 },
+  ]),
   ollamaUp: vi.fn(async () => true),
 }));
 
 import {
   engineRequestModel,
+  listEngines,
   listOpenAIModels,
   modelKnownTextOnly,
   resolveChatModel,
@@ -269,5 +273,40 @@ describe("Peregrine", () => {
       ["txt", false],
       ["plain", undefined],
     ]);
+  });
+
+  it("reads the context length from max_model_len, or a llama.cpp-style meta.n_ctx", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+      new Response(
+        JSON.stringify({
+          data: [
+            { id: "base", max_model_len: 32768 },
+            { id: "gguf", meta: { n_ctx: 8192, n_ctx_train: 131072 } },
+            { id: "trained-only", meta: { n_ctx_train: 4096 } },
+            { id: "junk", max_model_len: "big" },
+            { id: "none" },
+          ],
+        })
+      )
+    );
+    const listed = await listOpenAIModels("http://x/v1");
+    expect(listed.map((m) => m.contextLength)).toEqual([32768, 8192, 4096, undefined, undefined]);
+    expect(listed[4]).not.toHaveProperty("contextLength");
+  });
+});
+
+describe("Ollama engine info", () => {
+  it("puts the context length from /api/ps on the model in memory, and leaves the others without one", async () => {
+    vi.mocked(listOllamaModels).mockResolvedValueOnce([
+      { id: "qwen2.5:0.5b", name: "qwen2.5:0.5b", sizeMb: 400, capabilities: ["completion"] },
+      { id: "other:latest", name: "other:latest", sizeMb: 400, capabilities: ["completion"] },
+    ]);
+    const ollama = (await listEngines()).find((e) => e.id === "ollama")!;
+    expect(ollama.loaded).toBe("qwen2.5:0.5b");
+    expect(ollama.models.map((m) => [m.id, m.contextLength])).toEqual([
+      ["qwen2.5:0.5b", 8192],
+      ["other:latest", undefined],
+    ]);
+    expect(ollama.models[1]).not.toHaveProperty("contextLength");
   });
 });

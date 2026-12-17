@@ -181,6 +181,55 @@ describe("POST /api/chat, images", () => {
   });
 });
 
+describe("POST /api/chat, documents", () => {
+  const document = (over: Record<string, unknown> = {}) => ({
+    type: "document",
+    document: { name: "r.pdf", kind: "pdf", pages: 2, pagesRead: 2, totalChars: 20, text: "LoRA adapts a model.", ...over },
+  });
+
+  it("sends a document to the engine as plain text before the question", async () => {
+    const messages = [{ role: "user", content: [document(), { type: "text", text: "Ringkas" }] }];
+    const before = JSON.stringify(messages);
+    const res = await post({ engine: "vllm", model: "base", messages, max_tokens: 1024 });
+    expect(res.status).toBe(200);
+    const sent = calls[0].body.messages as Array<{ content: unknown }>;
+    expect(typeof sent[0].content).toBe("string");
+    expect(sent[0].content).toBe(
+      "[Document: r.pdf (PDF, 2 pages)]\nLoRA adapts a model.\n[End of document: r.pdf]\n\nRingkas",
+    );
+    expect(calls[0].body.max_tokens).toBe(1024);
+    expect(JSON.stringify(messages)).toBe(before);
+  });
+
+  it("cuts the document to sentChars and says so", async () => {
+    const messages = [{ role: "user", content: [document({ sentChars: 4 }), { type: "text", text: "q" }] }];
+    await post({ engine: "vllm", model: "base", messages });
+    const content = (calls[0].body.messages as Array<{ content: string }>)[0].content;
+    expect(content).toContain("\nLoRA\n");
+    expect(content).toContain("[Only the first 4 of 20 characters of this document are included.]");
+    expect(content).not.toContain("adapts");
+  });
+
+  it("with a document and an image the content stays an array, the text block first", async () => {
+    const { ref } = await saveChatImage(JPEG);
+    const messages = [{ role: "user", content: [document(), { type: "text", text: "lihat" }, { type: "image_url", image_url: { url: ref } }] }];
+    const res = await post({ engine: "vllm", model: "base", messages });
+    expect(res.status).toBe(200);
+    const content = (calls[0].body.messages as Array<{ content: Array<{ type: string; text?: string }> }>)[0].content;
+    expect(content[0].type).toBe("text");
+    expect(content[0].text?.startsWith("[Document: r.pdf")).toBe(true);
+    expect(content[0].text?.endsWith("\n\nlihat")).toBe(true);
+    expect(content[1].type).toBe("image_url");
+    expect(JSON.stringify(content)).toContain(dataUrl());
+  });
+
+  it("refuses a malformed document before contacting the engine", async () => {
+    const res = await post({ engine: "vllm", model: "base", messages: [{ role: "user", content: [document({ kind: "exe" })] }] });
+    expect(res.status).toBe(400);
+    expect(calls).toHaveLength(0);
+  });
+});
+
 describe("POST /api/chat, vision capability", () => {
   const withImage = [{ role: "user", content: [{ type: "image_url", image_url: { url: dataUrl() } }] }];
 

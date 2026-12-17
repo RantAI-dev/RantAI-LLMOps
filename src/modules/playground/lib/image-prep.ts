@@ -9,6 +9,7 @@ import {
   ALLOWED_IMAGE_MIME,
   chatLimits,
   imagesOf,
+  type ChatDocument,
   type ContentPart,
   type MessageContent,
 } from "@/lib/chat-content";
@@ -46,10 +47,14 @@ export function attachError(file: { type: string; size: number; name?: string },
   return null;
 }
 
-/** The user's message: plain text stays a string, with images it becomes parts (text first). */
-export function buildUserContent(text: string, refs: string[]): MessageContent {
-  if (refs.length === 0) return text;
+/**
+ * The user's message: plain text stays a string; with documents or images it becomes parts
+ * (documents, then text, then images).
+ */
+export function buildUserContent(text: string, refs: string[], docs: ChatDocument[] = []): MessageContent {
+  if (refs.length === 0 && docs.length === 0) return text;
   const parts: ContentPart[] = [];
+  for (const document of docs) parts.push({ type: "document", document });
   if (text) parts.push({ type: "text", text });
   for (const url of refs) parts.push({ type: "image_url", image_url: { url } });
   return parts;
@@ -103,6 +108,16 @@ export function visionOf(
 ): boolean | undefined {
   const bare = (s: string) => s.replace(/:latest$/, "");
   return engines.find((e) => e.id === engineId)?.models.find((m) => bare(m.id) === bare(model))?.vision;
+}
+
+/** The selected model's context length in tokens, when its engine reports one (`:latest`-insensitive). */
+export function contextOf(
+  engines: Array<{ id: string; models: Array<{ id: string; contextLength?: number }> }>,
+  engineId: string,
+  model: string,
+): number | undefined {
+  const bare = (s: string) => s.replace(/:latest$/, "");
+  return engines.find((e) => e.id === engineId)?.models.find((m) => bare(m.id) === bare(model))?.contextLength;
 }
 
 // ---------------------------------------------------------------------------------------------

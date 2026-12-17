@@ -131,10 +131,10 @@ export function demoGateway(): GatewayStore {
 // ---------------- Serve info / Models (engines) ----------------
 export function demoEngines(): EngineInfo[] {
   const served = [
-    { id: "base", name: "base", isGguf: false },
-    { id: "ask", name: "ask", isGguf: false },
-    { id: "learn", name: "learn", isGguf: false },
-    { id: "practice", name: "practice", isGguf: false },
+    { id: "base", name: "base", isGguf: false, contextLength: 8192 },
+    { id: "ask", name: "ask", isGguf: false, contextLength: 8192 },
+    { id: "learn", name: "learn", isGguf: false, contextLength: 8192 },
+    { id: "practice", name: "practice", isGguf: false, contextLength: 8192 },
   ];
   return [
     {
@@ -156,7 +156,7 @@ export function demoEngines(): EngineInfo[] {
       loaded: "rantai-sealion-v3-ask:latest",
       baseModel: "rantai-sealion-v3-ask:latest",
       models: [
-        { id: "rantai-sealion-v3-ask:latest", name: "rantai-sealion-v3-ask:latest", isGguf: true },
+        { id: "rantai-sealion-v3-ask:latest", name: "rantai-sealion-v3-ask:latest", isGguf: true, contextLength: 4096 },
         { id: "qwen2.5:3b-instruct", name: "qwen2.5:3b-instruct", isGguf: true },
       ],
     },

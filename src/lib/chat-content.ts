@@ -8,6 +8,10 @@
  * Pure functions only (no Node or browser APIs), so the Playground (browser) and `/api/chat`
  * (server) share one set of rules.
  *
+ * A third part type, `{type:"document", document}`, carries the extracted text of an attached PDF,
+ * Word or text file. It exists only between the Playground and `/api/chat` (see `chat-documents.ts`):
+ * the BFF turns it into plain text before the request reaches an engine.
+ *
  * What an image URL may be:
  *  - `data:image/(png|jpeg|webp|gif);base64,...` — the normal case; size is checked after decoding.
  *  - `/api/chat-images/<sha256>` — a stored chat image. The BFF swaps it for a data URL before the
@@ -17,12 +21,33 @@
  *  Everything else (`file://`, `http://`, relative paths) is refused.
  */
 
+import { docLimits, type DocLimits } from "@/lib/chat-documents";
+
 export type TextPart = { type: "text"; text: string };
 export type ImagePart = {
   type: "image_url";
   image_url: { url: string; detail?: "auto" | "low" | "high" };
 };
-export type ContentPart = TextPart | ImagePart;
+/** A document attached to a message (PDF, Word, text). Only its extracted text is kept; the file is not stored. */
+export type DocumentKind = "pdf" | "docx" | "text";
+export type ChatDocument = {
+  /** Sanitised display name, never a path. */
+  name: string;
+  kind: DocumentKind;
+  /** PDF: pages in the file; else null. */
+  pages: number | null;
+  /** PDF: pages read (at most the page limit); else null. */
+  pagesRead: number | null;
+  /** Characters extracted from what was read, before the storage cap. */
+  totalChars: number;
+  /** Stored text, at most `maxDocChars`. */
+  text: string;
+  /** Set by the browser at send: characters of `text` sent with this message. */
+  sentChars?: number;
+};
+/** Exists only between the Playground and `/api/chat`; the BFF turns it into plain text for the engine. */
+export type DocumentPart = { type: "document"; document: ChatDocument };
+export type ContentPart = TextPart | ImagePart | DocumentPart;
 export type MessageContent = string | ContentPart[];
 
 export const IMAGE_REF_PREFIX = "/api/chat-images/";
@@ -73,14 +98,23 @@ export function hasImages(c: MessageContent | undefined | null): boolean {
   return imagesOf(c).length > 0;
 }
 
+export function documentsOf(c: MessageContent | undefined | null): ChatDocument[] {
+  if (!Array.isArray(c)) return [];
+  return c.filter((p): p is DocumentPart => p.type === "document").map((p) => p.document);
+}
+
+export function hasDocuments(c: MessageContent | undefined | null): boolean {
+  return documentsOf(c).length > 0;
+}
+
 /**
- * Plain text stays a string; an array without images collapses to a string, so a text-only
- * conversation reaches the engine exactly as before this feature existed.
+ * Plain text stays a string; an array without images or documents collapses to a string, so a
+ * text-only conversation reaches the engine exactly as before this feature existed.
  */
 export function normalizeContent(c: MessageContent): MessageContent {
   if (typeof c === "string") return c;
-  if (!hasImages(c)) return textOf(c);
-  return c.filter((p) => p.type === "image_url" || p.text.length > 0);
+  if (!hasImages(c) && !hasDocuments(c)) return textOf(c);
+  return c.filter((p) => p.type !== "text" || p.text.length > 0);
 }
 
 /** Apply `fn` to every image URL (used to turn stored references into data URLs). */
@@ -147,10 +181,19 @@ export function validateContent(c: unknown, limits: ChatLimits = chatLimits()): 
   if (typeof c === "string") return ok;
   if (!Array.isArray(c)) return bad("content must be a string or an array of parts");
   let images = 0;
+  let documents = 0;
   for (const raw of c) {
-    const p = raw as { type?: unknown; text?: unknown; image_url?: { url?: unknown } };
+    const p = raw as { type?: unknown; text?: unknown; image_url?: { url?: unknown }; document?: unknown };
     if (p?.type === "text") {
       if (typeof p.text !== "string") return bad("text part needs a string `text`");
+      continue;
+    }
+    if (p?.type === "document") {
+      documents += 1;
+      const dl = docLimits();
+      if (documents > dl.maxDocsPerMessage) return bad(`at most ${dl.maxDocsPerMessage} documents per message`);
+      const r = validateDocument(p.document, dl);
+      if (!r.ok) return r;
       continue;
     }
     if (p?.type !== "image_url") return bad(`unsupported content part type: ${String(p?.type)}`);
@@ -172,6 +215,31 @@ export function validateContent(c: unknown, limits: ChatLimits = chatLimits()): 
     if (!isPublicHttpsUrl(url)) {
       return bad("image URL must be a data URL or an https URL on a public host");
     }
+  }
+  return ok;
+}
+
+const isCount = (n: unknown): n is number => typeof n === "number" && Number.isInteger(n) && n >= 0;
+
+function validateDocument(d: unknown, lim: DocLimits): ContentCheck {
+  const doc = d as Partial<Record<keyof ChatDocument, unknown>> | null;
+  if (!doc || typeof doc !== "object") return bad("document part needs a `document` object");
+  if (typeof doc.name !== "string" || doc.name.length < 1 || doc.name.length > 120) {
+    return bad("document `name` must be a string of 1 to 120 characters");
+  }
+  if (doc.kind !== "pdf" && doc.kind !== "docx" && doc.kind !== "text") return bad("document `kind` must be pdf, docx or text");
+  if (typeof doc.text !== "string") return bad("document needs a string `text`");
+  if (doc.text.length > lim.maxDocChars) {
+    return bad(`document text is longer than ${lim.maxDocChars.toLocaleString("en-US")} characters`, 413);
+  }
+  if (!isCount(doc.totalChars) || doc.totalChars < doc.text.length) {
+    return bad("document `totalChars` must be an integer of at least the text length");
+  }
+  for (const k of ["pages", "pagesRead"] as const) {
+    if (doc[k] !== null && !isCount(doc[k])) return bad(`document \`${k}\` must be null or a non-negative integer`);
+  }
+  if (doc.sentChars !== undefined && (!isCount(doc.sentChars) || doc.sentChars > doc.text.length)) {
+    return bad("document `sentChars` must be an integer from 0 to the text length");
   }
   return ok;
 }

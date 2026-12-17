@@ -11,7 +11,8 @@ const TOAST_ID = "demo-not-saved";
  * Online demo only. Every change the demo's API accepts is thrown away, so the screen would otherwise look as if it
  * had saved. This watches the browser's own requests and, when one that writes (not a GET) is answered with
  * `demo: true`, says so once in a toast. An upload (a request that carries a file) is not even sent: the demo does
- * not store files, and a large one would only be rejected by the host.
+ * not store files, and a large one would only be rejected by the host. Reading a chat document is the exception:
+ * it keeps nothing, so the demo lets it through.
  * Renders nothing, and does nothing at all outside the demo build.
  */
 export function DemoWriteNotice() {
@@ -27,8 +28,9 @@ export function DemoWriteNotice() {
       if (!isApiWrite) return original(input, init);
       const body = init?.body;
       const isUpload = body instanceof FormData || body instanceof Blob || body instanceof ArrayBuffer || body instanceof Uint8Array;
-      // The speech Playground sends a small form to ask for its sample; that one goes to the server.
-      if (isUpload && !path.startsWith("/api/speech/")) {
+      // These two upload a file but write nothing, so they go to the server: the speech Playground asks for its
+      // sample with a small form, and Chat reads an attached document in memory (docs/RENCANA-ATTACH-EXPORT.md D13).
+      if (isUpload && !path.startsWith("/api/speech/") && path !== "/api/chat-documents") {
         notify("Uploads are disabled in the online demo");
         return Response.json({ ok: true, demo: true, note: "Uploads are disabled in the online demo" });
       }

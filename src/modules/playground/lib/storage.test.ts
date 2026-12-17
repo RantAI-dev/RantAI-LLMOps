@@ -19,4 +19,10 @@ describe("sessionTitle", () => {
     expect(sessionTitle([{ type: "image_url", image_url: { url: "/api/chat-images/" + "a".repeat(64) } }])).toBe("Image");
     expect(sessionTitle("   ")).toBe("Image");
   });
+  it("uses the first document's name for a file sent without a question", () => {
+    const document = { name: "r.pdf", kind: "pdf" as const, pages: 1, pagesRead: 1, totalChars: 3, text: "abc" };
+    expect(sessionTitle([{ type: "document", document }])).toBe("Document: r.pdf");
+    expect(sessionTitle([{ type: "document", document }, { type: "text", text: "ringkas" }])).toBe("ringkas");
+    expect(sessionTitle([{ type: "document", document: { ...document, name: "n".repeat(100) } }])).toHaveLength(48);
+  });
 });

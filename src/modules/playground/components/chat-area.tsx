@@ -1,18 +1,20 @@
 "use client";
 
 import { Bot, Send, Square, User } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ClipboardEvent, type DragEvent } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { textOf } from "@/lib/chat-content";
+import { DocumentButton, PendingDocuments, useDocumentAttachments } from "@/modules/playground/components/document-attach";
 import { AttachButton, AttachmentThumbs, useImageAttachments } from "@/modules/playground/components/image-attach";
 import { MessageContentView } from "@/modules/playground/components/message-content-view";
 import { EnginePicker } from "@/modules/playground/components/engine-picker";
 import { ModelPicker } from "@/modules/playground/components/model-picker";
 import { VllmModelPicker } from "@/modules/playground/components/vllm-model-picker";
 import { clearPrompt, peekPrompt } from "@/modules/prompts/lib/handoff";
-import { buildUserContent, capHistoryImages, visionOf } from "@/modules/playground/lib/image-prep";
+import { fitDocuments } from "@/modules/playground/lib/document-prep";
+import { buildUserContent, capHistoryImages, contextOf, visionOf } from "@/modules/playground/lib/image-prep";
 import { parseChatMetrics, parseChatSseError, parseChatSseLine } from "@/modules/playground/lib/sse";
 import type { ChatMessage, ChatMetrics } from "@/modules/playground/types";
 import { DEFAULT_CHAT_SELECTION, type ChatSelection } from "@/modules/playground/lib/chat-selection";
@@ -77,6 +79,8 @@ export function ChatArea({
   const selectedModel = isOllama ? model : effectiveVllmModel;
   const noVision = selectedModel ? visionOf(liveEngines, engine?.id ?? "ollama", selectedModel) === false : false;
   const attach = useImageAttachments({ disabled: isStreaming || noVision, onError: setError });
+  // Documents are text, so a text-only model takes them too.
+  const docsAttach = useDocumentAttachments({ disabled: isStreaming, onError: setError });
   const abortRef = useRef<AbortController | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   // Keep the view pinned to the newest tokens only while the user is at (or near)
@@ -140,17 +144,51 @@ export function ChatArea({
     return () => clearTimeout(t);
   }, [presetModel, presetEngine, liveEngines, onPresetApplied, onSelectionChange]);
 
+  // Drop or paste: pictures go to the image flow, every other file to the document flow.
+  function routeFiles(files: File[]) {
+    const images = files.filter((f) => f.type.startsWith("image/"));
+    const others = files.filter((f) => !f.type.startsWith("image/"));
+    if (images.length > 0) void attach.addFiles(images);
+    if (others.length > 0) void docsAttach.addFiles(others);
+  }
+  function handleDrop(e: DragEvent) {
+    const files = Array.from(e.dataTransfer?.files ?? []);
+    if (files.length === 0) return;
+    e.preventDefault();
+    routeFiles(files);
+  }
+  function handlePaste(e: ClipboardEvent) {
+    const files = Array.from(e.clipboardData?.files ?? []);
+    if (files.length === 0) return; // plain text paste: leave it to the textarea
+    e.preventDefault();
+    routeFiles(files);
+  }
+
   async function send() {
     const text = input.trim();
-    if ((!text && attach.refs.length === 0) || attach.uploading || isStreaming) return;
+    const busy = attach.uploading || docsAttach.reading;
+    if ((!text && attach.refs.length === 0 && docsAttach.docs.length === 0) || busy || isStreaming) return;
 
     setError(null);
     stickToBottomRef.current = true; // sending always jumps to the newest message
-    // Text only stays a plain string; with images it carries stored references, never the pixels.
-    const history: ChatMessage[] = [...messages, { role: "user", content: buildUserContent(text, attach.refs) }];
+    // Text only stays a plain string; with images it carries stored references, never the pixels; with
+    // documents it carries their extracted text.
+    const userContent = buildUserContent(text, attach.refs, docsAttach.docs);
+    // Fit the documents into the model's context: what is cut is said in the chat (sentChars), never silently.
+    const ctx = contextOf(liveEngines, engine?.id ?? "ollama", selectedModel);
+    const fit = fitDocuments([...messages, { role: "user", content: userContent }], ctx);
+    let stored = userContent;
+    if (Array.isArray(userContent) && fit.lastSent.length > 0) {
+      let n = 0;
+      stored = userContent.map((p) =>
+        p.type === "document" ? { ...p, document: { ...p.document, sentChars: fit.lastSent[n++] } } : p,
+      );
+    }
+    const history: ChatMessage[] = [...messages, { role: "user", content: stored }];
     setMessages(() => [...history, { role: "assistant", content: "" }]);
     setInput("");
     attach.clear();
+    docsAttach.clear();
     setIsStreaming(true);
 
     const controller = new AbortController();
@@ -161,7 +199,8 @@ export function ChatArea({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          messages: capHistoryImages(history),
+          messages: capHistoryImages(fit.messages),
+          ...(fit.maxTokens ? { max_tokens: fit.maxTokens } : {}),
           // Ollama: the picked model (or its hot default). vLLM: the picked
           // served name / adapter (`ask` by default).
           model: isOllama ? model || undefined : effectiveVllmModel || undefined,
@@ -262,6 +301,7 @@ export function ChatArea({
                     <MessageContentView
                       markdown={m.role === "assistant"}
                       content={m.content}
+                      tone={m.role === "user" ? "user" : "assistant"}
                       placeholder={isStreaming && m.role === "assistant" ? "…" : ""}
                     />
                   </div>
@@ -294,10 +334,11 @@ export function ChatArea({
             </div>
           ) : null}
           <div
-            onDrop={attach.onDrop}
+            onDrop={handleDrop}
             onDragOver={attach.onDragOver}
             className="rounded-2xl border border-input bg-background p-2 shadow-[0_1px_2px_rgba(0,0,0,0.06)]"
           >
+            <PendingDocuments items={docsAttach.items} onRemove={docsAttach.remove} />
             <AttachmentThumbs items={attach.items} onRemove={attach.remove} />
             <div className="flex items-end gap-2">
               <AttachButton
@@ -305,10 +346,15 @@ export function ChatArea({
                 disabled={isStreaming || noVision}
                 disabledReason={noVision ? "This model does not accept images." : undefined}
               />
+              <DocumentButton
+                onFiles={(files) => void docsAttach.addFiles(files)}
+                disabled={isStreaming}
+                disabledReason="Wait for the reply to finish"
+              />
               <Textarea
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
-                onPaste={attach.onPaste}
+                onPaste={handlePaste}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" && !e.shiftKey) {
                     e.preventDefault();
@@ -329,7 +375,11 @@ export function ChatArea({
                   type="button"
                   size="icon"
                   onClick={send}
-                  disabled={(!input.trim() && attach.refs.length === 0) || attach.uploading}
+                  disabled={
+                    (!input.trim() && attach.refs.length === 0 && docsAttach.docs.length === 0) ||
+                    attach.uploading ||
+                    docsAttach.reading
+                  }
                   aria-label="Send"
                 >
                   <Send className="size-4" />

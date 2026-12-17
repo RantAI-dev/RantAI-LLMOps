@@ -71,6 +71,8 @@ export type LoadedOllamaModel = {
   sizeBytes: number;
   sizeVramBytes: number;
   expiresAt: string | null;
+  /** Context window in tokens the model was loaded with (`context_length`); null when Ollama does not say. */
+  contextLength: number | null;
 };
 
 /**
@@ -84,7 +86,7 @@ export async function listLoadedOllamaModels(): Promise<LoadedOllamaModel[]> {
     });
     if (!res.ok) return [];
     const data = (await res.json()) as {
-      models?: Array<{ name?: string; size?: number; size_vram?: number; expires_at?: string }>;
+      models?: Array<{ name?: string; size?: number; size_vram?: number; expires_at?: string; context_length?: number }>;
     };
     return (data.models ?? [])
       .filter((m) => typeof m.name === "string" && m.name.length > 0)
@@ -93,6 +95,8 @@ export async function listLoadedOllamaModels(): Promise<LoadedOllamaModel[]> {
         sizeBytes: typeof m.size === "number" && m.size > 0 ? m.size : 0,
         sizeVramBytes: typeof m.size_vram === "number" && m.size_vram > 0 ? m.size_vram : 0,
         expiresAt: typeof m.expires_at === "string" ? m.expires_at : null,
+        contextLength:
+          typeof m.context_length === "number" && Number.isInteger(m.context_length) && m.context_length > 0 ? m.context_length : null,
       }));
   } catch {
     return [];

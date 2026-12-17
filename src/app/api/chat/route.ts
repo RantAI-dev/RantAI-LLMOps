@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 
-import { chatLimits, hasImages, textOf, validateMessages, type MessageContent } from "@/lib/chat-content";
+import { chatLimits, documentsOf, hasImages, textOf, validateMessages, type MessageContent } from "@/lib/chat-content";
+import { flattenDocuments } from "@/lib/chat-documents";
 import { resolveImageRefs } from "@/lib/chat-image-store";
 import { DEMO_MODE } from "@/lib/demo";
 import { demoChatReply } from "@/lib/demo/chat";
@@ -75,7 +76,8 @@ export async function POST(req: NextRequest) {
   // SSE format the client already renders, so the Playground looks fully live.
   if (DEMO_MODE) {
     const lastUser = [...messages].reverse().find((m) => (m as { role?: string })?.role === "user");
-    const q = textOf((lastUser as { content?: MessageContent })?.content).slice(0, 240);
+    const lastContent = (lastUser as { content?: MessageContent })?.content;
+    const q = textOf(lastContent).slice(0, 240);
     if (body.compare === true) {
       const r = demoCompareReply(body.model ?? "", q);
       return new Response(
@@ -87,7 +89,7 @@ export async function POST(req: NextRequest) {
         { headers: SSE_HEADERS },
       );
     }
-    return new Response(synthesizeSseStream(demoChatReply(q), "demo-sealion"), { headers: SSE_HEADERS });
+    return new Response(synthesizeSseStream(demoChatReply(q, documentsOf(lastContent)), "demo-sealion"), { headers: SSE_HEADERS });
   }
 
   // Pick the engine (default Ollama) and its model. A named-but-unconfigured
@@ -114,7 +116,9 @@ export async function POST(req: NextRequest) {
       );
     }
   }
-  const withImages = messages.some((m) => hasImages(m.content));
+  // Documents reach the engine as plain text placed before the user's own words (an engine knows no `document` part).
+  const flat = messages.map((m) => ({ ...m, content: flattenDocuments(m.content) }));
+  const withImages = flat.some((m) => hasImages(m.content));
   // A model that is KNOWN to be text-only (Ollama lists capabilities) would fail or ignore the image.
   // vLLM / SGLang do not say, so for them the request goes through and the engine decides.
   if (withImages && (await modelKnownTextOnly(engine, model))) {
@@ -124,10 +128,10 @@ export async function POST(req: NextRequest) {
   const wire = await engineRequestModel(engine, model);
   if (wire.error) return Response.json({ error: wire.error }, { status: 404 });
   // Stored images travel as `/api/chat-images/<sha>`; the engine needs the pixels.
-  let wireMessages: typeof messages = messages;
+  let wireMessages: typeof flat = flat;
   if (withImages) {
     wireMessages = [];
-    for (const m of messages) {
+    for (const m of flat) {
       const r = await resolveImageRefs(m.content);
       if (!r.ok) {
         return Response.json({ error: `Image ${r.missing.slice(0, 12)} is no longer stored; attach it again` }, { status: 400 });
