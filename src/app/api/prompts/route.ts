@@ -1,5 +1,6 @@
 import { createPrompt, findPromptByName, listPrompts, resolveVersion } from "@/lib/prompt-store";
 import { logServerError } from "@/lib/log";
+import { DEMO_MODE, demoWriteBlocked } from "@/lib/demo";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -53,6 +54,7 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
+  if (DEMO_MODE) return demoWriteBlocked();
   let body: { name?: string; text?: string; description?: string; tags?: string[]; note?: string };
   try {
     body = await req.json();

@@ -1,5 +1,6 @@
 import { deletePrompt, getPrompt, setPromptAlias, updatePromptMeta } from "@/lib/prompt-store";
 import { logServerError } from "@/lib/log";
+import { DEMO_MODE, demoWriteBlocked } from "@/lib/demo";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -23,6 +24,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
  *  - { name?, description?, tags? } → patch metadata
  */
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
+  if (DEMO_MODE) return demoWriteBlocked();
   const { id } = await params;
   let body: { alias?: string; version?: number | null; name?: string; description?: string; tags?: string[] };
   try {
@@ -53,6 +55,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
 }
 
 export async function DELETE(_req: Request, { params }: { params: Promise<{ id: string }> }) {
+  if (DEMO_MODE) return demoWriteBlocked();
   const { id } = await params;
   try {
     await deletePrompt(id);
