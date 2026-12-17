@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const copyText = vi.fn(async (_t: string) => true);
+const copyText = vi.fn<(text: string) => Promise<boolean>>(async () => true);
 vi.mock("@/lib/copy-text", () => ({ copyText: (t: string) => copyText(t) }));
 
 import { ChatMarkdown } from "@/components/ui/chat-markdown";

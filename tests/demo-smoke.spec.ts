@@ -30,6 +30,7 @@ const PAGES = [
   "/evals?tab=advanced&adv=tts",
   "/prompts",
   "/playground",
+  "/playground?tab=compare",
   "/playground?tab=speech",
   "/deploy",
   "/deploy?tab=adapters",

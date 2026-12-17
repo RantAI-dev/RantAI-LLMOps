@@ -4,6 +4,8 @@ import { chatLimits, hasImages, textOf, validateMessages, type MessageContent } 
 import { resolveImageRefs } from "@/lib/chat-image-store";
 import { DEMO_MODE } from "@/lib/demo";
 import { demoChatReply } from "@/lib/demo/chat";
+import { demoCompareReply } from "@/lib/demo/compare";
+import { ENGINES } from "@/lib/engine-catalog";
 import { INFERENCE_STREAM } from "@/lib/inference";
 import {
   engineRequestModel,
@@ -14,6 +16,7 @@ import {
   resolveEngine,
 } from "@/lib/inference-engines";
 import { logInference } from "@/lib/inference-log-store";
+import { listLoadedOllamaModels } from "@/lib/ollama";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -33,6 +36,10 @@ type ChatBody = {
   max_tokens?: number;
   frequency_penalty?: number;
   presence_penalty?: number;
+  /** Compare tab: refuse an Ollama model that is not in memory, so a stale pick never makes Ollama load it. */
+  onlyLoaded?: boolean;
+  /** Compare tab: in demo mode, answer with a per-model sample reply and sample metrics. */
+  compare?: boolean;
 };
 
 /**
@@ -69,6 +76,17 @@ export async function POST(req: NextRequest) {
   if (DEMO_MODE) {
     const lastUser = [...messages].reverse().find((m) => (m as { role?: string })?.role === "user");
     const q = textOf((lastUser as { content?: MessageContent })?.content).slice(0, 240);
+    if (body.compare === true) {
+      const r = demoCompareReply(body.model ?? "", q);
+      return new Response(
+        synthesizeSseStream(r.text, body.model || "demo", {
+          firstDelayMs: r.metrics.ttftMs,
+          delayMs: r.delayMs,
+          metrics: r.metrics,
+        }),
+        { headers: SSE_HEADERS },
+      );
+    }
     return new Response(synthesizeSseStream(demoChatReply(q), "demo-sealion"), { headers: SSE_HEADERS });
   }
 
@@ -82,6 +100,20 @@ export async function POST(req: NextRequest) {
     );
   }
   const model = await resolveChatModel(engine, body.model);
+  // Compare only uses models that are already serving. Ollama loads any pulled model on first use, so
+  // refuse one that has since left memory (vLLM, SGLang and Peregrine only serve what is loaded).
+  if (body.onlyLoaded === true && ENGINES[engine.id].models === "ollama-native") {
+    const bare = (n: string) => n.replace(/:latest$/, "");
+    const loaded = await listLoadedOllamaModels();
+    if (!loaded.some((m) => bare(m.name) === bare(model))) {
+      return Response.json(
+        {
+          error: `${model} is not loaded in Ollama right now. Compare only uses models that are already in memory; load it on Deploy first.`,
+        },
+        { status: 409 },
+      );
+    }
+  }
   const withImages = messages.some((m) => hasImages(m.content));
   // A model that is KNOWN to be text-only (Ollama lists capabilities) would fail or ignore the image.
   // vLLM / SGLang do not say, so for them the request goes through and the engine decides.
@@ -262,7 +294,12 @@ function tapChatMetrics(
  * the client renders a natural "typing" effect. Used when the upstream engine
  * can't stream reliably.
  */
-function synthesizeSseStream(content: string, model: string): ReadableStream<Uint8Array> {
+function synthesizeSseStream(
+  content: string,
+  model: string,
+  opts: { delayMs?: number; firstDelayMs?: number; metrics?: object } = {},
+): ReadableStream<Uint8Array> {
+  const delayMs = opts.delayMs ?? 18;
   const encoder = new TextEncoder();
   // Split into small word-ish pieces (keep trailing spaces with each word).
   const pieces = content.match(/\S+\s*/g) ?? [];
@@ -278,9 +315,10 @@ function synthesizeSseStream(content: string, model: string): ReadableStream<Uin
   return new ReadableStream({
     async start(controller) {
       controller.enqueue(frame({ role: "assistant" }));
+      if (opts.firstDelayMs) await new Promise((r) => setTimeout(r, opts.firstDelayMs));
       for (const piece of pieces) {
         controller.enqueue(frame({ content: piece }));
-        await new Promise((r) => setTimeout(r, 18));
+        await new Promise((r) => setTimeout(r, delayMs));
       }
       controller.enqueue(
         encoder.encode(
@@ -291,6 +329,9 @@ function synthesizeSseStream(content: string, model: string): ReadableStream<Uin
           })}\n\n`
         )
       );
+      if (opts.metrics) {
+        controller.enqueue(encoder.encode(`data: ${JSON.stringify({ rantai_metrics: opts.metrics })}\n\n`));
+      }
       controller.enqueue(encoder.encode("data: [DONE]\n\n"));
       controller.close();
     },

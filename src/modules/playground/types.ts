@@ -18,6 +18,8 @@ export type ChatMetrics = {
   /** Why generation stopped: "stop" (natural), "length" (hit max_tokens = the
    *  reply was cut off), or another engine reason. Empty if unknown. */
   finishReason: string;
+  /** True for demo sample metrics: shown as a sample, never measured. */
+  sample?: boolean;
 };
 
 export type ChatMessage = {

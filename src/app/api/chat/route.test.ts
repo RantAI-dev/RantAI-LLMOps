@@ -22,6 +22,8 @@ const dataUrl = (b: Buffer = JPEG) => `data:image/jpeg;base64,${b.toString("base
 type Call = { url: string; body: Record<string, unknown> };
 let calls: Call[];
 let ollamaTags: Array<{ name: string; capabilities?: string[] }>;
+let ollamaLoaded: string[];
+let psCalls: number;
 let dir: string;
 
 beforeAll(async () => {
@@ -33,12 +35,18 @@ afterAll(async () => {
 beforeEach(() => {
   process.env.RANTAI_DATA_DIR = dir;
   calls = [];
+  ollamaLoaded = [];
+  psCalls = 0;
   ollamaTags = [{ name: "qwen2.5:0.5b", capabilities: ["completion"] }, { name: "llava:7b", capabilities: ["completion", "vision"] }];
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
       const url = String(input);
       if (url.endsWith("/api/tags")) return Response.json({ models: ollamaTags });
+      if (url.endsWith("/api/ps")) {
+        psCalls += 1;
+        return Response.json({ models: ollamaLoaded.map((name) => ({ name })) });
+      }
       if (url.endsWith("/chat/completions")) {
         calls.push({ url, body: JSON.parse(String(init?.body)) });
         return new Response('data: {"choices":[{"delta":{"content":"ok"}}]}\n\ndata: [DONE]\n\n');
@@ -197,5 +205,40 @@ describe("POST /api/chat, vision capability", () => {
   it("text to a text-only Ollama model is fine", async () => {
     const res = await post({ model: "qwen2.5:0.5b", messages: [{ role: "user", content: "hi" }] });
     expect(res.status).toBe(200);
+  });
+});
+
+describe("POST /api/chat, onlyLoaded (Compare)", () => {
+  const messages = [{ role: "user", content: "hi" }];
+
+  it("answers 409 for an Ollama model that is not in memory, without contacting the engine", async () => {
+    ollamaLoaded = ["llava:7b"];
+    const res = await post({ engine: "ollama", model: "qwen2.5:0.5b", messages, onlyLoaded: true });
+    expect(res.status).toBe(409);
+    expect(((await res.json()) as { error: string }).error).toMatch(/qwen2\.5:0\.5b is not loaded in Ollama right now/);
+    expect(calls).toHaveLength(0);
+  });
+
+  it("forwards a model that is in memory (a :latest tag matches the bare name)", async () => {
+    ollamaLoaded = ["qwen2.5:0.5b"];
+    const res = await post({ engine: "ollama", model: "qwen2.5:0.5b", messages, onlyLoaded: true });
+    expect(res.status).toBe(200);
+    expect(calls).toHaveLength(1);
+    ollamaLoaded = ["mymodel:latest"];
+    ollamaTags = [{ name: "mymodel:latest", capabilities: ["completion"] }];
+    expect((await post({ engine: "ollama", model: "mymodel", messages, onlyLoaded: true })).status).toBe(200);
+  });
+
+  it("does not look at Ollama's memory for vLLM", async () => {
+    const res = await post({ engine: "vllm", model: "base", messages, onlyLoaded: true });
+    expect(res.status).toBe(200);
+    expect(psCalls).toBe(0);
+    expect(calls).toHaveLength(1);
+  });
+
+  it("without onlyLoaded, an unloaded Ollama model is still sent (Chat is unchanged)", async () => {
+    const res = await post({ engine: "ollama", model: "qwen2.5:0.5b", messages });
+    expect(res.status).toBe(200);
+    expect(psCalls).toBe(0);
   });
 });

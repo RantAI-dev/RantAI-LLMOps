@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { demoCompareCandidates, demoCompareReply } from "@/lib/demo/compare";
 import { demoBenchmarks, demoMachines } from "@/lib/demo/edge";
 import { demoCapacity, demoDeployerGet } from "@/lib/demo/deployer";
 import { demoDecisionRunFull, demoVlmRunFull } from "@/lib/demo/evals";
@@ -51,5 +52,18 @@ describe("demo fixtures", () => {
       expect(demoDeployerGet(path), path).not.toBeNull();
     }
     expect(demoDeployerGet("/engines/start")).toBeNull();
+  });
+
+  it("offer sample Compare models and replies that are plausible and clean", () => {
+    const models = demoCompareCandidates();
+    expect(models.length).toBeGreaterThanOrEqual(3);
+    expect(new Set(models.map((m) => m.key)).size).toBe(models.length);
+    const replies = models.map((m) => demoCompareReply(m.model, "x"));
+    for (const r of replies) {
+      expect(r.metrics.sample).toBe(true);
+      expect(r.metrics.ttftMs).toBeGreaterThan(0);
+      expect(r.metrics.totalMs).toBeGreaterThan(r.metrics.ttftMs);
+    }
+    expect(JSON.stringify([models, replies])).not.toMatch(FORBIDDEN);
   });
 });
