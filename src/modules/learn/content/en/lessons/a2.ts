@@ -153,7 +153,7 @@ const lesson: Lesson = {
       why: "A proof that one hidden layer, if wide enough, can approximate any region you care to draw: the remark about cuts and circles, stated exactly.",
     },
   ],
-  source: { smileyId: "a2", files: ["tutorlessons.js", "tutorlessons-meta1.js"] },
+  source: { smileyId: "a2", files: ["tutorlessons.js", "tutorlessons-meta1.js"], mode: "adapted" },
 };
 
 export default lesson;

@@ -193,7 +193,7 @@ A head that does this has a simple recipe: *find where the current word occurred
       why: "In a translation model the heads specialise: a few identifiable ones carry the main load, and the others can be removed.",
     },
   ],
-  source: { smileyId: "c4", files: ["tutorlessons2.js", "tutorlessons-meta1.js"] },
+  source: { smileyId: "c4", files: ["tutorlessons2.js", "tutorlessons-meta1.js"], mode: "adapted" },
 };
 
 export default lesson;

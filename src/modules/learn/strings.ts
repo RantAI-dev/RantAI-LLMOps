@@ -7,7 +7,11 @@ export const READING_WPM = 200;
 export const STR = {
   title: "Learn",
   subtitle: "A course from vectors to how a large language model works. Runs entirely on this server.",
-  credit: "Adapted from Smiley Learn (ParagonCorp)",
+  /** Overview credit line (covers both stages of the course). */
+  credit: "Based on Smiley Learn (ParagonCorp): tracks A–C adapted, tracks D–W reproduced with permission.",
+  /** Lesson footer credit by `lesson.source.mode`. */
+  creditAdapted: "Adapted from Smiley Learn (ParagonCorp)",
+  creditVerbatim: "From Smiley Learn (ParagonCorp), with small edits for LLMOps",
   comingLater: "Coming in a later update",
   searchPlaceholder: "Search lessons…",
   searchLabel: "Search lessons",

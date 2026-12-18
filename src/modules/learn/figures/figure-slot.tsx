@@ -2,6 +2,7 @@
 
 import { Component, type ReactNode } from "react";
 
+import { FigureCaptionProvider } from "@/modules/learn/figures/figure-context";
 import { FIGURES } from "@/modules/learn/figures/registry";
 import type { FigureId } from "@/modules/learn/figures/ids";
 import { FIGURE_HEIGHTS } from "@/modules/learn/figures/ids";
@@ -30,11 +31,13 @@ class FigureBoundary extends Component<{ id: FigureId; children: ReactNode }, { 
 }
 
 /** Where a lesson shows one of its interactive figures. Each figure is its own chunk, loaded only when the lesson uses it. */
-export function FigureSlot({ id }: { id: FigureId }) {
+export function FigureSlot({ id, caption, variant }: { id: FigureId; caption?: ReactNode; variant?: string }) {
   const Fig = FIGURES[id];
   return (
     <FigureBoundary id={id}>
-      <Fig />
+      <FigureCaptionProvider caption={caption}>
+        <Fig variant={variant} />
+      </FigureCaptionProvider>
     </FigureBoundary>
   );
 }

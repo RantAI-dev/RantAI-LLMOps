@@ -314,7 +314,7 @@ Lowering the learning rate, lengthening the warm-up and clipping the gradient ro
     href: "/finetune",
     label: "Open Fine-tune",
   },
-  source: { smileyId: "a8", files: ["tutorlessons-x.js"] },
+  source: { smileyId: "a8", files: ["tutorlessons-x.js"], mode: "adapted" },
 };
 
 export default lesson;

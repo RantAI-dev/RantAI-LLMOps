@@ -171,7 +171,7 @@ If you then rescale the row to add to 1 you recover $(0.107, 0.787, 0.107)$, the
       why: "Reads an attention pattern as a table of who reads whom, and follows the information through such tables layer by layer.",
     },
   ],
-  source: { smileyId: "c3", files: ["tutorlessons2.js", "tutorlessons-meta1.js"] },
+  source: { smileyId: "c3", files: ["tutorlessons2.js", "tutorlessons-meta1.js"], mode: "adapted" },
 };
 
 export default lesson;

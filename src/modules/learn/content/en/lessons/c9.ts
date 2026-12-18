@@ -194,7 +194,7 @@ Temperature and the two cuts also work together. A common pattern is a moderate 
     href: "/playground",
     label: "Open the Playground",
   },
-  source: { smileyId: "c9", files: ["tutorlessons2.js", "tutorlessons-meta1.js"] },
+  source: { smileyId: "c9", files: ["tutorlessons2.js", "tutorlessons-meta1.js"], mode: "adapted" },
 };
 
 export default lesson;

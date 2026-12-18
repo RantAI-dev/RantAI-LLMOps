@@ -3,6 +3,8 @@ import path from "node:path";
 
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
+import { TRACKS } from "../src/modules/learn/content/course";
+
 /**
  * Demo check of the Learn menu (docs/RENCANA-LEARN.md section 7.2): overview, lesson page, progress, search,
  * keyboard, 404s and "nothing leaves this origin". Read-only apart from the browser's own localStorage. It skips itself
@@ -20,6 +22,13 @@ test.use({ viewport: { width: 1440, height: 900 } });
 
 /** Lessons that exist in this build; the "finished" state of the Continue card needs all of them completed. */
 const AVAILABLE = ["a1", "a2", "a3", "a4", "a5", "a6", "a7", "a8", "b1", "b2", "b3", "b4", "b5", "c1", "c2", "c3", "c4", "c5", "c6", "c7", "c8", "c9", "c10", "c11", "c12"];
+
+/** The syllabus as the course catalogue states it: a track is available once it has an available lesson. */
+const AVAILABLE_TRACKS = TRACKS.filter((t) => t.lessons.some((l) => l.status === "available"));
+const PLANNED_TRACKS = TRACKS.filter((t) => !t.lessons.some((l) => l.status === "available"));
+const PLANNED_IDS = TRACKS.flatMap((t) => t.lessons).filter((l) => l.status !== "available").map((l) => l.id);
+/** Selector for a link into a lesson that is not published yet: there must never be one. */
+const PLANNED_LINK = PLANNED_IDS.map((id) => `a[href="/learn/${id}"], a[href^="/learn/${id}#"]`).join(", ");
 
 let isDemo = false;
 test.beforeAll(async ({ browser }) => {
@@ -79,7 +88,7 @@ test("L1 Sidebar -> Learn opens the course overview", async ({ page }) => {
   await page.getByRole("complementary").getByRole("link", { name: "Learn", exact: true }).click();
   await expect(page).toHaveURL(/\/learn$/);
   await expect(page.getByRole("heading", { level: 1, name: "Learn", exact: true })).toBeVisible();
-  await expect(page.getByText("Adapted from Smiley Learn (ParagonCorp)").first()).toBeVisible();
+  await expect(page.getByText("Based on Smiley Learn (ParagonCorp): tracks A–C adapted, tracks D–W reproduced with permission.").first()).toBeVisible();
 
   const a = page.locator('section[data-track="a"]');
   await expect(a).toHaveAttribute("data-status", "available");
@@ -87,13 +96,23 @@ test("L1 Sidebar -> Learn opens the course overview", async ({ page }) => {
   await expect(a.getByRole("link", { name: /The neuron, and the bend/ })).toHaveAttribute("href", "/learn/a2");
   await expect(a.getByText("Coming in a later update")).toHaveCount(0);
 
-  const planned = page.locator('section[data-status="planned"]');
-  const n = await planned.count();
-  expect(n, "tracks that are still planned").toBeGreaterThanOrEqual(9);
-  for (let i = 0; i < n; i++) {
-    await expect(planned.nth(i).getByText("Coming in a later update", { exact: true })).toBeVisible();
-    await expect(planned.nth(i).getByRole("link")).toHaveCount(0);
+  // Every track that has published lessons links exactly those; every other track is muted, labelled and has no link.
+  for (const t of AVAILABLE_TRACKS) {
+    const sec = page.locator(`section[data-track="${t.id}"]`);
+    await expect(sec).toHaveAttribute("data-status", "available");
+    for (const l of t.lessons) {
+      if (l.status === "available") await expect(sec.locator(`a[href="/learn/${l.id}"]`)).toHaveCount(1);
+      else await expect(sec.locator(`a[href="/learn/${l.id}"]`)).toHaveCount(0);
+    }
   }
+  const planned = page.locator('section[data-status="planned"]');
+  await expect(planned).toHaveCount(PLANNED_TRACKS.length);
+  for (const t of PLANNED_TRACKS) {
+    const sec = page.locator(`section[data-track="${t.id}"]`);
+    await expect(sec.getByText("Coming in a later update", { exact: true })).toBeVisible();
+    await expect(sec.getByRole("link")).toHaveCount(0);
+  }
+  if (PLANNED_IDS.length) await expect(page.locator(PLANNED_LINK)).toHaveCount(0);
   await expect(page.locator("section[data-track]")).toHaveCount(12);
   await shot(page, "learn-01-overview-empty");
   expect(w.pageErrors).toEqual([]);
@@ -115,6 +134,7 @@ test("L3 A1 opens with its kicker, table of contents and typeset maths", async (
   await page.emulateMedia({ colorScheme: "light" });
   await open(page, "/learn/a1");
   await expect(page.getByTestId("lesson-kicker")).toContainText("A1 · Lesson 1 of 8");
+  await expect(page.getByTestId("lesson-footer").locator("xpath=following-sibling::p")).toHaveText("Adapted from Smiley Learn (ParagonCorp)");
   await expect(page.getByTestId("lesson-kicker")).toContainText("min read");
   await expect(page.getByRole("heading", { level: 1, name: "Numbers in, numbers out" })).toBeVisible();
   const toc = page.getByRole("navigation", { name: "On this page" });
@@ -239,29 +259,30 @@ test("L9 search the course from the overview", async ({ page }) => {
   await expect(box).toHaveAttribute("placeholder", "Search lessons…");
   await page.keyboard.press("/");
   await expect(box).toBeFocused();
-  await box.fill("squash");
+  await box.fill("layer");
   const opts = page.getByRole("listbox").getByRole("option");
   await expect(opts.first()).toBeVisible();
   expect(await opts.count()).toBeGreaterThanOrEqual(2);
   await expect(opts.first()).toContainText("A2");
   await expect(opts.first().locator("mark").first()).toBeVisible();
   await shot(page, "learn-03-search");
-  await box.press("Enter"); // the top hit is a heading, so the URL carries its anchor
-  await expect(page).toHaveURL(/\/learn\/a2#why-a-network-needs-a-squash$/);
+  await box.press("Enter"); // the top hit is a heading, so the URL carries its anchor (the search index holds titles, headings, the first sentence of each section and the takeaways)
+  await expect(page).toHaveURL(/\/learn\/a2#a-layer-makes-several-cuts$/);
 
   await open(page, "/learn");
-  await box.fill("squash");
+  await box.fill("layer");
   await expect(opts.nth(1)).toBeVisible();
   await box.press("ArrowDown");
   await expect(opts.nth(1)).toHaveAttribute("aria-selected", "true");
   await box.press("Enter");
-  await expect(page).toHaveURL(/\/learn\/a1#[a-z0-9-]+$/);
+  await expect(page).toHaveURL(/\/learn\/a8#one-layer-where-the-variance-goes$/);
 });
 
 // ---------- not found, themes, and what leaves the page ----------
 
 test("L13 unknown and unreleased lessons are a 404", async ({ page }) => {
-  for (const id of ["zz", "d1", "c13"]) {
+  // A lesson that is still planned has no page; the first one in the catalogue stands for all of them.
+  for (const id of ["zz", ...PLANNED_IDS.slice(0, 1), "c13"]) {
     const res = await page.goto(`${BASE}/learn/${id}`, { waitUntil: "domcontentloaded" });
     expect(res?.status(), id).toBe(404);
     await expect(page.getByText("Page not found")).toBeVisible();
@@ -309,6 +330,8 @@ test("L14 (S4: a1 to a8, b1 to b5 and c1 to c12) every lesson renders without pa
     }
     await expectNoMathErrors(page);
     await expect(page.locator("[data-figure-loading]")).toHaveCount(0);
+    // a lesson that is not published yet is named in the text at most, never linked
+    if (PLANNED_IDS.length) await expect(page.locator(PLANNED_LINK)).toHaveCount(0);
   }
   expect(w.pageErrors).toEqual([]);
   expect(w.badResponses).toEqual([]);

@@ -292,7 +292,7 @@ which is the formula of the last lesson for the case where every query head has 
       why: "The gated MLP with a SiLU gate, the form the listing uses.",
     },
   ],
-  source: { smileyId: "c12", files: ["tutorlessons-x.js"] },
+  source: { smileyId: "c12", files: ["tutorlessons-x.js"], mode: "adapted" },
 };
 
 export default lesson;

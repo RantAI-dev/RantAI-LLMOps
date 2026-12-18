@@ -24,6 +24,8 @@ const CALLOUT: Record<"note" | "aside" | "warn", string> = {
   warn: "border-warning bg-warning-soft",
 };
 
+const CREDIT: Record<Lesson["source"]["mode"], string> = { adapted: STR.creditAdapted, verbatim: STR.creditVerbatim };
+
 function BodyBlock({ b }: { b: Block }) {
   switch (b.kind) {
     case "p":
@@ -45,7 +47,7 @@ function BodyBlock({ b }: { b: Block }) {
         </aside>
       );
     case "figure":
-      return <FigureSlot id={b.id} />;
+      return <FigureSlot id={b.id} variant={b.variant} caption={b.caption ? <LessonMarkdown md={b.caption} inline /> : undefined} />;
   }
 }
 
@@ -126,11 +128,20 @@ export function LessonView({ lesson }: { lesson: Lesson }) {
         {lesson.prereq.length ? (
           <div className="mt-5 flex flex-wrap items-center gap-2 text-[13px]">
             <span className="text-ink-soft">{STR.before}</span>
-            {lesson.prereq.map((p) => (
-              <Link key={p} href={`/learn/${p}`} className="rounded-full border border-border bg-card px-2.5 py-0.5 font-medium text-ink hover:bg-surface-2">
-                {p.toUpperCase()} · {STUB_BY_ID.get(p)?.title}
-              </Link>
-            ))}
+            {lesson.prereq.map((p) => {
+              const stub = STUB_BY_ID.get(p);
+              const label = `${p.toUpperCase()} · ${stub?.title}`;
+              // A lesson that is not published yet is named, but not linked.
+              return stub?.status === "available" ? (
+                <Link key={p} href={`/learn/${p}`} className="rounded-full border border-border bg-card px-2.5 py-0.5 font-medium text-ink hover:bg-surface-2">
+                  {label}
+                </Link>
+              ) : (
+                <span key={p} title={STR.comingLater} className="rounded-full border border-hairline bg-surface-2 px-2.5 py-0.5 font-medium text-ink-soft">
+                  {label}
+                </span>
+              );
+            })}
           </div>
         ) : null}
 
@@ -233,7 +244,7 @@ export function LessonView({ lesson }: { lesson: Lesson }) {
 
         <div className="mt-12">
           <LessonFooter lessonId={lesson.id} prev={prev} next={next} />
-          <p className="mt-6 text-center text-xs text-ink-faint">{STR.credit}</p>
+          <p className="mt-6 text-center text-xs text-ink-faint">{CREDIT[lesson.source.mode]}</p>
         </div>
       </article>
 

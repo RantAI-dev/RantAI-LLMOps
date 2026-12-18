@@ -163,7 +163,7 @@ const lesson: Lesson = {
       why: "Predicting the next word with a vocabulary-wide softmax trained on cross-entropy: the objective of this course in its earliest neural version.",
     },
   ],
-  source: { smileyId: "a5", files: ["tutorlessons4.js", "tutorlessons-meta1.js"] },
+  source: { smileyId: "a5", files: ["tutorlessons4.js", "tutorlessons-meta1.js"], mode: "adapted" },
 };
 
 export default lesson;

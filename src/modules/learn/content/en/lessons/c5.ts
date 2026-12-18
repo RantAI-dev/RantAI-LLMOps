@@ -202,7 +202,7 @@ because $R(\alpha)^{\top} R(\beta) = R(\beta - \alpha)$. Only the *difference* o
       why: "Treats fast and slow pairs differently when extending a window, keeping local order sharp.",
     },
   ],
-  source: { smileyId: "c5", files: ["tutorlessons2.js", "tutorlessons-meta1.js"] },
+  source: { smileyId: "c5", files: ["tutorlessons2.js", "tutorlessons-meta1.js"], mode: "adapted" },
 };
 
 export default lesson;

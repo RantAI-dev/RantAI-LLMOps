@@ -270,7 +270,7 @@ Along the cell, $\partial c_t/\partial c_{t-1} = \mathrm{diag}(f_t)$, with no we
       why: "Introduces the GRU, together with the encoder-decoder bottleneck that attention was later added to remove.",
     },
   ],
-  source: { smileyId: "b5", files: ["tutorlessons-x.js"] },
+  source: { smileyId: "b5", files: ["tutorlessons-x.js"], mode: "adapted" },
 };
 
 export default lesson;

@@ -2,6 +2,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { ComponentType } from "react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
+import { FigureCaptionProvider } from "@/modules/learn/figures/figure-context";
 import { FIGURE_HEIGHTS, FIGURE_IDS } from "@/modules/learn/figures/ids";
 import { FIGURES } from "@/modules/learn/figures/registry";
 
@@ -496,5 +497,20 @@ describe("c12-count", () => {
     expect(screen.getByTestId("count-total")).not.toHaveTextContent("22,048");
     fireEvent.click(screen.getByRole("button", { name: "Settings of the trained model" }));
     expect(screen.getByTestId("count-total")).toHaveTextContent("22,048");
+  });
+});
+
+describe("a caption set by the lesson", () => {
+  it("replaces the figure's own caption, and the own caption stays when there is none", async () => {
+    const Fig = await load("a1-dot");
+    const own = render(<Fig />).container.querySelector("figcaption")!.textContent;
+    expect(own!.length).toBeGreaterThan(40);
+    const { container } = render(
+      <FigureCaptionProvider caption={<span>From the lesson, with <em>markup</em>.</span>}>
+        <Fig />
+      </FigureCaptionProvider>,
+    );
+    const caps = [...container.querySelectorAll("figcaption")].map((c) => c.textContent);
+    expect(caps).toEqual(["From the lesson, with markup."]);
   });
 });

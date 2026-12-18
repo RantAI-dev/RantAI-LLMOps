@@ -203,7 +203,7 @@ The $\odot$ means element-by-element multiplication, so the "gate" half decides 
       why: "The residual stream as a shared channel that every component reads from and writes to, developed in detail for small transformers.",
     },
   ],
-  source: { smileyId: "c6", files: ["tutorlessons2.js", "tutorlessons-meta1.js"] },
+  source: { smileyId: "c6", files: ["tutorlessons2.js", "tutorlessons-meta1.js"], mode: "adapted" },
 };
 
 export default lesson;

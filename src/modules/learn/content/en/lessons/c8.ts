@@ -186,7 +186,7 @@ const lesson: Lesson = {
       why: "Separates the prompt phase from the one-word-at-a-time phase and analyses what limits each.",
     },
   ],
-  source: { smileyId: "c8", files: ["tutorlessons2.js", "tutorlessons-meta1.js"] },
+  source: { smileyId: "c8", files: ["tutorlessons2.js", "tutorlessons-meta1.js"], mode: "adapted" },
 };
 
 export default lesson;

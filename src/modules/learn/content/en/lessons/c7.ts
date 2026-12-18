@@ -195,7 +195,7 @@ Inside Attention, queries and keys are rotated with RoPE as in lesson c5, the he
       why: "Compares the two placements and explains why the pre-norm form trains without the warm-up the post-norm form needs.",
     },
   ],
-  source: { smileyId: "c7", files: ["tutorlessons2.js", "tutorlessons-meta1.js"] },
+  source: { smileyId: "c7", files: ["tutorlessons2.js", "tutorlessons-meta1.js"], mode: "adapted" },
 };
 
 export default lesson;

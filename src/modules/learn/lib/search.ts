@@ -1,16 +1,6 @@
-import { proseOf } from "@/modules/learn/lib/reading-time";
-import type { Lesson } from "@/modules/learn/types";
+import { firstSentence, indexLesson, type IndexedLesson } from "@/modules/learn/lib/prose";
 
-export type IndexedLesson = {
-  id: string;
-  code: string;
-  title: string;
-  blurb: string;
-  keywords: string;
-  headings: { id: string; text: string }[];
-  /** Body text split by the heading it sits under (`section` is that heading's id, if any). */
-  chunks: { section?: string; text: string }[];
-};
+export { indexLesson, type IndexedLesson };
 
 export type SearchHit = {
   id: string;
@@ -22,30 +12,6 @@ export type SearchHit = {
   snippet: string;
   score: number;
 };
-
-export function indexLesson(lesson: Lesson): IndexedLesson {
-  const headings: IndexedLesson["headings"] = [];
-  const chunks: IndexedLesson["chunks"] = [];
-  let section: string | undefined;
-  for (const b of lesson.body) {
-    if (b.kind === "h") {
-      section = b.id;
-      headings.push({ id: b.id, text: b.text });
-    } else if (b.kind === "p" || b.kind === "callout") {
-      const text = proseOf(b.md).replace(/\s+/g, " ").trim();
-      if (text) chunks.push({ section, text });
-    }
-  }
-  return {
-    id: lesson.id,
-    code: lesson.id.toUpperCase(),
-    title: lesson.title,
-    blurb: lesson.blurb,
-    keywords: lesson.keywords.join(" "),
-    headings,
-    chunks,
-  };
-}
 
 const tokens = (q: string) => q.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
 
@@ -60,13 +26,6 @@ function snippetAround(text: string, terms: string[]): string {
   const from = Math.max(0, at - 40);
   const to = Math.min(text.length, at + 80);
   return `${from > 0 ? "…" : ""}${text.slice(from, to).trim()}${to < text.length ? "…" : ""}`;
-}
-
-/** The first sentence of a passage (cut at 140 characters), used as the snippet under a heading hit. */
-function firstSentence(text: string): string {
-  const m = /^.*?[.!?](?=\s|$)/.exec(text);
-  const s = (m ? m[0] : text).trim();
-  return s.length > 140 ? `${s.slice(0, 137).trimEnd()}…` : s;
 }
 
 /**

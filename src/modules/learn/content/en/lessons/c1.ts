@@ -173,7 +173,7 @@ Here $v_j$ is what position $j$ has to give and $a_{ij}$ is the weight position 
       why: "Dropped recurrence altogether, so that every position is computed at once from direct links to the others.",
     },
   ],
-  source: { smileyId: "c1", files: ["tutorlessons2.js", "tutorlessons-meta1.js"] },
+  source: { smileyId: "c1", files: ["tutorlessons2.js", "tutorlessons-meta1.js"], mode: "adapted" },
 };
 
 export default lesson;

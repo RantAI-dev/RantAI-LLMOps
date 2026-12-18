@@ -156,7 +156,7 @@ const lesson: Lesson = {
       why: "The thinking behind interactive playgrounds of this kind, and what people take away from using them.",
     },
   ],
-  source: { smileyId: "a3", files: ["tutorlessons.js", "tutorlessons-meta1.js"] },
+  source: { smileyId: "a3", files: ["tutorlessons.js", "tutorlessons-meta1.js"], mode: "adapted" },
 };
 
 export default lesson;

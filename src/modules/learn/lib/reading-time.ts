@@ -1,17 +1,8 @@
+import { proseOf } from "@/modules/learn/lib/prose";
 import { READING_WPM } from "@/modules/learn/strings";
 import type { Lesson } from "@/modules/learn/types";
 
-/** Prose of a markdown string with maths, code and markdown marks removed (what a reader actually reads). */
-export function proseOf(md: string): string {
-  return md
-    .replace(/```[\s\S]*?```/g, " ")
-    .replace(/\$\$[\s\S]*?\$\$/g, " ")
-    .replace(/\$[^$\n]+\$/g, " ")
-    .replace(/\[\[[a-z0-9-]+\|([^\]]+)\]\]/g, "$1")
-    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
-    .replace(/`([^`]*)`/g, "$1")
-    .replace(/[*_#>]/g, " ");
-}
+export { proseOf };
 
 export function countWords(text: string): number {
   const m = text.match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu);

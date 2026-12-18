@@ -24,7 +24,12 @@ export type Block =
   /** A heading: `id` is kebab-case and unique per lesson (anchor + table of contents). */
   | { kind: "h"; id: string; text: string }
   | { kind: "callout"; tone: "note" | "aside" | "warn"; title?: string; md: string }
-  | { kind: "figure"; id: FigureId };
+  /**
+   * An interactive figure. `caption` (Markdown, set by the lesson) replaces the figure's own caption and is typeset on the
+   * server, so figures of tracks D to W keep their caption in the lesson file. `variant` preselects a view in the few figures
+   * that offer one (see `FIGURE_VARIANTS`).
+   */
+  | { kind: "figure"; id: FigureId; caption?: string; variant?: string };
 
 export type Option = { md: string; correct?: true; why: string };
 export type Question = { id: string; prompt: string; options: Option[] };
@@ -58,8 +63,12 @@ export type Lesson = {
   exercises: Exercise[];
   readings: Reading[];
   tryIt?: TryIt;
-  /** Provenance for reviewers; never rendered. */
-  source: { smileyId: string; files: string[] };
+  /**
+   * Provenance for reviewers (never rendered, except that `mode` picks the credit line in the lesson footer):
+   * `adapted` = written for this course from the original's ideas (tracks A to C), `verbatim` = the original's text with
+   * small edits (tracks D to W).
+   */
+  source: { smileyId: string; files: string[]; mode: "adapted" | "verbatim" };
 };
 
 export type CheckPick = Record<string, number>;

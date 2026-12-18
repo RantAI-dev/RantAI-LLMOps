@@ -179,7 +179,7 @@ The trained model shows this, but it is not tidy. Switching off one head at a ti
       why: "A full circuit built from several heads of GPT-2 small, followed one head at a time.",
     },
   ],
-  source: { smileyId: "c10", files: ["tutorlessons4.js", "tutorlessons-meta1.js"] },
+  source: { smileyId: "c10", files: ["tutorlessons4.js", "tutorlessons-meta1.js"], mode: "adapted" },
 };
 
 export default lesson;

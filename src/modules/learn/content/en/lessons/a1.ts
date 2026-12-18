@@ -153,7 +153,7 @@ const lesson: Lesson = {
       why: "Presents matrix multiplication from the column side and from the row side, both of which you meet when reading model code.",
     },
   ],
-  source: { smileyId: "a1", files: ["tutorlessons.js", "tutorlessons-meta1.js"] },
+  source: { smileyId: "a1", files: ["tutorlessons.js", "tutorlessons-meta1.js"], mode: "adapted" },
 };
 
 export default lesson;

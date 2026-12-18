@@ -158,7 +158,7 @@ const lesson: Lesson = {
       why: "An answer to the sparsity barrier: attach vectors to words so an unseen context can look like one already seen.",
     },
   ],
-  source: { smileyId: "b3", files: ["tutorlessons.js", "tutorlessons-meta1.js"] },
+  source: { smileyId: "b3", files: ["tutorlessons.js", "tutorlessons-meta1.js"], mode: "adapted" },
 };
 
 export default lesson;

@@ -1,8 +1,9 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useCallback, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
 
 import { cn } from "@/lib/utils";
+import { useFrameLoop } from "@/modules/learn/figures/use-frame-loop";
 
 /** `-0.00` never shows: values that round to zero print as 0. */
 export function fmt(x: number, digits = 2): string {
@@ -107,5 +108,114 @@ export function Check({ label, checked, onChange }: { label: string; checked: bo
       <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="size-4 accent-primary" />
       {label}
     </label>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Timeline: Play / Pause and a scrubber for the figures that animate (docs/RENCANA-LEARN-2.md section 2.2)
+// ---------------------------------------------------------------------------------------------------------------
+
+/** Moves a playhead forward by `dt` seconds. At the end it wraps to the start (`loop`) or stops there (`done`). */
+export function advanceTime(t: number, dt: number, duration: number, loop: boolean): { t: number; done: boolean } {
+  const next = t + dt;
+  if (next < duration) return { t: next, done: false };
+  return loop && duration > 0 ? { t: next % duration, done: false } : { t: duration, done: true };
+}
+
+const REDUCED = "(prefers-reduced-motion: reduce)";
+
+/** True when the visitor asked their system for less motion. */
+export function usePrefersReducedMotion(): boolean {
+  return useSyncExternalStore(
+    (cb) => {
+      if (typeof window === "undefined" || !window.matchMedia) return () => {};
+      const mq = window.matchMedia(REDUCED);
+      mq.addEventListener("change", cb);
+      return () => mq.removeEventListener("change", cb);
+    },
+    () => typeof window !== "undefined" && Boolean(window.matchMedia?.(REDUCED).matches),
+    () => false,
+  );
+}
+
+/**
+ * The playhead of an animated figure. It never starts by itself: `play()` starts it, it pauses when the figure scrolls out of
+ * view (see `useFrameLoop`), and with reduced motion on `play()` jumps to the end instead of animating (the scrubber still
+ * shows every moment in between).
+ */
+export function useTimeline(duration: number, watch: RefObject<Element | null>, loop = false) {
+  const [t, setT] = useState(0);
+  const [playing, setPlaying] = useState(false);
+  const tRef = useRef(0);
+  const last = useRef(0);
+  const reduced = usePrefersReducedMotion();
+
+  useFrameLoop(
+    playing,
+    () => {
+      const now = performance.now();
+      const dt = last.current ? Math.min((now - last.current) / 1000, 0.1) : 0;
+      last.current = now;
+      const r = advanceTime(tRef.current, dt, duration, loop);
+      tRef.current = r.t;
+      setT(r.t);
+      if (r.done) setPlaying(false);
+    },
+    watch,
+  );
+
+  const seek = useCallback(
+    (v: number) => {
+      const c = Math.min(Math.max(v, 0), duration);
+      tRef.current = c;
+      setT(c);
+      setPlaying(false);
+    },
+    [duration],
+  );
+  const play = useCallback(() => {
+    if (reduced) {
+      tRef.current = duration;
+      setT(duration);
+      return;
+    }
+    if (tRef.current >= duration) {
+      tRef.current = 0;
+      setT(0);
+    }
+    last.current = 0;
+    setPlaying(true);
+  }, [duration, reduced]);
+  const pause = useCallback(() => setPlaying(false), []);
+  return { t, playing, play, pause, toggle: () => (playing ? pause() : play()), seek, reduced };
+}
+
+/** Play / Pause button, a scrubber and the time read-out. Feed it the values of `useTimeline`. */
+export function Timeline({
+  t,
+  duration,
+  playing,
+  onToggle,
+  onSeek,
+  reduced,
+  label = "Time",
+}: {
+  t: number;
+  duration: number;
+  playing: boolean;
+  onToggle: () => void;
+  onSeek: (t: number) => void;
+  reduced?: boolean;
+  label?: string;
+}) {
+  return (
+    <div className="flex items-center gap-3" data-testid="timeline">
+      <FigButton onClick={onToggle} pressed={playing} label={playing ? "Pause" : "Play"}>
+        {playing ? "Pause" : "Play"}
+      </FigButton>
+      <Slider className="flex-1" label={label} value={t} min={0} max={duration} step={duration / 200} onChange={onSeek} digits={1} labelWidth="w-10" />
+      <span className="shrink-0 font-mono text-[12px] text-ink-soft tabular-nums">/ {fmt(duration, 1)} s</span>
+      {reduced ? <span className="shrink-0 text-[11px] text-ink-faint">reduced motion: Play jumps to the end</span> : null}
+    </div>
   );
 }

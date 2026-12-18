@@ -159,7 +159,7 @@ const lesson: Lesson = {
       why: "The tied head: reading the embedding table backwards to serve as the output layer.",
     },
   ],
-  source: { smileyId: "b2", files: ["tutorlessons.js", "tutorlessons-meta1.js"] },
+  source: { smileyId: "b2", files: ["tutorlessons.js", "tutorlessons-meta1.js"], mode: "adapted" },
 };
 
 export default lesson;

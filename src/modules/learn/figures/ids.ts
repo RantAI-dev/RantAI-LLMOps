@@ -51,3 +51,9 @@ export const FIGURE_IDS = Object.keys(FIGURE_HEIGHTS) as FigureId[];
 export function isFigureId(id: string): id is FigureId {
   return Object.prototype.hasOwnProperty.call(FIGURE_HEIGHTS, id);
 }
+
+/** What a lesson may pass to a figure besides its id. Most figures take nothing. */
+export type FigureProps = { variant?: string };
+
+/** The views a figure can be opened on (`{ kind: "figure", id, variant }` in a lesson); an id missing here accepts none. */
+export const FIGURE_VARIANTS: Partial<Record<FigureId, readonly string[]>> = {};

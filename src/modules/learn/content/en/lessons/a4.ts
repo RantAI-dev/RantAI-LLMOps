@@ -162,7 +162,7 @@ Every architecture a learner is likely to meet merely rearranges multiplications
       why: "Momentum measured on real networks, and an explanation of why it matters on valley-shaped loss surfaces.",
     },
   ],
-  source: { smileyId: "a4", files: ["tutorlessons.js", "tutorlessons-meta1.js"] },
+  source: { smileyId: "a4", files: ["tutorlessons.js", "tutorlessons-meta1.js"], mode: "adapted" },
 };
 
 export default lesson;

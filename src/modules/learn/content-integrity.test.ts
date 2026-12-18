@@ -7,14 +7,15 @@ import { LEARN_NAV, navGroups, SETTINGS_NAV } from "@/components/layout/nav";
 import { ALL_STUBS, AVAILABLE_IDS, TRACKS } from "@/modules/learn/content/course";
 import { GLOSSARY } from "@/modules/learn/content/glossary";
 import { LESSON_LOADERS } from "@/modules/learn/content/load";
-import { FIGURE_IDS } from "@/modules/learn/figures/ids";
+import { FIGURE_IDS, FIGURE_VARIANTS } from "@/modules/learn/figures/ids";
 import { KEBAB } from "@/modules/learn/lib/slug";
 import { readingMinutes } from "@/modules/learn/lib/reading-time";
 import type { Lesson } from "@/modules/learn/types";
 
 /** Same pattern as the demo smoke test: wording that reads as an empty or failed screen. */
 const BAD_TEXT = /not set up|not configured|not connected|failed to|something went wrong|application error|could not be loaded|unreachable|\bNo [^.\n]{0,40} yet\b|\bNone yet\b/i;
-const SMILEY = /\bSmiley\b|\bExplore\b view|GGUF Neuron/;
+/** The original product's name and parts appear in strings.ts (the credit) only. */
+const SMILEY = /\bSmiley\b|\bExplore\b(?:'s| ▸| view| tab)|GGUF Neuron|\bGNE\b|wspedit|Smiley Core|this machine/;
 const SECTION_IDS = ["goals-title", "takeaways", "checks", "exercises", "readings", "try-it"];
 
 const lessons: Lesson[] = [];
@@ -27,6 +28,7 @@ function texts(l: Lesson): string[] {
     if (b.kind === "p" || b.kind === "callout") out.push(b.md);
     if (b.kind === "callout" && b.title) out.push(b.title);
     if (b.kind === "h") out.push(b.text);
+    if (b.kind === "figure" && b.caption) out.push(b.caption);
   }
   for (const q of l.checks) out.push(q.prompt, ...q.options.flatMap((o) => [o.md, o.why]));
   for (const e of l.exercises) out.push(e.prompt, e.hint, e.solution);
@@ -83,7 +85,14 @@ describe.each(lessons.map((l) => [l.id, l] as const))("lesson %s", (_id, l) => {
       expect(id).toMatch(KEBAB);
       expect(SECTION_IDS).not.toContain(id);
     }
-    for (const b of l.body) if (b.kind === "figure") expect(FIGURE_IDS).toContain(b.id);
+    for (const b of l.body) {
+      if (b.kind !== "figure") continue;
+      expect(FIGURE_IDS).toContain(b.id);
+      if (b.variant !== undefined) expect(FIGURE_VARIANTS[b.id] ?? [], `variant of ${b.id}`).toContain(b.variant);
+      if (b.caption !== undefined) expect(b.caption.trim().length, `caption of ${b.id}`).toBeGreaterThan(40);
+    }
+    expect(["adapted", "verbatim"], "source.mode").toContain(l.source.mode);
+    expect(l.source.mode, "tracks A to C are adapted, D to W verbatim").toBe("abc".includes(l.track) ? "adapted" : "verbatim");
     expect(l.goals.length).toBeGreaterThan(0);
     expect(l.takeaways.length).toBeGreaterThan(0);
     expect(l.readings.length).toBeGreaterThan(0);
@@ -168,6 +177,19 @@ describe.each(lessons.map((l) => [l.id, l] as const))("lesson %s", (_id, l) => {
     for (const t of texts(l)) {
       expect(t).not.toMatch(SMILEY);
       expect(t).not.toMatch(BAD_TEXT);
+    }
+  });
+});
+
+describe("the glossary", () => {
+  it("has well-formed keys and entries that name no Smiley product and read like a working screen", () => {
+    for (const [key, g] of Object.entries(GLOSSARY)) {
+      expect(key, key).toMatch(KEBAB);
+      expect(g.term.trim().length, key).toBeGreaterThan(1);
+      expect(g.short.trim().length, key).toBeGreaterThan(20);
+      expect(`${g.term} ${g.short}`, key).not.toMatch(SMILEY);
+      expect(`${g.term} ${g.short}`, key).not.toMatch(BAD_TEXT);
+      expect(g.short, `${key}: tooltips are plain text`).not.toMatch(/\$|\*\*|\[\[|<[a-z]/);
     }
   });
 });

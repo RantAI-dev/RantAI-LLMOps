@@ -152,7 +152,7 @@ const lesson: Lesson = {
       why: "The odd behaviour at scale mentioned in the note: held-out error that falls a second time beyond the interpolation point.",
     },
   ],
-  source: { smileyId: "a7", files: ["tutorlessons4.js", "tutorlessons-meta1.js"] },
+  source: { smileyId: "a7", files: ["tutorlessons4.js", "tutorlessons-meta1.js"], mode: "adapted" },
 };
 
 export default lesson;

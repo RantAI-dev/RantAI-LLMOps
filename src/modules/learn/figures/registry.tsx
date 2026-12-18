@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import type { ComponentType } from "react";
 
-import { FIGURE_HEIGHTS, type FigureId } from "@/modules/learn/figures/ids";
+import { FIGURE_HEIGHTS, type FigureId, type FigureProps } from "@/modules/learn/figures/ids";
 
 function Skeleton({ id }: { id: FigureId }) {
   return (
@@ -17,7 +17,7 @@ function Skeleton({ id }: { id: FigureId }) {
 }
 
 /** Figure id to component. Each entry is a separate chunk, fetched only on a lesson page that shows it. */
-export const FIGURES: Record<FigureId, ComponentType> = {
+export const FIGURES: Record<FigureId, ComponentType<FigureProps>> = {
   "a1-dot": dynamic(() => import("@/modules/learn/figures/a1-dot"), {
     ssr: false,
     loading: () => <Skeleton id="a1-dot" />,

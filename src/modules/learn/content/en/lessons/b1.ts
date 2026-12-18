@@ -227,7 +227,7 @@ const lesson: Lesson = {
     href: "/playground",
     label: "Open the Playground",
   },
-  source: { smileyId: "b1", files: ["tutorlessons.js", "tutorlessons-meta1.js"] },
+  source: { smileyId: "b1", files: ["tutorlessons.js", "tutorlessons-meta1.js"], mode: "adapted" },
 };
 
 export default lesson;

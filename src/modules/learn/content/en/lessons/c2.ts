@@ -193,7 +193,7 @@ The same split makes scores **asymmetric**. The score position $i$ gives positio
       why: "Compares dot-product scoring with the other ways of scoring a match that were in use before it.",
     },
   ],
-  source: { smileyId: "c2", files: ["tutorlessons2.js", "tutorlessons-meta1.js"] },
+  source: { smileyId: "c2", files: ["tutorlessons2.js", "tutorlessons-meta1.js"], mode: "adapted" },
 };
 
 export default lesson;

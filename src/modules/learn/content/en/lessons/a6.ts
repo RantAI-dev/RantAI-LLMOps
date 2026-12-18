@@ -173,7 +173,7 @@ const lesson: Lesson = {
     href: "/finetune",
     label: "Open Fine-tune",
   },
-  source: { smileyId: "a6", files: ["tutorlessons4.js", "tutorlessons-meta1.js"] },
+  source: { smileyId: "a6", files: ["tutorlessons4.js", "tutorlessons-meta1.js"], mode: "adapted" },
 };
 
 export default lesson;

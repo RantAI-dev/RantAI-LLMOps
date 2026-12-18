@@ -186,7 +186,7 @@ At 2 bytes per number, Llama 2 7B ($L = 32$, $K = 32$, $d_h = 128$) needs $524{,
       why: "A 7-billion-parameter model that uses grouped-query attention, with its architecture table.",
     },
   ],
-  source: { smileyId: "c11", files: ["tutorlessons4.js", "tutorlessons-meta1.js"] },
+  source: { smileyId: "c11", files: ["tutorlessons4.js", "tutorlessons-meta1.js"], mode: "adapted" },
 };
 
 export default lesson;
