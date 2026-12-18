@@ -7,6 +7,12 @@ import type { Lesson, LessonId } from "@/modules/learn/types";
 export const LESSON_LOADERS: Record<string, () => Promise<{ default: Lesson }>> = {
   a1: () => import("@/modules/learn/content/en/lessons/a1"),
   a2: () => import("@/modules/learn/content/en/lessons/a2"),
+  a3: () => import("@/modules/learn/content/en/lessons/a3"),
+  a4: () => import("@/modules/learn/content/en/lessons/a4"),
+  a5: () => import("@/modules/learn/content/en/lessons/a5"),
+  a6: () => import("@/modules/learn/content/en/lessons/a6"),
+  a7: () => import("@/modules/learn/content/en/lessons/a7"),
+  a8: () => import("@/modules/learn/content/en/lessons/a8"),
 };
 
 export async function getLesson(id: string): Promise<Lesson | null> {

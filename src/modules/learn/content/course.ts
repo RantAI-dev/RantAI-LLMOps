@@ -16,12 +16,12 @@ export const TRACKS: Track[] = [
     lessons: [
       { id: "a1", title: "Numbers in, numbers out", status: "available" },
       { id: "a2", title: "The neuron, and the bend", status: "available" },
-      { id: "a3", title: "The playground", status: "planned" },
-      { id: "a4", title: "How it learns: gradients and backpropagation", status: "planned" },
-      { id: "a5", title: "Probability, likelihood and the loss", status: "planned" },
-      { id: "a6", title: "Optimisers and schedules", status: "planned" },
-      { id: "a7", title: "Generalisation, and the gap", status: "planned" },
-      { id: "a8", title: "Keeping a run healthy: initialisation, normalisation, regularisation", status: "planned" },
+      { id: "a3", title: "The playground", status: "available" },
+      { id: "a4", title: "How it learns: gradients and backpropagation", status: "available" },
+      { id: "a5", title: "Probability, likelihood and the loss", status: "available" },
+      { id: "a6", title: "Optimisers and schedules", status: "available" },
+      { id: "a7", title: "Generalisation, and the gap", status: "available" },
+      { id: "a8", title: "Keeping a run healthy: initialisation, normalisation, regularisation", status: "available" },
     ],
   },
   {

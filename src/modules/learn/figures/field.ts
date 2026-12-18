@@ -26,3 +26,21 @@ export function paintField(canvas: HTMLCanvasElement | null, f: (x: number, y: n
   }
   ctx.putImageData(img, 0, 0);
 }
+
+/** Paints a ready-made square grid of values in [-1, 1] (row 0 at the top) onto a canvas whose width is the grid size. */
+export function paintGrid(canvas: HTMLCanvasElement | null, grid: ArrayLike<number>, pal: Palette) {
+  const ctx = canvas?.getContext("2d");
+  if (!canvas || !ctx) return;
+  const n = canvas.width;
+  const neutral = mix(pal.card, pal.ink, 0.1);
+  const img = ctx.createImageData(n, n);
+  for (let k = 0; k < n * n; k++) {
+    const t = Math.max(-1, Math.min(1, grid[k]));
+    const c = t >= 0 ? mix(neutral, pal.info, t) : mix(neutral, pal.danger, -t);
+    img.data[k * 4] = c[0];
+    img.data[k * 4 + 1] = c[1];
+    img.data[k * 4 + 2] = c[2];
+    img.data[k * 4 + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+}

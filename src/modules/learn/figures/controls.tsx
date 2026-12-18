@@ -65,3 +65,46 @@ export function FigButton({ children, onClick, pressed }: { children: ReactNode;
     </button>
   );
 }
+
+/** A labelled native select, styled like the other figure controls. */
+export function Select<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+  labelWidth = "w-16",
+}: {
+  label: string;
+  value: T;
+  options: { id: T; label: string }[];
+  onChange: (v: T) => void;
+  labelWidth?: string;
+}) {
+  return (
+    <label className="flex items-center gap-2 text-[13px]">
+      <span className={cn("shrink-0 text-ink-soft", labelWidth)}>{label}</span>
+      <select
+        value={value}
+        onChange={(e) => onChange(e.target.value as T)}
+        aria-label={label}
+        className="h-8 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-[13px] text-ink"
+      >
+        {options.map((o) => (
+          <option key={o.id} value={o.id}>
+            {o.label}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+/** A labelled checkbox. */
+export function Check({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <label className="flex cursor-pointer items-center gap-2 text-[13px] text-ink">
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="size-4 accent-primary" />
+      {label}
+    </label>
+  );
+}

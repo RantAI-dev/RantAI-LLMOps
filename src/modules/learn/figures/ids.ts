@@ -6,10 +6,20 @@
 export const FIGURE_HEIGHTS = {
   "a1-dot": 564,
   "a1-matmul": 526,
-  "a1-space": 510,
+  "a1-space": 500,
   "a2-neuron": 548,
-  "a2-acts": 459,
+  "a2-acts": 488,
   "a2-layer": 556,
+  "a3-playground": 899,
+  "a4-descent": 428,
+  "a4-chain": 660,
+  "a5-softmax": 602,
+  "a5-surprise": 467,
+  "a6-optim": 518,
+  "a6-schedule": 641,
+  "a7-gap": 529,
+  "a8-depth": 738,
+  "a8-curves": 571,
 } as const;
 
 export type FigureId = keyof typeof FIGURE_HEIGHTS;

@@ -42,4 +42,44 @@ export const FIGURES: Record<FigureId, ComponentType> = {
     ssr: false,
     loading: () => <Skeleton id="a2-layer" />,
   }),
+  "a3-playground": dynamic(() => import("@/modules/learn/figures/a3-playground"), {
+    ssr: false,
+    loading: () => <Skeleton id="a3-playground" />,
+  }),
+  "a4-descent": dynamic(() => import("@/modules/learn/figures/a4-descent"), {
+    ssr: false,
+    loading: () => <Skeleton id="a4-descent" />,
+  }),
+  "a4-chain": dynamic(() => import("@/modules/learn/figures/a4-chain"), {
+    ssr: false,
+    loading: () => <Skeleton id="a4-chain" />,
+  }),
+  "a5-softmax": dynamic(() => import("@/modules/learn/figures/a5-softmax"), {
+    ssr: false,
+    loading: () => <Skeleton id="a5-softmax" />,
+  }),
+  "a5-surprise": dynamic(() => import("@/modules/learn/figures/a5-surprise"), {
+    ssr: false,
+    loading: () => <Skeleton id="a5-surprise" />,
+  }),
+  "a6-optim": dynamic(() => import("@/modules/learn/figures/a6-optim"), {
+    ssr: false,
+    loading: () => <Skeleton id="a6-optim" />,
+  }),
+  "a6-schedule": dynamic(() => import("@/modules/learn/figures/a6-schedule"), {
+    ssr: false,
+    loading: () => <Skeleton id="a6-schedule" />,
+  }),
+  "a7-gap": dynamic(() => import("@/modules/learn/figures/a7-gap"), {
+    ssr: false,
+    loading: () => <Skeleton id="a7-gap" />,
+  }),
+  "a8-depth": dynamic(() => import("@/modules/learn/figures/a8-depth"), {
+    ssr: false,
+    loading: () => <Skeleton id="a8-depth" />,
+  }),
+  "a8-curves": dynamic(() => import("@/modules/learn/figures/a8-curves"), {
+    ssr: false,
+    loading: () => <Skeleton id="a8-curves" />,
+  }),
 };

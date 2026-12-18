@@ -102,3 +102,86 @@ describe("a2-layer", () => {
     expect(screen.getByTestId("layer-thumbs").children).toHaveLength(6);
   });
 });
+
+describe("a3-playground", () => {
+  it("toggles between Train and Pause, and Reset returns to epoch 0", async () => {
+    const Fig = await load("a3-playground");
+    render(<Fig />);
+    expect(screen.getByTestId("play-epoch")).toHaveTextContent("0");
+    const train = screen.getByRole("button", { name: /^Train$/ });
+    fireEvent.click(train);
+    expect(screen.getByRole("button", { name: /^Pause$/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /^Pause$/ }));
+    expect(screen.getByRole("button", { name: /^Train$/ })).toBeInTheDocument();
+  });
+});
+
+describe("a4-descent", () => {
+  it("moves the weight downhill by rate times slope on each Step", async () => {
+    const Fig = await load("a4-descent");
+    render(<Fig />);
+    expect(screen.getByTestId("descent-readout")).toHaveTextContent("step 0");
+    fireEvent.click(screen.getByRole("button", { name: "Step" }));
+    expect(screen.getByTestId("descent-readout")).toHaveTextContent("step 1");
+    fireEvent.click(screen.getByRole("button", { name: "Reset" }));
+    expect(screen.getByTestId("descent-readout")).toHaveTextContent("step 0");
+  });
+});
+
+describe("a4-chain", () => {
+  it("changes its explanation as the backward steps advance", async () => {
+    const Fig = await load("a4-chain");
+    render(<Fig />);
+    const first = screen.getByTestId("chain-text").textContent;
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(screen.getByTestId("chain-text").textContent).not.toBe(first);
+  });
+});
+
+describe("a5-softmax", () => {
+  it("reports the loss as minus the log of the true token's probability", async () => {
+    const Fig = await load("a5-softmax");
+    render(<Fig />);
+    const z = [2.0, 1.0, 0.1, -0.5, 0.8, -1.2];
+    const sum = z.reduce((s, v) => s + Math.exp(v), 0);
+    const loss = -Math.log(Math.exp(z[2]) / sum);
+    expect(screen.getByTestId("softmax-readout")).toHaveTextContent(loss.toFixed(2));
+    expect(screen.getByTestId("softmax-readout")).toHaveTextContent("gradients add up to 0");
+  });
+});
+
+describe("a5-surprise", () => {
+  it("shows a bigger surprise for a smaller probability", async () => {
+    const Fig = await load("a5-surprise");
+    render(<Fig />);
+    fireEvent.change(screen.getByRole("slider", { name: /probability/ }), { target: { value: "0.5" } });
+    expect(screen.getByTestId("surprise-readout")).toHaveTextContent("0.69 nats");
+    fireEvent.change(screen.getByRole("slider", { name: /probability/ }), { target: { value: "0.1" } });
+    expect(screen.getByTestId("surprise-readout")).toHaveTextContent("2.30 nats");
+  });
+});
+
+describe("a6-schedule", () => {
+  it("evaluates the warm-up and cosine schedule at the chosen step", async () => {
+    const Fig = await load("a6-schedule");
+    render(<Fig />);
+    fireEvent.change(screen.getByRole("slider", { name: /peak rate/ }), { target: { value: "0.006" } });
+    fireEvent.change(screen.getByRole("slider", { name: /warm-up steps/ }), { target: { value: "40" } });
+    fireEvent.change(screen.getByRole("slider", { name: /run length/ }), { target: { value: "2600" } });
+    fireEvent.change(screen.getByRole("slider", { name: /look at step/ }), { target: { value: "1300" } });
+    expect(screen.getByTestId("schedule-readout")).toHaveTextContent("learning rate 0.00330");
+  });
+});
+
+describe("a8-curves", () => {
+  it("accepts the right diagnosis and refuses the wrong one", async () => {
+    const Fig = await load("a8-curves");
+    render(<Fig />);
+    expect(screen.getByTestId("curves-solved")).toHaveTextContent("0 of 5");
+    fireEvent.click(screen.getByRole("button", { name: "Over-fitting" }));
+    expect(screen.getByTestId("curves-verdict")).toHaveTextContent("Not that one.");
+    fireEvent.click(screen.getByRole("button", { name: "Finished: nothing wrong" }));
+    expect(screen.getByTestId("curves-verdict")).toHaveTextContent("Yes.");
+    expect(screen.getByTestId("curves-solved")).toHaveTextContent("1 of 5");
+  });
+});

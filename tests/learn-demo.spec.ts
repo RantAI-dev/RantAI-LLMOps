@@ -19,7 +19,7 @@ const SHOTS = process.env.LEARN_SHOTS ?? path.join(process.cwd(), "test-results"
 test.use({ viewport: { width: 1440, height: 900 } });
 
 /** Lessons that exist in this build; the "finished" state of the Continue card needs all of them completed. */
-const AVAILABLE = ["a1", "a2"];
+const AVAILABLE = ["a1", "a2", "a3", "a4", "a5", "a6", "a7", "a8"];
 
 let isDemo = false;
 test.beforeAll(async ({ browser }) => {
@@ -261,19 +261,25 @@ test("L9 search the course from the overview", async ({ page }) => {
 // ---------- not found, themes, and what leaves the page ----------
 
 test("L13 unknown and unreleased lessons are a 404", async ({ page }) => {
-  for (const id of ["zz", "d1", "a3"]) {
+  for (const id of ["zz", "d1", "b1"]) {
     const res = await page.goto(`${BASE}/learn/${id}`, { waitUntil: "domcontentloaded" });
     expect(res?.status(), id).toBe(404);
     await expect(page.getByText("Page not found")).toBeVisible();
   }
 });
 
-test("L14 (S1: a1 and a2) every lesson renders without page errors, maths errors or empty figures", async ({ page }) => {
+test("L14 (S2: a1 to a8) every lesson renders without page errors, maths errors or empty figures", async ({ page }) => {
   const w = watch(page);
   await page.emulateMedia({ colorScheme: "light" });
   for (const [id, figs] of [
     ["a1", ["a1-dot", "a1-matmul", "a1-space"]],
     ["a2", ["a2-neuron", "a2-acts", "a2-layer"]],
+    ["a3", ["a3-playground"]],
+    ["a4", ["a4-descent", "a4-chain"]],
+    ["a5", ["a5-softmax", "a5-surprise"]],
+    ["a6", ["a6-optim", "a6-schedule"]],
+    ["a7", ["a7-gap"]],
+    ["a8", ["a8-depth", "a8-curves"]],
   ] as const) {
     await open(page, `/learn/${id}`, false);
     for (const f of figs) {
@@ -288,6 +294,108 @@ test("L14 (S1: a1 and a2) every lesson renders without page errors, maths errors
   }
   expect(w.pageErrors).toEqual([]);
   expect(w.badResponses).toEqual([]);
+});
+
+test("L10 a3 playground: training lowers the loss, Pause stops it, and the page survives a held-out switch", async ({ page }) => {
+  const w = watch(page);
+  await page.emulateMedia({ colorScheme: "light" });
+  await open(page, "/learn/a3");
+  const fig = figure(page, "a3-playground");
+  await fig.scrollIntoViewIfNeeded();
+  await expect(fig.locator("canvas").first()).toBeVisible();
+  // the spiral is the slow dataset, so the loss is still moving after a few seconds
+  await fig.getByLabel("Dataset").selectOption({ label: "Spiral" });
+  await fig.getByRole("button", { name: "Wide" }).click();
+  const loss = async () => Number((await fig.getByTestId("play-loss").innerText()).replace(/[^0-9.]/g, ""));
+  const epoch = async () => Number((await fig.getByTestId("play-epoch").innerText()).replace(/[^0-9]/g, ""));
+  const before = await loss();
+  await fig.getByRole("button", { name: "Train", exact: true }).click();
+  await page.waitForTimeout(2500);
+  await shot(page, "learn-10-a3-playground-training");
+  await page.waitForTimeout(2500);
+  const mid = await loss();
+  expect(mid).toBeLessThan(before);
+  await page.waitForTimeout(2000);
+  expect(await loss()).toBeLessThanOrEqual(mid + 0.02);
+  await shot(page, "learn-10-a3-playground-trained");
+  await fig.getByRole("button", { name: "Pause", exact: true }).click();
+  const e1 = await epoch();
+  await page.waitForTimeout(800);
+  expect(await epoch()).toBe(e1);
+  expect(e1).toBeGreaterThan(20);
+  await fig.getByRole("checkbox", { name: /Gradients/ }).check();
+  await fig.getByRole("checkbox", { name: /Held-out/ }).check();
+  await shot(page, "learn-10-a3-playground-overlays");
+  await expectNoMathErrors(page);
+  expect(w.pageErrors).toEqual([]);
+});
+
+test("L22 a4 to a8 figures respond to their controls", async ({ page }) => {
+  const w = watch(page);
+  await page.emulateMedia({ colorScheme: "light" });
+
+  await open(page, "/learn/a4");
+  const descent = figure(page, "a4-descent");
+  await descent.scrollIntoViewIfNeeded();
+  const dr = descent.getByTestId("descent-readout");
+  await expect(dr).toContainText("step 0");
+  await descent.getByRole("button", { name: "Step", exact: true }).click();
+  await expect(dr).toContainText("step 1");
+  await descent.getByRole("button", { name: "Reset", exact: true }).click();
+  await expect(dr).toContainText("step 0");
+  await shot(page, "learn-22-a4-descent");
+  const chain = figure(page, "a4-chain");
+  await chain.scrollIntoViewIfNeeded();
+  const before = await chain.getByTestId("chain-text").innerText();
+  await chain.getByRole("button", { name: "Next", exact: true }).click();
+  expect(await chain.getByTestId("chain-text").innerText()).not.toBe(before);
+  await shot(page, "learn-22-a4-chain");
+
+  await open(page, "/learn/a5", false);
+  const sm = figure(page, "a5-softmax");
+  await sm.scrollIntoViewIfNeeded();
+  await expect(sm.getByTestId("softmax-readout")).toContainText("nats");
+  await shot(page, "learn-22-a5-softmax");
+  const sur = figure(page, "a5-surprise");
+  await sur.scrollIntoViewIfNeeded();
+  await sur.getByRole("slider", { name: /probability/ }).fill("0.5");
+  await expect(sur.getByTestId("surprise-readout")).toContainText("0.69 nats");
+  await shot(page, "learn-22-a5-surprise");
+
+  await open(page, "/learn/a6", false);
+  const op = figure(page, "a6-optim");
+  await op.scrollIntoViewIfNeeded();
+  await expect(op.locator("canvas").first()).toBeVisible();
+  await shot(page, "learn-22-a6-optim");
+  const sch = figure(page, "a6-schedule");
+  await sch.scrollIntoViewIfNeeded();
+  await expect(sch.getByTestId("schedule-readout")).toContainText("learning rate");
+  await shot(page, "learn-22-a6-schedule");
+
+  await open(page, "/learn/a7", false);
+  const gap = figure(page, "a7-gap");
+  await gap.scrollIntoViewIfNeeded();
+  await gap.getByRole("button", { name: "Train", exact: true }).click();
+  await page.waitForTimeout(6000);
+  await shot(page, "learn-22-a7-gap-training");
+  await gap.getByRole("button", { name: "Pause", exact: true }).click();
+  expect(Number((await gap.getByTestId("gap-epoch").innerText()).replace(/[^0-9]/g, ""))).toBeGreaterThan(10);
+
+  await open(page, "/learn/a8", false);
+  const depth = figure(page, "a8-depth");
+  await depth.scrollIntoViewIfNeeded();
+  await expect(depth.getByTestId("depth-readout")).not.toBeEmpty();
+  await shot(page, "learn-22-a8-depth");
+  const curves = figure(page, "a8-curves");
+  await curves.scrollIntoViewIfNeeded();
+  await curves.getByRole("button", { name: "Over-fitting", exact: true }).click();
+  await expect(curves.getByTestId("curves-verdict")).toContainText("Not that one.");
+  await curves.getByRole("button", { name: "Finished: nothing wrong", exact: true }).click();
+  await expect(curves.getByTestId("curves-verdict")).toContainText("Yes.");
+  await expect(curves.getByTestId("curves-solved")).toContainText("1 of 5");
+  await shot(page, "learn-22-a8-curves");
+  await expectNoMathErrors(page);
+  expect(w.pageErrors).toEqual([]);
 });
 
 test("L14b a2 figures respond to their controls", async ({ page }) => {
@@ -419,6 +527,10 @@ test("L15 nothing is fetched from another origin", async ({ page }) => {
   await figure(page, "a1-space").scrollIntoViewIfNeeded();
   await page.goto(`${BASE}/learn/a2`, { waitUntil: "networkidle" });
   await figure(page, "a2-layer").scrollIntoViewIfNeeded();
+  await page.goto(`${BASE}/learn/a3`, { waitUntil: "networkidle" });
+  await figure(page, "a3-playground").scrollIntoViewIfNeeded();
+  await page.goto(`${BASE}/learn/a8`, { waitUntil: "networkidle" });
+  await figure(page, "a8-curves").scrollIntoViewIfNeeded();
   await page.waitForLoadState("networkidle");
   const origin = new URL(BASE).origin;
   const foreign = w.requests.filter((u) => /^https?:/.test(u) && new URL(u).origin !== origin);
@@ -439,6 +551,18 @@ test("L16 dark theme: lesson and overview", async ({ page }) => {
   await shot(page, "learn-17-a2-dark-neuron");
   await figure(page, "a2-layer").scrollIntoViewIfNeeded();
   await shot(page, "learn-17-a2-dark-layer");
+  for (const [id, f] of [
+    ["a3", "a3-playground"],
+    ["a4", "a4-chain"],
+    ["a6", "a6-optim"],
+    ["a7", "a7-gap"],
+    ["a8", "a8-depth"],
+    ["a8", "a8-curves"],
+  ] as const) {
+    await open(page, `/learn/${id}`, false);
+    await figure(page, f).scrollIntoViewIfNeeded();
+    await shot(page, `learn-17-${f}-dark`);
+  }
   await open(page, "/learn", false);
   await expect(page.getByRole("heading", { level: 1, name: "Learn", exact: true })).toBeVisible();
   await shot(page, "learn-18-overview-dark");
