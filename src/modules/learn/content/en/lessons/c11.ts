@@ -9,7 +9,7 @@ import type { Lesson } from "@/modules/learn/types";
  *  4) grouped-query attention: fewer key/value heads shared by several query heads; weights barely change, the cache divides by the group size
  *  5) exercises (meta): a total from the shape; KV cache bytes per token; embedding share
  * Our own examples and numbers: the counting logic is src/modules/learn/lib/param-count.ts with its four verified presets
- * (Llama 2 7B 6,738,417,664; Mistral 7B v0.1 7,241,732,096; Llama 3 8B 8,030,261,248; Qwen3 4B 4,022,468,096). Worked example: Llama 3 8B.
+ * (Llama 2 7B 6,738,415,616; Mistral 7B v0.1 7,241,732,096; Llama 3 8B 8,030,261,248; Qwen3 4B 4,022,468,096). Worked example: Llama 3 8B.
  * Exercises: total of Mistral 7B v0.1 from its shape; KV cache GiB of Llama 2 7B at 4096 tokens; parameters saved by tying Llama 3 8B's head.
  * Smiley product references (its Quantise tab, the models it runs) are dropped.
  */
@@ -34,7 +34,7 @@ const lesson: Lesson = {
     { kind: "figure", id: "c11-shape" },
     {
       kind: "p",
-      md: String.raw`The figure has a form for the shape and a table that counts the parameters line by line. It starts with four real models, whose shapes are read from their published configuration files: Llama 2 7B, Mistral 7B v0.1, Llama 3 8B and Qwen3 4B. For three of them the total the form arrives at is exactly the number the model's page reports, and for Llama 2 7B it differs from the reported total by only 2,048 parameters out of 6.7 billion.`,
+      md: String.raw`The figure has a form for the shape and a table that counts the parameters line by line. It starts with four real models, whose shapes are read from their published configuration files: Llama 2 7B, Mistral 7B v0.1, Llama 3 8B and Qwen3 4B. For each of them the total the form arrives at is exactly the published number; for Llama 2 7B that is 6,738,415,616, about 6.74 billion, the size usually quoted for it.`,
     },
     { kind: "h", id: "where-the-parameters-are", text: "Where the parameters are" },
     {
@@ -166,7 +166,7 @@ At 2 bytes per number, Llama 2 7B ($L = 32$, $K = 32$, $d_h = 128$) needs $524{,
   readings: [
     {
       title: "GQA: training generalized multi-query transformer models from multi-head checkpoints",
-      authors: "Ainslie, Lee-Thorp, de Jong, Zemlyanskiy, Lebron, Sanghai",
+      authors: "Ainslie, Lee-Thorp, de Jong, Zemlyanskiy, Lebrón, Sanghai",
       year: 2023,
       url: "https://arxiv.org/abs/2305.13245",
       why: "How to share key/value heads among groups of query heads, and what that trades between quality and cache size.",

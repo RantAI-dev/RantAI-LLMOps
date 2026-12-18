@@ -37,8 +37,8 @@ export default function C1Bottleneck() {
         </text>
         {WORDS.map((w, i) => (
           <g key={`r${i}`}>
-            <rect x={x(i) - 17} y={40} width={34} height={30} rx={6} className="fill-surface-2 stroke-border" />
-            <text x={x(i)} y={59} textAnchor="middle" className="fill-ink-soft text-[10px]">
+            <rect x={x(i) - 17} y={40} width={34} height={30} rx={6} className="fill-surface-2 stroke-ink-faint" />
+            <text x={x(i)} y={59} textAnchor="middle" className="fill-ink text-[10px]">
               h{i + 1}
             </text>
             {i < last ? <path d={`M${x(i) + 17} 55 L${x(i + 1) - 19} 55`} className="stroke-ink-soft" strokeWidth={1.4} markerEnd="url(#c1arrow)" /> : null}
@@ -48,7 +48,7 @@ export default function C1Bottleneck() {
             <path d={`M${x(i)} 82 L${x(i)} 72`} className="stroke-ink-faint" strokeWidth={1} />
           </g>
         ))}
-        <text x={x(focus)} y={112} textAnchor="middle" className="fill-warning text-[10px] font-semibold dark:fill-warning-solid">
+        <text x={x(focus)} y={112} textAnchor="middle" className="fill-warning text-[12px] font-semibold dark:fill-warning-solid">
           needed later
         </text>
         <text x={W / 2} y={134} textAnchor="middle" className="fill-ink-soft text-[11px]">

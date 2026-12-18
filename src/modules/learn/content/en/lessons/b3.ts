@@ -144,9 +144,9 @@ const lesson: Lesson = {
       why: "Predicting the next letter as a way to measure what a reader knows: this lesson's objective, seventy years early.",
     },
     {
-      title: "Speech and Language Processing, chapter 3: N-gram language models",
+      title: "Speech and Language Processing (3rd ed. draft), chapter 3: N-gram language models",
       authors: "Jurafsky, Martin",
-      year: 2025,
+      year: 2026,
       url: "https://web.stanford.edu/~jurafsky/slp3/3.pdf",
       why: "Counting, smoothing and perplexity, worked through step by step.",
     },

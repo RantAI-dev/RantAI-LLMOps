@@ -115,16 +115,20 @@ because $R(\alpha)^{\top} R(\beta) = R(\beta - \alpha)$. Only the *difference* o
     },
     {
       id: "q2",
-      prompt: "Which pair is best at telling a gap of 200 tokens from a gap of 300?",
+      prompt: "In the micro model's pairs (rates 1, 0.1, 0.01 and 0.001 radians per token), which pair is best at telling a gap of 200 tokens from a gap of 300?",
       options: [
         {
-          md: "The slowest pair",
+          md: "A middle pair, whose full turn takes a few hundred tokens (rate 0.01)",
           correct: true,
-          why: "It turns by a small, steady amount per token, so over hundreds of tokens its angle keeps changing without going round, and the two gaps give different angles.",
+          why: "Its period is about 628 tokens, longer than both gaps, so it has not wrapped around, yet it turns fast enough that 200 and 300 tokens land at clearly different angles (about 2 and 3 radians). Its cosines differ by 0.57, the most of the four pairs.",
         },
         {
           md: "The fastest pair",
-          why: "It goes round every few tokens, so after 200 or 300 tokens it has wrapped around many times and the two gaps look like unrelated angles.",
+          why: "It goes round about every 6 tokens, so after 200 or 300 tokens it has wrapped around dozens of times. The angles alias: whether the two gaps look alike or different is close to chance, not something the pair reports reliably.",
+        },
+        {
+          md: "The slowest pair",
+          why: "At 0.001 radians per token it moves only 0.1 radian between a gap of 200 and a gap of 300, and its cosines differ by just 0.025, so it can barely tell them apart. A slow pair is good for very long distances, not for this one.",
         },
         {
           md: "All pairs equally, since they hold the same numbers",
@@ -162,8 +166,8 @@ because $R(\alpha)^{\top} R(\beta) = R(\beta - \alpha)$. Only the *difference* o
     },
     {
       id: "e2",
-      prompt: String.raw`In the micro model ($d = 8$, $\theta = 10{,}000$), pair 1 turns at $0.1$ radians per token. After how many tokens has it gone once all the way round?`,
-      answer: { type: "number", value: 62.8319, tol: 0.01, unit: "tokens" },
+      prompt: String.raw`In the micro model ($d = 8$, $\theta = 10{,}000$), pair 1 turns at $0.1$ radians per token. After how many tokens has it gone once all the way round? Give it to 1 decimal place.`,
+      answer: { type: "number", value: 62.8319, tol: 0, abs: 0.06, unit: "tokens" },
       hint: String.raw`A full circle is $2\pi$ radians.`,
       solution: String.raw`$2\pi / 0.1 \approx 62.8$ tokens. The context is only 32 long, so within it this pair never completes a circle: by the last position it has turned about $3.1$ radians.`,
     },

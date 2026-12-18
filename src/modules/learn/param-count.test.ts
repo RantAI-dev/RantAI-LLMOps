@@ -9,8 +9,9 @@ describe("param-count", () => {
     expect(Math.abs(c.total - p.published) / p.published).toBeLessThan(0.005);
   });
 
-  it("matches three of the published totals to the parameter", () => {
+  it("matches the published totals to the parameter", () => {
     const by = (id: string) => countParams(PRESETS.find((p) => p.id === id)!.shape).total;
+    expect(by("llama2-7b")).toBe(6_738_415_616);
     expect(by("mistral-7b")).toBe(7_241_732_096);
     expect(by("llama3-8b")).toBe(8_030_261_248);
     expect(by("qwen3-4b")).toBe(4_022_468_096);

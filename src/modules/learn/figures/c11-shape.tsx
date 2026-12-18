@@ -46,7 +46,7 @@ export default function C11Shape() {
       title="From a model's shape to its parameter count"
       tag="Computed live"
       bodyClassName="leading-5"
-      caption="The shapes of the four presets were read from each model's published configuration file, and the totals the hub reports for them are shown next to the count computed here. Edit any number to see where the parameters go. The keys and values of every earlier word are kept in memory while generating; grouped-query attention shares them between several query heads, which is what shrinks that cache."
+      caption="The shapes of the four presets were read from each model's published configuration file, and the published totals for them are shown next to the count computed here. Edit any number to see where the parameters go. The keys and values of every earlier word are kept in memory while generating; grouped-query attention shares them between several query heads, which is what shrinks that cache."
     >
       <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Model presets">
         <span className="text-[12px] text-ink-soft">Preset</span>
@@ -108,8 +108,8 @@ export default function C11Shape() {
               <td className="py-1 text-ink-soft">
                 {preset
                   ? preset.published === count.total
-                    ? `the hub reports ${int(preset.published)}, the same`
-                    : `the hub reports ${int(preset.published)}, ${int(preset.published - count.total)} more (probably 64 stored rotation numbers in each of 32 layers, which are not learned)`
+                    ? `the published total is ${int(preset.published)}, the same`
+                    : `the published total is ${int(preset.published)}`
                   : "your own shape"}
               </td>
             </tr>

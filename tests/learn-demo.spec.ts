@@ -617,6 +617,8 @@ test("L11 c3 attention explorer: a row reads out with weights that add to 1.00, 
   await fig.getByRole("button", { name: /^Row 5,/ }).click();
   await expect(fig.getByTestId("matrix-rowsum")).toHaveText("1.00");
   await expect(fig.getByTestId("matrix-readout")).toContainText("Row 5");
+  await expect(page.getByText("$-\\infty$")).toHaveCount(0);
+  await expect(page.locator(".katex").filter({ hasText: "∞" }).first()).toBeAttached();
   await shot(page, "learn-11-c3-matrix");
   await fig.getByRole("button", { name: "Arrows" }).click();
   await expect(fig.getByTestId("matrix-graph")).toBeVisible();

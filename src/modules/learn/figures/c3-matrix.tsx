@@ -58,7 +58,7 @@ export default function C3Matrix() {
           <div className="inline-grid gap-px" style={{ gridTemplateColumns: `76px repeat(${T}, ${cell}px)` }}>
             <div />
             {Array.from({ length: T }, (_, k) => (
-              <div key={k} className="flex h-16 items-end justify-center pb-1 text-[10px] text-ink-soft">
+              <div key={k} className="flex h-16 items-end justify-center pb-1 font-mono text-[12px] font-semibold text-ink">
                 <span style={{ writingMode: "vertical-rl", transform: "rotate(180deg)" }}>{word(tr.tokens[k])}</span>
               </div>
             ))}
@@ -105,7 +105,7 @@ function Row({ q, T, cell, label, selected, weight, onPick }: { q: number; T: nu
             title={`from ${q + 1} to ${k + 1}: ${fmt(weight(k), 2)}`}
             onClick={onPick}
             className={`flex items-center justify-center text-[9px] ${selected ? "outline outline-1 outline-ink" : ""}`}
-            style={{ height: cell, backgroundColor: `color-mix(in oklab, var(--info) ${Math.round(weight(k) * 100)}%, var(--card))`, color: weight(k) > 0.5 ? "#fff" : "var(--ink-soft)" }}
+            style={{ height: cell, backgroundColor: `color-mix(in oklab, var(--info) ${Math.max(8, Math.round(weight(k) * 100))}%, var(--card))`, boxShadow: "inset 0 0 0 1px var(--border)", color: weight(k) > 0.5 ? "#fff" : "var(--ink-soft)" }}
           >
             {weight(k) >= 0.1 ? Math.round(weight(k) * 100) : ""}
           </div>

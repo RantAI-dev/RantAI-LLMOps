@@ -72,7 +72,7 @@ Here $v_j$ is what position $j$ has to give and $a_{ij}$ is the weight position 
       kind: "callout",
       tone: "note",
       title: "The price is the square of the length",
-      md: String.raw`Position $i$ scores itself and every earlier position, which is $i$ scores. Over a text of $T$ tokens that adds up to $T(T+1)/2$ scores. Doubling the text roughly quadruples the work, since $32 \cdot 33 / 2 = 528$ is about four times $16 \cdot 17 / 2 = 136$. Much of what makes long texts expensive later in this track, from how memory is spent to why a long chat costs more per word than a short one, traces back to this one fact.`,
+      md: String.raw`Position $i$ scores itself and every earlier position, so it computes $i$ scores. Over a text of $T$ tokens that adds up to $T(T+1)/2$ scores. Doubling the text roughly quadruples the work: $32 \cdot 33 / 2 = 528$ is close to four times $16 \cdot 17 / 2 = 136$ (3.88 times). Much of what makes long texts expensive later in this track, from how memory is spent to why a long chat costs more per word than a short one, traces back to this one fact.`,
     },
     {
       kind: "callout",

@@ -77,7 +77,7 @@ export default function B2Embed() {
   const grp = (g: string) => GROUPS.find((x) => x.id === g)!;
   const [active, setActive] = useState<number | null>(null);
   // Labels are placed one at a time, taking the words in turn from each group so every group gets some, and a label is
-  // skipped when it would overlap one that is already there. Hovering a point shows its own word in full.
+  // skipped when it would overlap one that is already there or any marker. Hovering a point shows its own word in full.
   const labelled = useMemo(() => {
     const order: number[] = [];
     const byGroup = GROUPS.map((g) => data.words.map((_, i) => i).filter((i) => data.groups[i] === g.id));
@@ -92,6 +92,14 @@ export default function B2Embed() {
       const x0 = flip ? px - 6 - w : px + 6;
       const box = { x0, x1: x0 + w, y0: py - 8, y1: py + 3 };
       if (boxes.some((b) => box.x0 < b.x1 + 2 && box.x1 > b.x0 - 2 && box.y0 < b.y1 && box.y1 > b.y0)) continue;
+      // nor may a label sit on top of any marker (its own marker is clear by construction)
+      const onMarker = data.words.some((_, j) => {
+        if (j === i) return false;
+        const mx = sx(xy[j][0]);
+        const my = sy(xy[j][1]);
+        return box.x0 < mx + 6 && box.x1 > mx - 6 && box.y0 < my + 6 && box.y1 > my - 6;
+      });
+      if (onMarker) continue;
       boxes.push(box);
       shown.set(i, { x: flip ? px - 6 : px + 6, anchor: flip ? "end" : "start" });
     }
@@ -103,7 +111,7 @@ export default function B2Embed() {
       id="b2-embed"
       title="Meaning, learned from company alone"
       tag="Precomputed"
-      caption={`Each point is one word of the course's toy corpus, drawn from a vector of ${data.meta.dim} numbers flattened to the two directions of greatest spread. The vectors were trained ahead of time on the course's toy corpus, using one rule only: words that appear in similar company should point the same way. "Random start" shows the same words before any training. Labels that would overlap are left out, so in a tight cluster hover over a point to read its word (${labelled.size} of ${data.words.length} are labelled at once).`}
+      caption={`Each point is one word of the course's toy corpus, drawn from a vector of ${data.meta.dim} numbers flattened to the two directions of greatest spread. The vectors were trained ahead of time on the course's toy corpus, using one rule only: words that appear in similar company should point the same way. "Random start" shows the same words before any training. Labels that would cover another label or a marker are left out, so in a tight cluster hover over a point to read its word (${labelled.size} of ${data.words.length} are labelled at once).`}
     >
       <div className="mb-2 flex flex-wrap items-center gap-1.5" role="group" aria-label="Which vectors to show">
         <FigButton pressed={!trained} onClick={() => setTrained(false)}>

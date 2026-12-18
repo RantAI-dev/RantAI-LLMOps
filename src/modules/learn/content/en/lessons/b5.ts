@@ -252,7 +252,7 @@ Along the cell, $\partial c_t/\partial c_{t-1} = \mathrm{diag}(f_t)$, with no we
       title: "Long short-term memory",
       authors: "Hochreiter, Schmidhuber",
       year: 1997,
-      url: "https://www.bioinf.jku.at/publications/older/2604.pdf",
+      url: "https://doi.org/10.1162/neco.1997.9.8.1735",
       why: "The constant error carousel, meaning the additive path, with the gates built around it.",
     },
     {

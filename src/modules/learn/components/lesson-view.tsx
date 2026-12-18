@@ -212,7 +212,9 @@ export function LessonView({ lesson }: { lesson: Lesson }) {
                 {" "}
                 · {r.authors}, {r.year}
               </span>
-              <p className="text-ink-soft">{r.why}</p>
+              <p className="text-ink-soft">
+                <LessonMarkdown md={r.why} inline />
+              </p>
             </li>
           ))}
         </ul>

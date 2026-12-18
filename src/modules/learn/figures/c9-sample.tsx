@@ -69,7 +69,7 @@ export default function C9Sample() {
           Clear
         </FigButton>
         <span className="font-mono text-[12px] text-ink" data-testid="sample-draws">
-          {drawn.length ? drawn.join("  ") : "No draws yet"}
+          {drawn.length ? drawn.join("  ") : "Draw a word to start"}
         </span>
       </div>
     </FigureFrame>

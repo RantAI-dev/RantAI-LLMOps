@@ -61,19 +61,19 @@ export type Preset = {
   id: string;
   label: string;
   shape: ModelShape;
-  /** The total the model's own hub page reports (safetensors metadata). */
+  /** The total published for the model (the hub's safetensors metadata, or the commonly quoted figure for Llama 2). */
   published: number;
   source: string;
 };
 
-/** Shapes read from each model's config.json on the Hugging Face hub; totals from the hub's safetensors metadata. */
+/** Shapes read from each model's config.json on the Hugging Face hub; totals from the hub's safetensors metadata (Llama 2 7B: the commonly quoted figure). */
 export const PRESETS: Preset[] = [
   {
     id: "llama2-7b",
     label: "Llama 2 7B",
     shape: { vocab: 32000, hidden: 4096, layers: 32, heads: 32, kvHeads: 32, ffn: 11008, tied: false },
-    published: 6_738_417_664,
-    source: "Llama-2-7b-hf config.json and its safetensors total",
+    published: 6_738_415_616,
+    source: "Llama-2-7b-hf config.json; the commonly quoted total",
   },
   {
     id: "mistral-7b",

@@ -139,6 +139,16 @@ describe.each(lessons.map((l) => [l.id, l] as const))("lesson %s", (_id, l) => {
     }
     for (const term of l.terms) expect(GLOSSARY[term], `term ${term}`).toBeDefined();
   });
+  it("has no maths markers in the fields that are shown as plain text", () => {
+    const plain = [l.title, l.blurb, ...l.keywords];
+    for (const b of l.body) {
+      if (b.kind === "h") plain.push(b.text);
+      if (b.kind === "callout" && b.title) plain.push(b.title);
+    }
+    for (const r of l.readings) plain.push(r.title, r.authors);
+    if (l.tryIt) plain.push(l.tryIt.text, l.tryIt.label);
+    for (const t of plain) expect(t, `plain text with a $: ${t}`).not.toContain("$");
+  });
   it("points the try-it link at a real page", () => {
     if (!l.tryIt) return;
     const hrefs = [...navGroups({ duo: true }).flatMap((g) => g.items.map((i) => i.href)), LEARN_NAV.href, SETTINGS_NAV.href];

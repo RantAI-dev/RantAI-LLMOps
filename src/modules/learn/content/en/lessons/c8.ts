@@ -150,8 +150,8 @@ const lesson: Lesson = {
     },
     {
       id: "e2",
-      prompt: String.raw`A model of 7 billion weights is stored at 1 byte per weight, and the memory can deliver 100 GB per second. Reading every weight once per word, what is the most words per second it can decode? Ignore everything except the weights.`,
-      answer: { type: "number", value: 14.2857, tol: 0.02, unit: "words/s" },
+      prompt: String.raw`A model of 7 billion weights is stored at 1 byte per weight, and the memory can deliver 100 GB per second. Reading every weight once per word, what is the most words per second it can decode? Ignore everything except the weights. Give it to 1 decimal place.`,
+      answer: { type: "number", value: 14.2857, tol: 0, abs: 0.06, unit: "words/s" },
       hint: String.raw`Bytes per word is $7 \times 10^9 \times 1$. Divide the bandwidth by that.`,
       solution: String.raw`$7 \times 10^9$ bytes per word, and $100 \times 10^9 / (7 \times 10^9) \approx 14.3$ words per second. Halving the bytes per weight would double the ceiling.`,
     },
@@ -174,7 +174,7 @@ const lesson: Lesson = {
     {
       title: "Using the Output Embedding to Improve Language Models",
       authors: "Press, Wolf",
-      year: 2016,
+      year: 2017,
       url: "https://arxiv.org/abs/1608.05859",
       why: "The case for tying the input and output embedding matrices, as our micro model does.",
     },

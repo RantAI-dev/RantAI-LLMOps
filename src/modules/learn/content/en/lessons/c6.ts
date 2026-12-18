@@ -43,7 +43,7 @@ where $x_0$ is the word's embedding, $a_1$ and $m_1$ are what attention and the 
     { kind: "figure", id: "c6-resid" },
     {
       kind: "p",
-      md: String.raw`The figure follows a word through every stage. It shows how big each addition is and, after each stage, the model's top guess for the next word if the output matrix were applied to the stream right there. The last row is the model's real prediction. The earlier rows are only a peek, because the stages in the middle were never trained to be read this way, but it lets you watch the guess form. Try a few sentences, and see whether the guess changes at the attention adds, at the MLP adds, or mostly at one of them.`,
+      md: String.raw`The figure follows a word through every stage. It shows how big each addition is and, after each stage, the model's top guess for the next word if the output matrix were applied to the stream right there. The last row is the model's real prediction. The earlier rows are only a peek, because the stages in the middle were never trained to be read this way. Straight after the embedding the stream is just the word's own vector, and since the output matrix is the embedding matrix used backwards, reading it there mostly returns the current word itself, which is why the early rows echo the input. The prediction of the next word forms in the later rows. Try a few sentences, and see whether the guess changes at the attention adds, at the MLP adds, or mostly at one of them.`,
     },
     { kind: "h", id: "a-shared-whiteboard", text: "A shared whiteboard" },
     {

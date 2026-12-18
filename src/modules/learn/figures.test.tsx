@@ -361,11 +361,11 @@ describe("c4-heads", () => {
   it("measures copying with every head on and with the most important layer-0 head switched off", async () => {
     const Fig = await load("c4-heads");
     render(<Fig />);
-    expect(screen.getByTestId("heads-copy")).toHaveTextContent("100 % of the 2 copied words");
+    expect(screen.getByTestId("heads-copy")).toHaveTextContent("for 100 % of them with every head on");
     fireEvent.click(screen.getByRole("button", { name: "Switch off layer 0 head 3" }));
-    expect(screen.getByTestId("heads-copy")).toHaveTextContent("50 % with the 1 head you switched off");
+    expect(screen.getByTestId("heads-copy")).toHaveTextContent("for 50 % with the 1 head you switched off");
     fireEvent.click(screen.getByRole("button", { name: "Switch off layer 0 head 3" }));
-    expect(screen.getByTestId("heads-copy")).toHaveTextContent("100 % with the 0 heads");
+    expect(screen.getByTestId("heads-copy")).toHaveTextContent("for 100 % with the 0 heads");
   });
 });
 

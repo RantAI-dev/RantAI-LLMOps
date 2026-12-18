@@ -89,7 +89,7 @@ export default function C4Heads() {
       <p className="mt-3 rounded-md bg-surface-2 px-3 py-2 text-[13px] text-ink" aria-live="polite" data-testid="heads-copy">
         {copy ? (
           <>
-            Copying the list in this sentence: {fmt(copy.all * 100, 0)} % of the {copy.positions} copied words are the model&rsquo;s top guess with every head on, and {fmt(copy.now * 100, 0)} % with the {off.length} head{off.length === 1 ? "" : "s"} you switched off. Heads off: {off.length ? off.map((k) => `L${k.replace(".", "H")}`).join(", ") : "none"}.
+            Copying in this sentence is counted on the {copy.positions} items of the second list after its first item (the first item after the semicolon and the final full stop are left out of this count). The model&rsquo;s top guess is the right item for {fmt(copy.all * 100, 0)} % of them with every head on, and for {fmt(copy.now * 100, 0)} % with the {off.length} head{off.length === 1 ? "" : "s"} you switched off. Heads off: {off.length ? off.map((k) => `L${k.replace(".", "H")}`).join(", ") : "none"}.
           </>
         ) : (
           <>Copying is measured on ledger sentences with a list of two or more items; choose one of the ledger sentences above to see how switching heads off changes it.</>
@@ -110,7 +110,7 @@ export default function C4Heads() {
                 <div
                   key={`${q}-${k}`}
                   title={k <= q ? `${word(tr.tokens[q])} looks at ${word(tr.tokens[k])}: ${fmt(a, 2)}` : undefined}
-                  style={{ height: cell, backgroundColor: k > q ? "transparent" : `color-mix(in oklab, var(--info) ${Math.round(a * 100)}%, var(--card))` }}
+                  style={{ height: cell, backgroundColor: k > q ? "transparent" : `color-mix(in oklab, var(--info) ${Math.max(8, Math.round(a * 100))}%, var(--card))`, boxShadow: k > q ? undefined : "inset 0 0 0 1px var(--border)" }}
                 />
               )),
             )}

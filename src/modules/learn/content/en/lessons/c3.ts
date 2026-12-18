@@ -160,6 +160,7 @@ If you then rescale the row to add to 1 you recover $(0.107, 0.787, 0.107)$, the
       title: "Improving language understanding by generative pre-training",
       authors: "Radford, Narasimhan, Salimans, Sutskever",
       year: 2018,
+      url: "https://cdn.openai.com/research-covers/language-unsupervised/language_understanding_paper.pdf",
       why: "A decoder-only, causally masked transformer trained to predict the next token, the shape of the model in this course.",
     },
     {
