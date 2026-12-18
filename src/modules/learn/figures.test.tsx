@@ -317,3 +317,184 @@ describe("b5-bptt", () => {
     expect(text()).not.toMatch(/RNN:[^L]*gradient 80 steps back \d\.\de-/);
   });
 });
+
+describe("c1-bottleneck", () => {
+  it("lets the reader choose which earlier word the last word needs", async () => {
+    const Fig = await load("c1-bottleneck");
+    render(<Fig />);
+    const key = screen.getByRole("button", { name: /^key \(word 9\)/ });
+    expect(key).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(key);
+    expect(key).toHaveAttribute("aria-pressed", "true");
+  });
+});
+
+describe("c2-qkv", () => {
+  it("shows softmax weights that add up to 1.00 for any head and word", async () => {
+    const Fig = await load("c2-qkv");
+    render(<Fig />);
+    expect(screen.getByTestId("qkv-sum")).toHaveTextContent("add up to 1.00");
+    fireEvent.change(screen.getByRole("combobox", { name: "Head" }), { target: { value: "3" } });
+    fireEvent.change(screen.getByRole("combobox", { name: "Query word" }), { target: { value: "2" } });
+    expect(screen.getByTestId("qkv-sum")).toHaveTextContent("add up to 1.00");
+    expect(screen.getByTestId("qkv-table").querySelectorAll("tbody tr")).toHaveLength(3);
+  });
+});
+
+describe("c3-matrix", () => {
+  it("leaves the upper triangle empty and reads out a row that sums to 1.00", async () => {
+    const Fig = await load("c3-matrix");
+    render(<Fig />);
+    const T = 10;
+    const masked = screen.getAllByTestId("matrix-masked");
+    expect(masked).toHaveLength((T * (T - 1)) / 2);
+    for (const m of masked) expect(m.textContent).toBe("");
+    fireEvent.click(screen.getByRole("button", { name: /^Row 4,/ }));
+    expect(screen.getByTestId("matrix-rowsum")).toHaveTextContent("1.00");
+    expect(screen.getByTestId("matrix-readout")).toHaveTextContent("Row 4");
+    fireEvent.click(screen.getByRole("button", { name: "Arrows" }));
+    expect(screen.getByTestId("matrix-graph")).toBeInTheDocument();
+  });
+});
+
+describe("c4-heads", () => {
+  it("measures copying with every head on and with the most important layer-0 head switched off", async () => {
+    const Fig = await load("c4-heads");
+    render(<Fig />);
+    expect(screen.getByTestId("heads-copy")).toHaveTextContent("100 % of the 2 copied words");
+    fireEvent.click(screen.getByRole("button", { name: "Switch off layer 0 head 3" }));
+    expect(screen.getByTestId("heads-copy")).toHaveTextContent("50 % with the 1 head you switched off");
+    fireEvent.click(screen.getByRole("button", { name: "Switch off layer 0 head 3" }));
+    expect(screen.getByTestId("heads-copy")).toHaveTextContent("100 % with the 0 heads");
+  });
+});
+
+describe("c5-rope", () => {
+  it("gives the same score when both words move together", async () => {
+    const Fig = await load("c5-rope");
+    render(<Fig />);
+    const score = () => screen.getByTestId("rope-score").textContent;
+    const before = score();
+    fireEvent.click(screen.getByRole("button", { name: "Both 5 later" }));
+    expect(score()).toBe(before);
+    fireEvent.change(screen.getByRole("slider", { name: /^Key position/ }), { target: { value: "30" } });
+    expect(score()).not.toBe(before);
+  });
+});
+
+describe("c6-resid", () => {
+  it("ends at the model's real prediction, and the first stage is just the word itself", async () => {
+    const Fig = await load("c6-resid");
+    render(<Fig />);
+    expect(screen.getByTestId("resid-guess-4")).toHaveTextContent("gold");
+    expect(screen.getByTestId("resid-guess-0")).toHaveTextContent("tin");
+    expect(screen.getAllByTestId(/^resid-guess-/)).toHaveLength(5);
+  });
+});
+
+describe("c6-mlp", () => {
+  it("reports how many of the 64 hidden units are strong for a word", async () => {
+    const Fig = await load("c6-mlp");
+    render(<Fig />);
+    expect(screen.getByTestId("mlp-readout")).toHaveTextContent(/of 64 units are strong/);
+    fireEvent.click(screen.getByRole("button", { name: /^Word 3,/ }));
+    expect(screen.getByTestId("mlp-readout")).toHaveTextContent("(word 3)");
+  });
+});
+
+describe("c7-norm", () => {
+  it("returns the same output when the input is ten times larger", async () => {
+    const Fig = await load("c7-norm");
+    render(<Fig />);
+    const outRms = () => /output: ([\d.]+)/.exec(screen.getByTestId("norm-readout").textContent ?? "")![1];
+    const before = outRms();
+    fireEvent.click(screen.getByRole("button", { name: "Input × 10" }));
+    expect(outRms()).toBe(before);
+    expect(Number(before)).toBeCloseTo(1, 2);
+  });
+});
+
+describe("c8-flow", () => {
+  it("steps from ids to a probability for every next word", async () => {
+    const Fig = await load("c8-flow");
+    render(<Fig />);
+    expect(screen.getByTestId("flow-panel")).toHaveTextContent("Words become ids");
+    for (let i = 0; i < 7; i++) fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(screen.getByTestId("flow-panel")).toHaveTextContent("Scores and probabilities");
+    expect(screen.getByTestId("flow-top").querySelectorAll("li")).toHaveLength(5);
+    fireEvent.click(screen.getByRole("button", { name: /^Stage 2:/ }));
+    expect(screen.getByTestId("flow-vector").children).toHaveLength(32);
+  });
+});
+
+describe("c9-sample", () => {
+  it("makes the top word likelier at a low temperature than at a high one", async () => {
+    const Fig = await load("c9-sample");
+    render(<Fig />);
+    const share = () => Number(screen.getByTestId("sample-top-share").textContent!.replace(" %", ""));
+    const t = screen.getByRole("slider", { name: /^Temperature/ });
+    fireEvent.change(t, { target: { value: "0.2" } });
+    const low = share();
+    fireEvent.change(t, { target: { value: "2" } });
+    const high = share();
+    expect(low).toBeGreaterThan(high);
+    expect(low).toBeGreaterThan(90);
+    fireEvent.change(t, { target: { value: "1" } });
+    fireEvent.change(screen.getByRole("slider", { name: /^Top-k/ }), { target: { value: "2" } });
+    expect(screen.getByTestId("sample-readout")).toHaveTextContent("2 of 8 words are still possible");
+  });
+});
+
+describe("c9-generate", () => {
+  it("draws the same words every time for the same settings", async () => {
+    const Fig = await load("c9-generate");
+    render(<Fig />);
+    const text = () => screen.getByTestId("generate-text").textContent!.replace(/\s+/g, " ").trim();
+    const start = text();
+    fireEvent.click(screen.getByRole("button", { name: "Draw next word" }));
+    fireEvent.click(screen.getByRole("button", { name: "Draw next word" }));
+    const after = text();
+    expect(after.length).toBeGreaterThan(start.length);
+    expect(screen.getByTestId("generate-dist")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Start over" }));
+    expect(text()).toBe(start);
+    fireEvent.click(screen.getByRole("button", { name: "Draw next word" }));
+    fireEvent.click(screen.getByRole("button", { name: "Draw next word" }));
+    expect(text()).toBe(after);
+  });
+});
+
+describe("c10-circuits", () => {
+  it("compares the probability of the true next word with and without a head", async () => {
+    const Fig = await load("c10-circuits");
+    render(<Fig />);
+    expect(screen.getByTestId("circuit-prob")).toHaveTextContent(/% as trained, \d+ % without this head/);
+    fireEvent.change(screen.getByRole("combobox", { name: "Head" }), { target: { value: "0" } });
+    expect(screen.getByTestId("circuit-prob")).toHaveTextContent("without this head");
+  });
+});
+
+describe("c11-shape", () => {
+  it("counts the published totals of the presets and recomputes after an edit", async () => {
+    const Fig = await load("c11-shape");
+    render(<Fig />);
+    expect(screen.getByTestId("shape-total")).toHaveTextContent("6,738,415,616");
+    fireEvent.click(screen.getByRole("button", { name: "Mistral 7B v0.1" }));
+    expect(screen.getByTestId("shape-total")).toHaveTextContent("7,241,732,096");
+    fireEvent.change(screen.getByRole("spinbutton", { name: "Layers" }), { target: { value: "16" } });
+    expect(screen.getByTestId("shape-total")).not.toHaveTextContent("7,241,732,096");
+    expect(screen.getByTestId("shape-kv")).toHaveTextContent("bytes");
+  });
+});
+
+describe("c12-count", () => {
+  it("adds up to the 22,048 parameters of the trained model", async () => {
+    const Fig = await load("c12-count");
+    render(<Fig />);
+    expect(screen.getByTestId("count-total")).toHaveTextContent("22,048");
+    fireEvent.change(screen.getByRole("spinbutton", { name: "Layers" }), { target: { value: "4" } });
+    expect(screen.getByTestId("count-total")).not.toHaveTextContent("22,048");
+    fireEvent.click(screen.getByRole("button", { name: "Settings of the trained model" }));
+    expect(screen.getByTestId("count-total")).toHaveTextContent("22,048");
+  });
+});

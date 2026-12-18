@@ -15,6 +15,7 @@ export function FigureFrame({
   caption,
   children,
   className,
+  bodyClassName,
 }: {
   id: string;
   title: string;
@@ -22,6 +23,7 @@ export function FigureFrame({
   caption: ReactNode;
   children: ReactNode;
   className?: string;
+  bodyClassName?: string;
 }) {
   return (
     <figure data-figure={id} className={cn("my-6 overflow-hidden rounded-lg border border-border bg-card", className)}>
@@ -29,7 +31,7 @@ export function FigureFrame({
         <h3 className="text-[13px] font-semibold text-ink">{title}</h3>
         <span className="shrink-0 rounded-full bg-surface-2 px-2 py-0.5 text-[11px] font-medium text-ink-soft">{tag}</span>
       </div>
-      <div className="p-4">{children}</div>
+      <div className={cn("p-4", bodyClassName)}>{children}</div>
       <figcaption className="border-t border-hairline px-4 py-2.5 text-[13px] leading-6 text-ink-soft">{caption}</figcaption>
     </figure>
   );

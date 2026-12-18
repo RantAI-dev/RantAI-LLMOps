@@ -28,6 +28,20 @@ export const FIGURE_HEIGHTS = {
   "b3-ngram": 628,
   "b4-window": 683,
   "b5-bptt": 782,
+  "c1-bottleneck": 608,
+  "c2-qkv": 744,
+  "c3-matrix": 874,
+  "c4-heads": 1131,
+  "c5-rope": 699,
+  "c6-resid": 742,
+  "c6-mlp": 653,
+  "c7-norm": 530,
+  "c8-flow": 570,
+  "c9-sample": 586,
+  "c9-generate": 416,
+  "c10-circuits": 570,
+  "c11-shape": 898,
+  "c12-count": 666,
 } as const;
 
 export type FigureId = keyof typeof FIGURE_HEIGHTS;

@@ -50,12 +50,13 @@ export function Slider({
 }
 
 /** A small preset or action button inside a figure. */
-export function FigButton({ children, onClick, pressed }: { children: ReactNode; onClick: () => void; pressed?: boolean }) {
+export function FigButton({ children, onClick, pressed, label }: { children: ReactNode; onClick: () => void; pressed?: boolean; label?: string }) {
   return (
     <button
       type="button"
       onClick={onClick}
       aria-pressed={pressed}
+      aria-label={label}
       className={cn(
         "rounded-md border px-2.5 py-1 text-[12px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-ring",
         pressed ? "border-ink bg-ink font-semibold text-background" : "border-border bg-background text-ink hover:bg-surface-2",

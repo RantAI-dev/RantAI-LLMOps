@@ -42,6 +42,7 @@ const PAGES = [
   "/monitoring",
   "/learn",
   "/learn/a1",
+  "/learn/c3",
   "/settings",
 ];
 

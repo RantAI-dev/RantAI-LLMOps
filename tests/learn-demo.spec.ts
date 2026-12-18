@@ -19,7 +19,7 @@ const SHOTS = process.env.LEARN_SHOTS ?? path.join(process.cwd(), "test-results"
 test.use({ viewport: { width: 1440, height: 900 } });
 
 /** Lessons that exist in this build; the "finished" state of the Continue card needs all of them completed. */
-const AVAILABLE = ["a1", "a2", "a3", "a4", "a5", "a6", "a7", "a8", "b1", "b2", "b3", "b4", "b5"];
+const AVAILABLE = ["a1", "a2", "a3", "a4", "a5", "a6", "a7", "a8", "b1", "b2", "b3", "b4", "b5", "c1", "c2", "c3", "c4", "c5", "c6", "c7", "c8", "c9", "c10", "c11", "c12"];
 
 let isDemo = false;
 test.beforeAll(async ({ browser }) => {
@@ -261,14 +261,14 @@ test("L9 search the course from the overview", async ({ page }) => {
 // ---------- not found, themes, and what leaves the page ----------
 
 test("L13 unknown and unreleased lessons are a 404", async ({ page }) => {
-  for (const id of ["zz", "d1", "c1"]) {
+  for (const id of ["zz", "d1", "c13"]) {
     const res = await page.goto(`${BASE}/learn/${id}`, { waitUntil: "domcontentloaded" });
     expect(res?.status(), id).toBe(404);
     await expect(page.getByText("Page not found")).toBeVisible();
   }
 });
 
-test("L14 (S3: a1 to a8 and b1 to b5) every lesson renders without page errors, maths errors or empty figures", async ({ page }) => {
+test("L14 (S4: a1 to a8, b1 to b5 and c1 to c12) every lesson renders without page errors, maths errors or empty figures", async ({ page }) => {
   const w = watch(page);
   await page.emulateMedia({ colorScheme: "light" });
   for (const [id, figs] of [
@@ -285,6 +285,18 @@ test("L14 (S3: a1 to a8 and b1 to b5) every lesson renders without page errors, 
     ["b3", ["b3-ngram"]],
     ["b4", ["b4-window"]],
     ["b5", ["b5-bptt"]],
+    ["c1", ["c1-bottleneck"]],
+    ["c2", ["c2-qkv"]],
+    ["c3", ["c3-matrix"]],
+    ["c4", ["c4-heads"]],
+    ["c5", ["c5-rope"]],
+    ["c6", ["c6-resid", "c6-mlp"]],
+    ["c7", ["c7-norm"]],
+    ["c8", ["c8-flow"]],
+    ["c9", ["c9-sample", "c9-generate"]],
+    ["c10", ["c10-circuits"]],
+    ["c11", ["c11-shape"]],
+    ["c12", ["c12-count"]],
   ] as const) {
     await open(page, `/learn/${id}`, false);
     for (const f of figs) {
@@ -593,6 +605,108 @@ test("L21 figure notes: the matrix columns say where e1 and e2 land; ReLU explai
   await shot(page, "learn-21-a2-acts-relu-zero");
 });
 
+test("L11 c3 attention explorer: a row reads out with weights that add to 1.00, and the upper triangle stays empty", async ({ page }) => {
+  const w = watch(page);
+  await page.emulateMedia({ colorScheme: "light" });
+  await open(page, "/learn/c3");
+  const fig = figure(page, "c3-matrix");
+  await fig.scrollIntoViewIfNeeded();
+  const masked = fig.getByTestId("matrix-masked");
+  expect(await masked.count()).toBeGreaterThan(0);
+  for (const t of await masked.allTextContents()) expect(t).toBe("");
+  await fig.getByRole("button", { name: /^Row 5,/ }).click();
+  await expect(fig.getByTestId("matrix-rowsum")).toHaveText("1.00");
+  await expect(fig.getByTestId("matrix-readout")).toContainText("Row 5");
+  await shot(page, "learn-11-c3-matrix");
+  await fig.getByRole("button", { name: "Arrows" }).click();
+  await expect(fig.getByTestId("matrix-graph")).toBeVisible();
+  await shot(page, "learn-11-c3-arrows");
+  expect(w.pageErrors).toEqual([]);
+});
+
+test("L12 c9 sampling: a low temperature makes the top word likelier than a high one", async ({ page }) => {
+  const w = watch(page);
+  await page.emulateMedia({ colorScheme: "light" });
+  await open(page, "/learn/c9");
+  const fig = figure(page, "c9-sample");
+  await fig.scrollIntoViewIfNeeded();
+  const share = async () => Number((await fig.getByTestId("sample-top-share").innerText()).replace(/[^\d.]/g, ""));
+  const t = fig.getByRole("slider", { name: /^Temperature/ });
+  await t.fill("0.2");
+  const low = await share();
+  await t.fill("2");
+  const high = await share();
+  expect(low).toBeGreaterThan(high);
+  await shot(page, "learn-12-c9-sample");
+  const gen = figure(page, "c9-generate");
+  await gen.scrollIntoViewIfNeeded();
+  await gen.getByRole("button", { name: "Draw next word" }).click();
+  await expect(gen.getByTestId("generate-dist")).toBeVisible();
+  await shot(page, "learn-12-c9-generate");
+  expect(w.pageErrors).toEqual([]);
+});
+
+test("L24 c figures respond to their controls", async ({ page }) => {
+  const w = watch(page);
+  await page.emulateMedia({ colorScheme: "light" });
+  await open(page, "/learn/c1");
+  const c1 = figure(page, "c1-bottleneck");
+  await c1.scrollIntoViewIfNeeded();
+  await shot(page, "learn-24-c1");
+  await open(page, "/learn/c2", false);
+  const c2 = figure(page, "c2-qkv");
+  await c2.scrollIntoViewIfNeeded();
+  await expect(c2.getByTestId("qkv-sum")).toContainText("add up to 1.00");
+  await shot(page, "learn-24-c2");
+  await open(page, "/learn/c4", false);
+  const c4 = figure(page, "c4-heads");
+  await c4.scrollIntoViewIfNeeded();
+  await c4.getByRole("button", { name: "Switch off layer 0 head 3" }).click();
+  await expect(c4.getByTestId("heads-copy")).toContainText("50 %");
+  await shot(page, "learn-24-c4");
+  await open(page, "/learn/c5", false);
+  const c5 = figure(page, "c5-rope");
+  await c5.scrollIntoViewIfNeeded();
+  const before = await c5.getByTestId("rope-score").innerText();
+  await c5.getByRole("button", { name: "Both 5 later" }).click();
+  await expect(c5.getByTestId("rope-score")).toHaveText(before);
+  await shot(page, "learn-24-c5");
+  await open(page, "/learn/c6", false);
+  await figure(page, "c6-resid").scrollIntoViewIfNeeded();
+  await shot(page, "learn-24-c6-resid");
+  await figure(page, "c6-mlp").scrollIntoViewIfNeeded();
+  await shot(page, "learn-24-c6-mlp");
+  await open(page, "/learn/c7", false);
+  const c7 = figure(page, "c7-norm");
+  await c7.scrollIntoViewIfNeeded();
+  await c7.getByRole("button", { name: "Input × 10" }).click();
+  await expect(c7.getByTestId("norm-readout")).toContainText("output: 1.000");
+  await shot(page, "learn-24-c7");
+  await open(page, "/learn/c8", false);
+  const c8 = figure(page, "c8-flow");
+  await c8.scrollIntoViewIfNeeded();
+  await c8.getByRole("button", { name: "Next" }).click();
+  await expect(c8.getByTestId("flow-panel")).toContainText("Look up embeddings");
+  await shot(page, "learn-24-c8");
+  await open(page, "/learn/c10", false);
+  const c10 = figure(page, "c10-circuits");
+  await c10.scrollIntoViewIfNeeded();
+  await expect(c10.getByTestId("circuit-prob")).toContainText("without this head");
+  await shot(page, "learn-24-c10");
+  await open(page, "/learn/c11", false);
+  const c11 = figure(page, "c11-shape");
+  await c11.scrollIntoViewIfNeeded();
+  await c11.getByRole("button", { name: "Llama 3 8B" }).click();
+  await expect(c11.getByTestId("shape-total")).toContainText("8,030,261,248");
+  await shot(page, "learn-24-c11");
+  await open(page, "/learn/c12", false);
+  const c12 = figure(page, "c12-count");
+  await c12.scrollIntoViewIfNeeded();
+  await expect(c12.getByTestId("count-total")).toHaveText("22,048");
+  await shot(page, "learn-24-c12");
+  expect(w.pageErrors).toEqual([]);
+});
+
 test("L15 nothing is fetched from another origin", async ({ page }) => {
   const w = watch(page);
   await open(page, "/learn");
@@ -604,7 +718,7 @@ test("L15 nothing is fetched from another origin", async ({ page }) => {
   await figure(page, "a3-playground").scrollIntoViewIfNeeded();
   await page.goto(`${BASE}/learn/a8`, { waitUntil: "networkidle" });
   await figure(page, "a8-curves").scrollIntoViewIfNeeded();
-  for (const [id, f] of [["b1", "b1-encode"], ["b2", "b2-arith"], ["b3", "b3-ngram"], ["b4", "b4-window"], ["b5", "b5-bptt"]] as const) {
+  for (const [id, f] of [["b1", "b1-encode"], ["b2", "b2-arith"], ["b3", "b3-ngram"], ["b4", "b4-window"], ["b5", "b5-bptt"], ["c3", "c3-matrix"], ["c9", "c9-generate"], ["c11", "c11-shape"]] as const) {
     await page.goto(`${BASE}/learn/${id}`, { waitUntil: "networkidle" });
     await figure(page, f).scrollIntoViewIfNeeded();
   }
@@ -642,6 +756,20 @@ test("L16 dark theme: lesson and overview", async ({ page }) => {
     ["b3", "b3-ngram"],
     ["b4", "b4-window"],
     ["b5", "b5-bptt"],
+    ["c1", "c1-bottleneck"],
+    ["c2", "c2-qkv"],
+    ["c3", "c3-matrix"],
+    ["c4", "c4-heads"],
+    ["c5", "c5-rope"],
+    ["c6", "c6-resid"],
+    ["c6", "c6-mlp"],
+    ["c7", "c7-norm"],
+    ["c8", "c8-flow"],
+    ["c9", "c9-sample"],
+    ["c9", "c9-generate"],
+    ["c10", "c10-circuits"],
+    ["c11", "c11-shape"],
+    ["c12", "c12-count"],
   ] as const) {
     await open(page, `/learn/${id}`, false);
     await figure(page, f).scrollIntoViewIfNeeded();

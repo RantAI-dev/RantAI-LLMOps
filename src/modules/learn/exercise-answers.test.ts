@@ -113,6 +113,132 @@ const FORMULAS: Record<string, () => number> = {
   "b5/e2": () => 0.9 ** 50,
   // b5 e3: four gates of n (n + m) + n
   "b5/e3": () => 4 * (512 * (512 + 256) + 512),
+  // c1 e1: updates at words 6 to 17
+  "c1/e1": () => 17 - 5,
+  // c1 e2: 1 + 2 + ... + 16 causal scores
+  "c1/e2": () => Array.from({ length: 16 }, (_, i) => i + 1).reduce((a, b) => a + b, 0),
+  // c1 e3: scores at 32 tokens over scores at 16 tokens, T (T + 1) / 2
+  "c1/e3": () => (32 * 33) / 2 / ((16 * 17) / 2),
+  // c2 e1: q . k / sqrt(4)
+  "c2/e1": () => dot([3, -1, 2, 0], [1, 2, -1, 4]) / Math.sqrt(4),
+  // c2 e2: softmax of the scores (1, 3), then the first component of the blend of (8, 2) and (4, 6)
+  "c2/e2": () => {
+    const e = [Math.exp(1), Math.exp(3)];
+    const a = e.map((x) => x / (e[0] + e[1]));
+    return a[0] * 8 + a[1] * 4;
+  },
+  // c2 e3: the spread of a sum of 64 independent unit-variance products
+  "c2/e3": () => Math.sqrt(64),
+  // c3 e1: cells strictly above the diagonal of a 12 x 12 matrix
+  "c3/e1": () => Array.from({ length: 12 }, (_, i) => i).reduce((a, b) => a + b, 0),
+  // c3 e2: masked softmax over the scores (0, 2, 4), weight of the last
+  "c3/e2": () => Math.exp(4) / (Math.exp(0) + Math.exp(2) + Math.exp(4)),
+  // c3 e3: softmax over (0, 2, 4, 6) first, then the weights of the first three added
+  "c3/e3": () => (Math.exp(0) + Math.exp(2) + Math.exp(4)) / (Math.exp(0) + Math.exp(2) + Math.exp(4) + Math.exp(6)),
+  // c4 e1: model width over head count
+  "c4/e1": () => 640 / 10,
+  // c4 e2: four 32 x 32 matrices
+  "c4/e2": () => 4 * 32 * 32,
+  // c4 e3: 1-based position after the earlier occurrence of the last word
+  "c4/e3": () => {
+    const s = ["ledger", ":", "zinc", "ruby", "jade", ";", "zinc", "ruby"];
+    const t = s.length - 1;
+    let j = t - 1;
+    while (s[j] !== s[t]) j--;
+    return j + 2;
+  },
+  // c5 e1: pair 3 of a head of width 16, rate theta^(-2p/d)
+  "c5/e1": () => Math.pow(10000, (-2 * 3) / 16),
+  // c5 e2: one full circle of pair 1 (rate theta^(-2/8) = 0.1) takes 2 pi / rate tokens
+  "c5/e2": () => (2 * Math.PI) / Math.pow(10000, (-2 * 1) / 8),
+  // c5 e3: rotate (2,0) by 15 * 0.1 and (3,0) by 7 * 0.1, then take the dot product
+  "c5/e3": () => {
+    const rot = (v: number[], a: number) => [v[0] * Math.cos(a) - v[1] * Math.sin(a), v[0] * Math.sin(a) + v[1] * Math.cos(a)];
+    return dot(rot([2, 0], 15 * 0.1), rot([3, 0], 7 * 0.1));
+  },
+  // c6 e1: silu(2) * 3 with silu(g) = g / (1 + e^-g)
+  "c6/e1": () => (2 / (1 + Math.exp(-2))) * 3,
+  // c6 e2: three 512 x 1408 matrices in each of 24 layers
+  "c6/e2": () => 24 * 3 * 512 * 1408,
+  // c6 e3: MLP weights of 2 layers over the micro model's parameter count (embedding + layers * (norm + 4 attention + norm + 3 MLP) + final norm), in percent
+  "c6/e3": () => (100 * (2 * 3 * 32 * 64)) / (44 * 32 + 2 * (32 + 4 * 32 * 32 + 32 + 3 * 32 * 64) + 32),
+  // c7 e1: third entry of x / rms(x) for x = (-3, 1, 5, 1)
+  "c7/e1": () => {
+    const x = [-3, 1, 5, 1];
+    return x[2] / Math.sqrt(x.reduce((s, v) => s + v * v, 0) / x.length);
+  },
+  // c7 e2: (2 norms per block * 2 blocks + 1 final norm) * width 32
+  "c7/e2": () => (2 * 2 + 1) * 32,
+  // c7 e3: length of a 32-entry vector whose mean square is 1
+  "c7/e3": () => Math.sqrt(32 * 1),
+  // c8 e1: vocabulary x width entries in the output matrix
+  "c8/e1": () => 32000 * 4096,
+  // c8 e2: bandwidth over bytes of weights (7e9 weights at 1 byte)
+  "c8/e2": () => 100e9 / (7e9 * 1),
+  // c8 e3: per block 4 attention matrices (32x32) + 3 MLP matrices (32x64), two blocks, plus the 44x32 output matrix
+  "c8/e3": () => 2 * (4 * 32 * 32 + 3 * 32 * 64) + 44 * 32,
+  // c9 e1: softmax of (3, 1, 0) / 2, the top word
+  "c9/e1": () => {
+    const z = [3, 1, 0].map((v) => Math.exp(v / 2));
+    return z[0] / z.reduce((a, b) => a + b, 0);
+  },
+  // c9 e2: words top-p 0.7 keeps, adding from the top until the running total reaches 0.7
+  "c9/e2": () => {
+    let total = 0;
+    let kept = 0;
+    for (const p of [0.4, 0.25, 0.15, 0.1, 0.06, 0.04]) {
+      total += p;
+      kept += 1;
+      if (total >= 0.7 - 1e-12) break;
+    }
+    return kept;
+  },
+  // c9 e3: top-k 4 and renormalise, then top-p 0.7 on the renormalised numbers, renormalise: the leader's share
+  "c9/e3": () => {
+    const top4 = [0.4, 0.25, 0.15, 0.1];
+    const s = top4.reduce((a, b) => a + b, 0);
+    const q = top4.map((v) => v / s);
+    let total = 0;
+    let kept = 0;
+    for (const v of q) {
+      total += v;
+      kept += 1;
+      if (total >= 0.7 - 1e-12) break;
+    }
+    return q[0] / q.slice(0, kept).reduce((a, b) => a + b, 0);
+  },
+  // c10 e1: q = x_i W_Q, k = x_j W_K, score = q k (head width 1)
+  "c10/e1": () => dot([2, 1], [1, 2]) * dot([1, 4], [3, -1]),
+  // c10 e2: entries of the full 4096 x 4096 matrix over entries of two 4096 x 128 factors
+  "c10/e2": () => (4096 * 4096) / (2 * 4096 * 128),
+  // c10 e3: attention-weighted sum of the OV effects
+  "c10/e3": () => dot([0.7, 0.2, 0.1], [4, -1, 0]),
+  // c11 e1: Mistral 7B v0.1 from its shape: queries, keys, values, output, gated MLP, two gains per layer; embedding, untied head, final gain
+  "c11/e1": () => {
+    const V = 32000, d = 4096, L = 32, H = 32, K = 8, dh = 128, F = 14336;
+    const layer = d * H * dh + 2 * d * K * dh + H * dh * d + 3 * d * F + 2 * d;
+    return L * layer + 2 * V * d + d;
+  },
+  // c11 e2: 2 L K d_h x 2 bytes, times 4096 tokens, in GiB
+  "c11/e2": () => (2 * 32 * 32 * 128 * 2 * 4096) / 1024 ** 3,
+  // c11 e3: the untied head of Llama 3 8B is V x d
+  "c11/e3": () => 128256 * 4096,
+  // c12 e1: V d + L (4 D^2 + 3 D F + 2 D) + D at D 64, L 4, F 128, V 44
+  "c12/e1": () => {
+    const V = 44, D = 64, L = 4, F = 128;
+    return V * D + L * (4 * D * D + 3 * D * F + 2 * D) + D;
+  },
+  // c12 e2: the tied count plus a separate D x V head matrix
+  "c12/e2": () => {
+    const V = 44, D = 32, L = 2, F = 64;
+    return V * D + L * (4 * D * D + 3 * D * F + 2 * D) + D + D * V;
+  },
+  // c12 e3: lower triangle including the diagonal of a 10 x 10 grid, for 4 heads
+  "c12/e3": () => {
+    let n = 0;
+    for (let t = 0; t < 10; t++) for (let s = 0; s <= t; s++) n += 1;
+    return 4 * n;
+  },
 };
 
 describe("exercise answers", () => {

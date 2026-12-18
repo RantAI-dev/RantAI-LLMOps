@@ -114,4 +114,60 @@ export const FIGURES: Record<FigureId, ComponentType> = {
     ssr: false,
     loading: () => <Skeleton id="b5-bptt" />,
   }),
+  "c1-bottleneck": dynamic(() => import("@/modules/learn/figures/c1-bottleneck"), {
+    ssr: false,
+    loading: () => <Skeleton id="c1-bottleneck" />,
+  }),
+  "c2-qkv": dynamic(() => import("@/modules/learn/figures/c2-qkv"), {
+    ssr: false,
+    loading: () => <Skeleton id="c2-qkv" />,
+  }),
+  "c3-matrix": dynamic(() => import("@/modules/learn/figures/c3-matrix"), {
+    ssr: false,
+    loading: () => <Skeleton id="c3-matrix" />,
+  }),
+  "c4-heads": dynamic(() => import("@/modules/learn/figures/c4-heads"), {
+    ssr: false,
+    loading: () => <Skeleton id="c4-heads" />,
+  }),
+  "c5-rope": dynamic(() => import("@/modules/learn/figures/c5-rope"), {
+    ssr: false,
+    loading: () => <Skeleton id="c5-rope" />,
+  }),
+  "c6-resid": dynamic(() => import("@/modules/learn/figures/c6-resid"), {
+    ssr: false,
+    loading: () => <Skeleton id="c6-resid" />,
+  }),
+  "c6-mlp": dynamic(() => import("@/modules/learn/figures/c6-mlp"), {
+    ssr: false,
+    loading: () => <Skeleton id="c6-mlp" />,
+  }),
+  "c7-norm": dynamic(() => import("@/modules/learn/figures/c7-norm"), {
+    ssr: false,
+    loading: () => <Skeleton id="c7-norm" />,
+  }),
+  "c8-flow": dynamic(() => import("@/modules/learn/figures/c8-flow"), {
+    ssr: false,
+    loading: () => <Skeleton id="c8-flow" />,
+  }),
+  "c9-sample": dynamic(() => import("@/modules/learn/figures/c9-sample"), {
+    ssr: false,
+    loading: () => <Skeleton id="c9-sample" />,
+  }),
+  "c9-generate": dynamic(() => import("@/modules/learn/figures/c9-generate"), {
+    ssr: false,
+    loading: () => <Skeleton id="c9-generate" />,
+  }),
+  "c10-circuits": dynamic(() => import("@/modules/learn/figures/c10-circuits"), {
+    ssr: false,
+    loading: () => <Skeleton id="c10-circuits" />,
+  }),
+  "c11-shape": dynamic(() => import("@/modules/learn/figures/c11-shape"), {
+    ssr: false,
+    loading: () => <Skeleton id="c11-shape" />,
+  }),
+  "c12-count": dynamic(() => import("@/modules/learn/figures/c12-count"), {
+    ssr: false,
+    loading: () => <Skeleton id="c12-count" />,
+  }),
 };
