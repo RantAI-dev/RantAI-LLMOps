@@ -4,7 +4,7 @@ import type { Lesson } from "@/modules/learn/types";
  * source: smiley a1; files: tutorlessons.js (body, quiz), tutorlessons-meta1.js (goals, takeaways, exercises, checks, readings)
  * concepts, in order:
  *  1) a language model is, at the bottom, lists of numbers multiplied by tables of numbers and summed; hundreds of billions
- *     of times per answer; in an order that was learned, not designed
+ *     of times per answer; the numbers in the grids are learned in training, not set by hand (the architecture itself is designed)
  *  2) figure a1-dot: sum of the pairwise products of two equal-length lists
  *  3) that number is the dot product: large positive when the lists point the same way, near zero when unrelated, negative
  *     when opposed; "a model looks for X" means a dot product between what it holds and what it seeks
@@ -38,7 +38,7 @@ const lesson: Lesson = {
   body: [
     {
       kind: "p",
-      md: String.raw`Strip a language model down and what is left is arithmetic you already know. Lists of numbers are multiplied by grids of numbers, and the products are added up. A single answer takes hundreds of billions of these steps, which is why the work needs specialised hardware. What makes the result interesting is the order of the steps, because that order was found by training instead of being designed by hand. The step itself is what you can play with below.`,
+      md: String.raw`Strip a language model down and what is left is arithmetic you already know. Lists of numbers are multiplied by grids of numbers, and the products are added up. A single answer takes hundreds of billions of these steps, which is why the work needs specialised hardware. What makes the result interesting is the numbers inside those grids: they were learned in training rather than set by hand. The step itself is what you can play with below.`,
     },
     { kind: "figure", id: "a1-dot" },
     {
@@ -118,21 +118,21 @@ const lesson: Lesson = {
     {
       id: "e1",
       prompt: String.raw`Take the weight row $w = (0.4, -0.2, 0.7, 0.1)$ and the input vector $x = (1.5, 2, -1, 3)$. Evaluate the dot product $w \cdot x$.`,
-      answer: { type: "number", value: -0.2, tol: 0.02, abs: 0.005 },
+      answer: { type: "number", value: -0.2, tol: 0, abs: 0.0005 },
       hint: "Line the two lists up, multiply the entries that share a position, and total the results.",
       solution: String.raw`The four products are $0.4 \cdot 1.5 = 0.6$, $-0.2 \cdot 2 = -0.4$, $0.7 \cdot (-1) = -0.7$ and $0.1 \cdot 3 = 0.3$. Their sum is $0.6 - 0.4 - 0.7 + 0.3 = -0.2$. The total is slightly negative, so the lists lean a little away from each other.`,
     },
     {
       id: "e2",
       prompt: String.raw`Applying a square $2560 \times 2560$ weight matrix to a vector (2,560 is the hidden width of Qwen3-4B) takes 2,560 dot products, each over 2,560 pairs. Count the multiplications.`,
-      answer: { type: "number", value: 6553600, tol: 0.001, unit: "multiplications" },
+      answer: { type: "number", value: 6553600, tol: 0, abs: 0.5, unit: "multiplications" },
       hint: "Each entry of the matrix is multiplied once.",
       solution: String.raw`There are 2,560 rows and every row costs 2,560 multiplications, so the total is $2560 \times 2560 = 6{,}553{,}600$. The same number counts the matrix's parameters, because each weight takes part exactly once for a given input.`,
     },
     {
       id: "e3",
       prompt: String.raw`Let $A = \begin{pmatrix}1 & 2\\ 0 & 1\end{pmatrix}$ and $B = \begin{pmatrix}2 & 0\\ 1 & 1\end{pmatrix}$. Doing $A$ first and $B$ second is the same as the single matrix $M = BA$. Find the entry of $M$ in the second row and second column.`,
-      answer: { type: "number", value: 3, tol: 0.001 },
+      answer: { type: "number", value: 3, tol: 0, abs: 0.5 },
       hint: String.raw`Take the second row of $B$ and the second column of $A$, and form their dot product.`,
       solution: String.raw`The second row of $B$ is $(1, 1)$ and the second column of $A$ is $(2, 1)$, which gives $1 \cdot 2 + 1 \cdot 1 = 3$. Written out in full, $M = \begin{pmatrix}2 & 4\\ 1 & 3\end{pmatrix}$. One matrix reproduces the effect of both, which shows why stacking linear layers adds nothing.`,
     },

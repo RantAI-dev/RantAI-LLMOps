@@ -110,7 +110,7 @@ const lesson: Lesson = {
   exercises: [
     {
       id: "e1",
-      prompt: String.raw`Consider a sigmoid neuron with weights $w = (2, -1)$ and bias $b = 0.5$. Find its output when the input is $x = (1, 3)$.`,
+      prompt: String.raw`Consider a sigmoid neuron with weights $w = (2, -1)$ and bias $b = 0.5$. Find its output when the input is $x = (1, 3)$. Round to 3 decimal places.`,
       answer: { type: "number", value: 0.37754, tol: 0.005 },
       hint: String.raw`Get the pre-activation score $z$ first (weighted sum plus bias), then feed it to $\sigma(z) = 1/(1+e^{-z})$.`,
       solution: String.raw`Here $z = 2 \cdot 1 + (-1) \cdot 3 + 0.5 = -0.5$, and then $\sigma(-0.5) = 1/(1 + e^{0.5}) = 1/2.6487 \approx 0.3775$. Since this is under one half, the input falls on the negative side of the neuron's line.`,
@@ -118,14 +118,14 @@ const lesson: Lesson = {
     {
       id: "e2",
       prompt: String.raw`Use that neuron again ($w = (2, -1)$, $b = 0.5$). Its boundary is the line $w \cdot x + b = 0$. At which value of $x_1$ does this line meet the horizontal axis, where $x_2 = 0$?`,
-      answer: { type: "number", value: -0.25, tol: 0.02, abs: 0.002 },
+      answer: { type: "number", value: -0.25, tol: 0, abs: 0.0005 },
       hint: String.raw`Substitute $x_2 = 0$ and solve the remaining equation $2x_1 + 0.5 = 0$.`,
       solution: String.raw`Solving $2x_1 + 0.5 = 0$ gives $x_1 = -0.25$. A bias of 1.5 would instead put the crossing at $-0.75$ with the line at the same angle, which shows how the roles split: the bias shifts the line and the weights rotate it.`,
     },
     {
       id: "e3",
       prompt: String.raw`A sigmoid neuron currently outputs 0.99. Use $\sigma'(z) = \sigma(z)(1-\sigma(z))$ to find its slope.`,
-      answer: { type: "number", value: 0.0099, tol: 0.02 },
+      answer: { type: "number", value: 0.0099, tol: 0, abs: 0.00005 },
       hint: "Take the output, subtract it from 1, and multiply the two numbers.",
       solution: String.raw`The product $0.99 \times 0.01$ is $0.0099$, so a gradient passing through is cut to roughly 1% of its size, which is the saturation described earlier. A ReLU working on a positive input would pass it along unchanged.`,
     },

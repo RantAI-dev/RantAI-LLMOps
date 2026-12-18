@@ -35,6 +35,11 @@ describe("searchLessons", () => {
     expect(top).toMatchObject({ id: "c3", section: "attention-matrix", sectionTitle: "The attention matrix" });
     expect(top.snippet.length).toBeGreaterThan(0);
   });
+  it("does not repeat the heading as the snippet of a heading hit: it shows the first sentence of that section", () => {
+    const [top] = searchLessons(index, "attention matrix");
+    expect(top.snippet).toBe("Each row of attention weights sums to one.");
+    expect(top.snippet).not.toContain(top.sectionTitle!);
+  });
   it("requires every word to appear", () => {
     expect(searchLessons(index, "attention tokens")).toEqual([]);
     expect(searchLessons(index, "zzzz")).toEqual([]);
@@ -50,5 +55,6 @@ describe("the real lessons", () => {
     expect(searchLessons(idx, "dot product")[0].id).toBe("a1");
     const squash = searchLessons(idx, "squash").find((h) => h.id === "a2");
     expect(squash?.section).toBe("why-a-network-needs-a-squash");
+    for (const h of searchLessons(idx, "matrix")) expect(h.snippet.toLowerCase(), h.id).not.toBe(h.sectionTitle?.toLowerCase());
   });
 });

@@ -107,8 +107,10 @@ describe.each(lessons.map((l) => [l.id, l] as const))("lesson %s", (_id, l) => {
       if (e.answer.type === "number") {
         expect(Number.isFinite(e.answer.value), e.id).toBe(true);
         const tol = e.answer.tol ?? 0.02;
-        expect(tol, e.id).toBeGreaterThan(0);
+        expect(tol, e.id).toBeGreaterThanOrEqual(0);
         expect(tol, e.id).toBeLessThanOrEqual(0.1);
+        // tol 0 means an exact answer (a count, an exactly computed decimal): it must say how much float slack to allow.
+        if (tol === 0) expect(e.answer.abs ?? 0, e.id).toBeGreaterThan(0);
       } else {
         expect(e.answer.accept.length, e.id).toBeGreaterThan(0);
       }

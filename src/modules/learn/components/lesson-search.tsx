@@ -116,7 +116,8 @@ export function LessonSearch() {
                     <span className="block font-medium text-ink">
                       <Highlight text={h.title} terms={terms} />
                     </span>
-                    {h.sectionTitle ? <span className="block text-xs text-ink-soft">In: {h.sectionTitle}</span> : null}
+                    {h.sectionTitle ? <span className="block text-xs text-ink-soft">In: <Highlight text={h.sectionTitle} terms={terms} />
+                      </span> : null}
                     <span className="block text-[13px] leading-5 text-ink-soft">
                       <Highlight text={h.snippet} terms={terms} />
                     </span>

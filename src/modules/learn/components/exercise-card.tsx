@@ -20,7 +20,7 @@ export type ExerciseCardProps = {
   solution: ReactNode;
 };
 
-type Feedback = "wrong" | "invalid" | null;
+type Feedback = "correct" | "wrong" | "invalid" | "format" | null;
 
 /** One worked problem: type an answer, check it, ask for the hint, or open the worked solution. */
 export function ExerciseCard({ lessonId, exId, number, prompt, answer, hint, solution }: ExerciseCardProps) {
@@ -31,12 +31,8 @@ export function ExerciseCard({ lessonId, exId, number, prompt, answer, hint, sol
 
   function check() {
     const v = judge(answer, value);
-    if (v === "correct") {
-      setFeedback(null);
-      progress.exercise(lessonId, exId, { solved: true });
-    } else {
-      setFeedback(v);
-    }
+    setFeedback(v);
+    if (v === "correct") progress.exercise(lessonId, exId, { solved: true });
   }
 
   return (
@@ -78,10 +74,14 @@ export function ExerciseCard({ lessonId, exId, number, prompt, answer, hint, sol
         </Button>
       </form>
       <div role="status" className="mt-2 min-h-5 text-sm">
-        {state.solved ? <span className="font-semibold text-success">Correct.</span> : null}
-        {!state.solved && feedback === "wrong" ? <span className="font-semibold text-danger">Not yet. Try the hint.</span> : null}
-        {!state.solved && feedback === "invalid" ? (
+        {feedback === "correct" ? <span className="font-semibold text-success">Correct.</span> : null}
+        {feedback === "wrong" ? <span className="font-semibold text-danger">Not yet. Try the hint.</span> : null}
+        {feedback === "invalid" ? (
           <span className="text-warning">{answer.type === "number" ? "Enter a number, e.g. 0.25 or 1.5e9." : "Type your answer first."}</span>
+        ) : null}
+        {feedback === "format" ? <span className="text-warning">Use a dot for decimals, e.g. 0.25.</span> : null}
+        {state.solved && feedback !== "correct" ? (
+          <span className={cn("text-ink-soft", feedback ? "ml-3" : "font-semibold text-success")}>Solved earlier.</span>
         ) : null}
       </div>
       {state.hint ? (

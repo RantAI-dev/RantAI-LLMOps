@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { parseNumber } from "@/modules/learn/lib/parse-number";
+import { parseNumber, usesDecimalComma } from "@/modules/learn/lib/parse-number";
 
 describe("parseNumber", () => {
   it("reads plain decimals", () => {
@@ -21,6 +21,17 @@ describe("parseNumber", () => {
   it("reads a percent sign as the number itself, and a typographic minus", () => {
     expect(parseNumber("12%")).toBe(12);
     expect(parseNumber("−0.5")).toBe(-0.5);
+  });
+  it("treats a single comma as a decimal mark only when it is not a thousands separator", () => {
+    expect(usesDecimalComma("0,3775")).toBe(true);
+    expect(usesDecimalComma("1,5")).toBe(true);
+    expect(usesDecimalComma("0,375")).toBe(true);
+    expect(usesDecimalComma("-0,25")).toBe(true);
+    expect(usesDecimalComma("1,500")).toBe(false);
+    expect(usesDecimalComma("6,553,600")).toBe(false);
+    expect(usesDecimalComma("0.25")).toBe(false);
+    expect(parseNumber("0,3775")).toBeNull();
+    expect(parseNumber("1,500")).toBe(1500);
   });
   it("rejects anything else", () => {
     for (const bad of ["", " ", "abc", "1.2.3", "e5", "--1", "1e", "0x10", "1 2 x", "NaN", "Infinity", "1e999"]) {

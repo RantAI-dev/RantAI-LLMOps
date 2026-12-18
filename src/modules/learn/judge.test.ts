@@ -26,6 +26,20 @@ describe("judge (numbers)", () => {
     expect(judge(z, "0.01")).toBe("correct");
     expect(judge(z, "0.02")).toBe("wrong");
   });
+  it("accepts nothing but the count when tol is 0 with a half-unit slack", () => {
+    const n = { type: "number", value: 6553600, tol: 0, abs: 0.5 } as const;
+    expect(judge(n, "6553600")).toBe("correct");
+    expect(judge(n, "6,553,600")).toBe("correct");
+    expect(judge(n, "6553599")).toBe("wrong");
+    expect(judge(n, "6553601")).toBe("wrong");
+  });
+  it("asks for a dot when the decimal mark is a comma, without marking the answer wrong", () => {
+    const b = { type: "number", value: 0.37754, tol: 0.005 } as const;
+    expect(judge(b, "0,3775")).toBe("format");
+    expect(judge(b, "0,378")).toBe("format");
+    expect(judge(b, "0.378")).toBe("correct");
+    expect(judge({ type: "number", value: 1500 }, "1,500")).toBe("correct");
+  });
   it("calls unreadable input invalid, not wrong", () => {
     expect(judge(a, "about a hundred")).toBe("invalid");
     expect(judge(a, "")).toBe("invalid");

@@ -52,6 +52,16 @@ describe("exercise answers", () => {
       }
     }
   });
+  it("rejects a neighbour of every exact answer (tol 0)", async () => {
+    for (const [id, load] of Object.entries(LESSON_LOADERS)) {
+      for (const e of (await load()).default.exercises) {
+        if (e.answer.type !== "number" || e.answer.tol !== 0) continue;
+        const step = 2 * (e.answer.abs ?? 0);
+        expect(judge(e.answer, String(e.answer.value + step)), `${id}/${e.id} +`).toBe("wrong");
+        expect(judge(e.answer, String(e.answer.value - step)), `${id}/${e.id} -`).toBe("wrong");
+      }
+    }
+  });
   it("agrees that the sigmoid slope is s(1-s)", () => {
     expect(sigmoidSlope(Math.log(99))).toBeCloseTo(0.0099, 6); // sigmoid(ln 99) = 0.99
   });

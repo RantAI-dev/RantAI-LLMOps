@@ -104,6 +104,9 @@ export default function A2Acts() {
             })}
           </ul>
           <p className="mt-3 text-[12px] leading-5 text-ink-soft">A slope near zero means almost no gradient reaches that neuron.</p>
+          <p className="mt-1 text-[12px] leading-5 text-ink-soft" data-testid="relu-zero-note">
+            ReLU has a corner at x = 0, where its slope is undefined. Training code takes it as 0 by convention, which is what you see there.
+          </p>
         </div>
       </div>
     </FigureFrame>

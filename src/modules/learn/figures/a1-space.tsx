@@ -71,16 +71,17 @@ export default function A1Space() {
           </g>
         </svg>
         <div className="space-y-2">
-          <div className="inline-grid grid-cols-[auto_auto] items-center gap-x-2 rounded-md bg-surface-2 px-3 py-2 font-mono text-[13px] text-ink" aria-label="The matrix">
-            <span className="col-span-2 text-[11px] text-ink-soft">matrix</span>
-            <span>
-              [ {fmt(m.a)} {fmt(m.b)} ]
-            </span>
-            <span className="text-info text-[11px]">e₁ →</span>
-            <span>
-              [ {fmt(m.c)} {fmt(m.d)} ]
-            </span>
-            <span className="text-success text-[11px]">e₂ →</span>
+          <div className="inline-block rounded-md bg-surface-2 px-3 py-2 text-ink" aria-label="The matrix" data-testid="space-matrix">
+            <div className="grid grid-cols-2 gap-x-6 text-[11px] leading-4">
+              <span className="font-medium text-info">column 1: where e₁ lands</span>
+              <span className="font-medium text-success">column 2: where e₂ lands</span>
+            </div>
+            <div className="mt-1 grid grid-cols-2 gap-x-6 font-mono text-[13px] leading-6">
+              <span>{fmt(m.a)}</span>
+              <span>{fmt(m.b)}</span>
+              <span>{fmt(m.c)}</span>
+              <span>{fmt(m.d)}</span>
+            </div>
           </div>
           <Slider label="a" value={m.a} min={-2} max={2} step={0.05} onChange={(v) => set("a", v)} labelWidth="w-6" />
           <Slider label="b" value={m.b} min={-2} max={2} step={0.05} onChange={(v) => set("b", v)} labelWidth="w-6" />

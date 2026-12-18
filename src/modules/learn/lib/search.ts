@@ -62,6 +62,13 @@ function snippetAround(text: string, terms: string[]): string {
   return `${from > 0 ? "…" : ""}${text.slice(from, to).trim()}${to < text.length ? "…" : ""}`;
 }
 
+/** The first sentence of a passage (cut at 140 characters), used as the snippet under a heading hit. */
+function firstSentence(text: string): string {
+  const m = /^.*?[.!?](?=\s|$)/.exec(text);
+  const s = (m ? m[0] : text).trim();
+  return s.length > 140 ? `${s.slice(0, 137).trimEnd()}…` : s;
+}
+
 /**
  * Ranks lessons for a query. Every word must appear somewhere in the lesson; a word in the title counts most, then
  * in a heading, then keywords and the blurb, then the body. Empty query returns nothing.
@@ -104,7 +111,12 @@ export function searchLessons(index: IndexedLesson[], query: string, limit = 8):
       title: l.title,
       section: best?.section,
       sectionTitle,
-      snippet: best ? snippetAround(best.text, terms) : l.blurb,
+      // A heading hit would only repeat the heading: show the first sentence under it instead.
+      snippet: best?.heading
+        ? firstSentence(l.chunks.find((c) => c.section === best!.section)?.text ?? l.blurb)
+        : best
+          ? snippetAround(best.text, terms)
+          : l.blurb,
       score,
     });
   }
