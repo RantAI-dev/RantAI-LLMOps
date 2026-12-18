@@ -13,6 +13,11 @@ export const LESSON_LOADERS: Record<string, () => Promise<{ default: Lesson }>> 
   a6: () => import("@/modules/learn/content/en/lessons/a6"),
   a7: () => import("@/modules/learn/content/en/lessons/a7"),
   a8: () => import("@/modules/learn/content/en/lessons/a8"),
+  b1: () => import("@/modules/learn/content/en/lessons/b1"),
+  b2: () => import("@/modules/learn/content/en/lessons/b2"),
+  b3: () => import("@/modules/learn/content/en/lessons/b3"),
+  b4: () => import("@/modules/learn/content/en/lessons/b4"),
+  b5: () => import("@/modules/learn/content/en/lessons/b5"),
 };
 
 export async function getLesson(id: string): Promise<Lesson | null> {

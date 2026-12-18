@@ -196,3 +196,106 @@ describe("a8-curves", () => {
     expect(screen.getByTestId("curves-solved")).toHaveTextContent("1 of 5");
   });
 });
+
+describe("b1-split", () => {
+  it("counts characters, words and learned pieces for what you type", async () => {
+    const Fig = await load("b1-split");
+    render(<Fig />);
+    expect(screen.getByTestId("split-count-characters")).toHaveTextContent("33 pieces");
+    fireEvent.change(screen.getByRole("textbox", { name: /Your text/ }), { target: { value: "Zebra crossing" } });
+    expect(screen.getByTestId("split-count-characters")).toHaveTextContent("14 pieces");
+    expect(screen.getByTestId("split-count-words")).toHaveTextContent("2 pieces");
+    // letters the course corpus never contained still get pieces, just single ones
+    expect(screen.getByTestId("split-count-pieces")).toHaveTextContent("11 pieces");
+  });
+});
+
+describe("b1-merge", () => {
+  it("adds one glued pair per Next merge and goes back to zero on Reset", async () => {
+    const Fig = await load("b1-merge");
+    render(<Fig />);
+    expect(screen.getByTestId("merge-readout")).toHaveTextContent("After 6 merges the vocabulary holds 49 pieces");
+    fireEvent.click(screen.getByRole("button", { name: /Next merge/ }));
+    expect(screen.getByTestId("merge-readout")).toHaveTextContent("After 7 merges the vocabulary holds 50 pieces");
+    fireEvent.click(screen.getByRole("button", { name: "Reset" }));
+    expect(screen.getByTestId("merge-readout")).toHaveTextContent("After 0 merges the vocabulary holds 43 pieces");
+    expect(screen.getByTestId("merge-readout")).toHaveTextContent("takes 27 pieces instead of 27");
+  });
+});
+
+describe("b1-encode", () => {
+  it("replays the learned merges in order on a word you type", async () => {
+    const Fig = await load("b1-encode");
+    render(<Fig />);
+    expect(screen.getByTestId("encode-result")).toHaveTextContent("7 pieces");
+    fireEvent.change(screen.getByRole("textbox", { name: /Word/ }), { target: { value: "the" } });
+    expect(screen.getByTestId("encode-result")).toHaveTextContent("1 piece");
+    expect(screen.getByTestId("encode-trace")).toHaveTextContent("merge #1");
+  });
+});
+
+describe("b2-embed", () => {
+  it("switches between the random start and the trained vectors", async () => {
+    const Fig = await load("b2-embed");
+    render(<Fig />);
+    expect(screen.getByTestId("embed-plot")).toHaveAttribute("data-state", "trained");
+    expect(screen.getByTestId("embed-readout")).toHaveTextContent("0.55 on average, against 0.06");
+    fireEvent.click(screen.getByRole("button", { name: /Random start/ }));
+    expect(screen.getByTestId("embed-plot")).toHaveAttribute("data-state", "random");
+  });
+});
+
+describe("b2-arith", () => {
+  it("shows an analogy that works and one that does not", async () => {
+    const Fig = await load("b2-arith");
+    render(<Fig />);
+    expect(screen.getByTestId("arith-result")).toHaveTextContent("lands nearest to: santiago");
+    fireEvent.click(screen.getByRole("button", { name: "capital of Peru" }));
+    expect(screen.getByTestId("arith-result")).toHaveTextContent("tokyo − japan + peru lands nearest to: oslo");
+    expect(screen.getByTestId("arith-verdict")).not.toHaveTextContent("That is the answer the relation predicts");
+  });
+});
+
+describe("b3-ngram", () => {
+  it("answers from counts, and has no answer for a context it never counted", async () => {
+    const Fig = await load("b3-ngram");
+    render(<Fig />);
+    expect(screen.getByTestId("ngram-result")).toHaveTextContent("5 times");
+    expect(screen.getByTestId("ngram-stats")).toHaveTextContent("9.9 % of the contexts were never counted");
+    fireEvent.click(screen.getByRole("button", { name: "3 words" }));
+    fireEvent.click(screen.getByRole("button", { name: "oslo reads the" }));
+    expect(screen.getByTestId("ngram-result")).toHaveTextContent("never occurred");
+    expect(screen.getByTestId("ngram-stats")).toHaveTextContent("35.8 % of the contexts were never counted");
+  });
+});
+
+describe("b4-window", () => {
+  it("drops the oldest turns when the conversation outgrows the window, and prices attention and cache", async () => {
+    const Fig = await load("b4-window");
+    render(<Fig />);
+    const text = () => screen.getByTestId("window-readout").textContent ?? "";
+    expect(text()).toContain("10 oldest turns dropped");
+    expect(text()).toContain("attention is 35 % of the work");
+    expect(text()).toContain("33,558,528 pairs");
+    expect(text()).toContain("1.21 GB");
+    fireEvent.change(screen.getByRole("slider", { name: /Turns so far/ }), { target: { value: "10" } });
+    expect(text()).toContain("0 oldest turns dropped");
+  });
+});
+
+describe("b5-bptt", () => {
+  it("shows a vanishing gradient for the RNN and a surviving one for the LSTM with a high forget bias", async () => {
+    const Fig = await load("b5-bptt");
+    render(<Fig />);
+    const text = () => screen.getByTestId("bptt-readout").textContent ?? "";
+    expect(text()).toContain("spectral radius 0.90");
+    expect(text()).toMatch(/RNN:.*gradient 80 steps back 1\.\de-10/);
+    expect(text()).toMatch(/LSTM:.*gradient 80 steps back 1\.\de-1/);
+    fireEvent.change(screen.getByRole("slider", { name: /Forget-gate bias/ }), { target: { value: "0" } });
+    expect(text()).toMatch(/LSTM:.*gradient 80 steps back \d\.\de-1[3-9]/);
+    fireEvent.click(screen.getByRole("button", { name: "linear" }));
+    fireEvent.change(screen.getByRole("slider", { name: /RNN radius/ }), { target: { value: "1.2" } });
+    expect(text()).toMatch(/RNN:[^L]*gradient 80 steps back \d\.\de\d/);
+    expect(text()).not.toMatch(/RNN:[^L]*gradient 80 steps back \d\.\de-/);
+  });
+});

@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import { LESSON_LOADERS } from "@/modules/learn/content/load";
+import { encodeTrace, trainBpe, wordCounts } from "@/modules/learn/lib/bpe";
+import { buildNgram, continuations } from "@/modules/learn/lib/ngram";
 import { sigmoid, sigmoidSlope } from "@/modules/learn/lib/activations";
 import { judge } from "@/modules/learn/lib/judge";
 import { Net } from "@/modules/learn/lib/nn";
@@ -75,6 +77,42 @@ const FORMULAS: Record<string, () => number> = {
   "a8/e3": () => (1 - 3e-4 * 0.1) ** 10000,
   // a8 e4: ln of the vocabulary size
   "a8/e4": () => Math.log(151936),
+  // b1 e1: weighted count of the commonest adjacent pair, by running the course's own trainer on the toy corpus
+  "b1/e1": () => trainBpe("cat cat cat cat cats cats cats hat hat hat hat hat that that chat", 1).merges[0].count,
+  // b1 e2: symbols after the first merge, again from the trainer
+  "b1/e2": () => {
+    const toy = "cat cat cat cat cats cats cats hat hat hat hat hat that that chat";
+    const b = trainBpe(toy, 1);
+    return [...wordCounts(toy)].reduce((s, [w, n]) => s + encodeTrace(b, w).tokens.length * n, 0);
+  },
+  // b1 e3: vocabulary minus the 256 bytes minus one special token
+  "b1/e3": () => 50257 - 256 - 1,
+  // b2 e1, e2: table and table plus untied head
+  "b2/e1": () => 151936 * 2560,
+  "b2/e2": () => 2 * 151936 * 2560,
+  // b2 e3: cosine similarity
+  "b2/e3": () => dot([1, 2, 2], [2, 0, 1]) / (Math.hypot(1, 2, 2) * Math.hypot(2, 0, 1)),
+  // b3 e1: the bigram estimate, from the counts of a small text
+  "b3/e1": () => {
+    const words = [...Array(3).fill(["the", "cat"]), ...Array(4).fill(["the", "mat"]), ["the", "dog"]].flat();
+    return continuations(buildNgram(words, 1), ["the"])!.rows.find((r) => r.word === "cat")!.p;
+  },
+  // b3 e2: exp of minus the mean log-probability
+  "b3/e2": () => Math.exp(-([-0.5, -2.0, -1.2, -0.3].reduce((a, b) => a + b, 0) / 4)),
+  // b3 e3: three positions of 50,000 words
+  "b3/e3": () => 50000 ** 3,
+  // b4 e1: T (T + 1) / 2 scores
+  "b4/e1": () => (8192 * 8193) / 2,
+  // b4 e2: attention's share n / (6 d + n)
+  "b4/e2": () => 8192 / (6 * 2560 + 8192),
+  // b4 e3: key and value bytes per token times the length, in GB
+  "b4/e3": () => (2 * 36 * 8 * 128 * 2 * 8192) / 1e9,
+  // b5 e1: the forget gate to the 20th
+  "b5/e1": () => (1 / (1 + Math.exp(-2))) ** 20,
+  // b5 e2: rho^k
+  "b5/e2": () => 0.9 ** 50,
+  // b5 e3: four gates of n (n + m) + n
+  "b5/e3": () => 4 * (512 * (512 + 256) + 512),
 };
 
 describe("exercise answers", () => {

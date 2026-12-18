@@ -19,7 +19,7 @@ const SHOTS = process.env.LEARN_SHOTS ?? path.join(process.cwd(), "test-results"
 test.use({ viewport: { width: 1440, height: 900 } });
 
 /** Lessons that exist in this build; the "finished" state of the Continue card needs all of them completed. */
-const AVAILABLE = ["a1", "a2", "a3", "a4", "a5", "a6", "a7", "a8"];
+const AVAILABLE = ["a1", "a2", "a3", "a4", "a5", "a6", "a7", "a8", "b1", "b2", "b3", "b4", "b5"];
 
 let isDemo = false;
 test.beforeAll(async ({ browser }) => {
@@ -261,14 +261,14 @@ test("L9 search the course from the overview", async ({ page }) => {
 // ---------- not found, themes, and what leaves the page ----------
 
 test("L13 unknown and unreleased lessons are a 404", async ({ page }) => {
-  for (const id of ["zz", "d1", "b1"]) {
+  for (const id of ["zz", "d1", "c1"]) {
     const res = await page.goto(`${BASE}/learn/${id}`, { waitUntil: "domcontentloaded" });
     expect(res?.status(), id).toBe(404);
     await expect(page.getByText("Page not found")).toBeVisible();
   }
 });
 
-test("L14 (S2: a1 to a8) every lesson renders without page errors, maths errors or empty figures", async ({ page }) => {
+test("L14 (S3: a1 to a8 and b1 to b5) every lesson renders without page errors, maths errors or empty figures", async ({ page }) => {
   const w = watch(page);
   await page.emulateMedia({ colorScheme: "light" });
   for (const [id, figs] of [
@@ -280,13 +280,19 @@ test("L14 (S2: a1 to a8) every lesson renders without page errors, maths errors 
     ["a6", ["a6-optim", "a6-schedule"]],
     ["a7", ["a7-gap"]],
     ["a8", ["a8-depth", "a8-curves"]],
+    ["b1", ["b1-split", "b1-merge", "b1-encode"]],
+    ["b2", ["b2-embed", "b2-arith"]],
+    ["b3", ["b3-ngram"]],
+    ["b4", ["b4-window"]],
+    ["b5", ["b5-bptt"]],
   ] as const) {
     await open(page, `/learn/${id}`, false);
     for (const f of figs) {
       const fig = figure(page, f);
       await fig.scrollIntoViewIfNeeded();
       await expect(fig).toBeVisible();
-      await expect(fig.locator("svg, canvas").first()).toBeVisible();
+      // most figures draw an svg or canvas; the text-based ones (b1, b3, b4) show a readout instead
+      await expect(fig.locator("svg, canvas, [data-testid]").first()).toBeVisible();
       await expect(fig.locator("figcaption")).not.toBeEmpty();
     }
     await expectNoMathErrors(page);
@@ -395,6 +401,72 @@ test("L22 a4 to a8 figures respond to their controls", async ({ page }) => {
   await expect(curves.getByTestId("curves-verdict")).toContainText("Yes.");
   await expect(curves.getByTestId("curves-solved")).toContainText("1 of 5");
   await shot(page, "learn-22-a8-curves");
+  await expectNoMathErrors(page);
+  expect(w.pageErrors).toEqual([]);
+});
+
+test("L23 b1 to b5 figures respond to their controls", async ({ page }) => {
+  const w = watch(page);
+  await page.emulateMedia({ colorScheme: "light" });
+
+  await open(page, "/learn/b1");
+  const split = figure(page, "b1-split");
+  await split.scrollIntoViewIfNeeded();
+  await expect(split.getByTestId("split-count-characters")).toContainText("33 pieces");
+  await split.getByRole("textbox", { name: /Your text/ }).fill("Zebra crossing");
+  await expect(split.getByTestId("split-count-characters")).toContainText("14 pieces");
+  await expect(split.getByTestId("split-count-words")).toContainText("2 pieces");
+  await shot(page, "learn-23-b1-split");
+  const merge = figure(page, "b1-merge");
+  await merge.scrollIntoViewIfNeeded();
+  await expect(merge.getByTestId("merge-readout")).toContainText("After 6 merges");
+  await merge.getByRole("button", { name: /Next merge/ }).click();
+  await expect(merge.getByTestId("merge-readout")).toContainText("After 7 merges");
+  await shot(page, "learn-23-b1-merge");
+  const enc = figure(page, "b1-encode");
+  await enc.scrollIntoViewIfNeeded();
+  await enc.getByRole("textbox", { name: /Word/ }).fill("the");
+  await expect(enc.getByTestId("encode-result")).toContainText("1 piece");
+  await shot(page, "learn-23-b1-encode");
+
+  await open(page, "/learn/b2", false);
+  const emb = figure(page, "b2-embed");
+  await emb.scrollIntoViewIfNeeded();
+  await expect(emb.getByTestId("embed-plot")).toHaveAttribute("data-state", "trained");
+  await emb.getByRole("button", { name: /Random start/ }).click();
+  await expect(emb.getByTestId("embed-plot")).toHaveAttribute("data-state", "random");
+  await shot(page, "learn-23-b2-embed");
+  const ar = figure(page, "b2-arith");
+  await ar.scrollIntoViewIfNeeded();
+  await expect(ar.getByTestId("arith-result")).toContainText("santiago");
+  await ar.getByRole("button", { name: "capital of Peru" }).click();
+  await expect(ar.getByTestId("arith-result")).toContainText("lands nearest to: oslo");
+  await shot(page, "learn-23-b2-arith");
+
+  await open(page, "/learn/b3", false);
+  const ng = figure(page, "b3-ngram");
+  await ng.scrollIntoViewIfNeeded();
+  await ng.getByRole("button", { name: "3 words", exact: true }).click();
+  await ng.getByRole("button", { name: "oslo reads the", exact: true }).click();
+  await expect(ng.getByTestId("ngram-result")).toContainText("never occurred");
+  await shot(page, "learn-23-b3-ngram");
+
+  await open(page, "/learn/b4", false);
+  const win = figure(page, "b4-window");
+  await win.scrollIntoViewIfNeeded();
+  await expect(win.getByTestId("window-readout")).toContainText("10 oldest turns dropped");
+  await win.getByRole("slider", { name: /Turns so far/ }).fill("10");
+  await expect(win.getByTestId("window-readout")).toContainText("0 oldest turns dropped");
+  await shot(page, "learn-23-b4-window");
+
+  await open(page, "/learn/b5", false);
+  const bp = figure(page, "b5-bptt");
+  await bp.scrollIntoViewIfNeeded();
+  await expect(bp.getByTestId("bptt-readout")).toContainText("spectral radius 0.90");
+  await bp.getByRole("button", { name: "linear", exact: true }).click();
+  await bp.getByRole("slider", { name: /RNN radius/ }).fill("1.2");
+  await expect(bp.getByTestId("bptt-readout")).toContainText("spectral radius 1.20");
+  await shot(page, "learn-23-b5-bptt");
   await expectNoMathErrors(page);
   expect(w.pageErrors).toEqual([]);
 });
@@ -532,6 +604,10 @@ test("L15 nothing is fetched from another origin", async ({ page }) => {
   await figure(page, "a3-playground").scrollIntoViewIfNeeded();
   await page.goto(`${BASE}/learn/a8`, { waitUntil: "networkidle" });
   await figure(page, "a8-curves").scrollIntoViewIfNeeded();
+  for (const [id, f] of [["b1", "b1-encode"], ["b2", "b2-arith"], ["b3", "b3-ngram"], ["b4", "b4-window"], ["b5", "b5-bptt"]] as const) {
+    await page.goto(`${BASE}/learn/${id}`, { waitUntil: "networkidle" });
+    await figure(page, f).scrollIntoViewIfNeeded();
+  }
   await page.waitForLoadState("networkidle");
   const origin = new URL(BASE).origin;
   const foreign = w.requests.filter((u) => /^https?:/.test(u) && new URL(u).origin !== origin);
@@ -559,6 +635,13 @@ test("L16 dark theme: lesson and overview", async ({ page }) => {
     ["a7", "a7-gap"],
     ["a8", "a8-depth"],
     ["a8", "a8-curves"],
+    ["b1", "b1-split"],
+    ["b1", "b1-merge"],
+    ["b2", "b2-embed"],
+    ["b2", "b2-arith"],
+    ["b3", "b3-ngram"],
+    ["b4", "b4-window"],
+    ["b5", "b5-bptt"],
   ] as const) {
     await open(page, `/learn/${id}`, false);
     await figure(page, f).scrollIntoViewIfNeeded();

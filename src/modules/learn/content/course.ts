@@ -33,11 +33,11 @@ export const TRACKS: Track[] = [
       "How text becomes numbers a network can multiply, what the transformer replaced and why that approach stalled, and what \"predicting the next token\" really means.",
     tone: "teal",
     lessons: [
-      { id: "b1", title: "Tokens: cutting text into pieces", status: "planned" },
-      { id: "b2", title: "Embeddings: a direction with a meaning", status: "planned" },
-      { id: "b3", title: "Predicting the next token", status: "planned" },
-      { id: "b4", title: "The window, and what falls out of it", status: "planned" },
-      { id: "b5", title: "Before transformers: recurrence and the vanishing gradient", status: "planned" },
+      { id: "b1", title: "Tokens: cutting text into pieces", status: "available" },
+      { id: "b2", title: "Embeddings: a direction with a meaning", status: "available" },
+      { id: "b3", title: "Predicting the next token", status: "available" },
+      { id: "b4", title: "The window, and what falls out of it", status: "available" },
+      { id: "b5", title: "Before transformers: recurrence and the vanishing gradient", status: "available" },
     ],
   },
   {

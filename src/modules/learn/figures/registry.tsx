@@ -82,4 +82,36 @@ export const FIGURES: Record<FigureId, ComponentType> = {
     ssr: false,
     loading: () => <Skeleton id="a8-curves" />,
   }),
+  "b1-split": dynamic(() => import("@/modules/learn/figures/b1-split"), {
+    ssr: false,
+    loading: () => <Skeleton id="b1-split" />,
+  }),
+  "b1-merge": dynamic(() => import("@/modules/learn/figures/b1-merge"), {
+    ssr: false,
+    loading: () => <Skeleton id="b1-merge" />,
+  }),
+  "b1-encode": dynamic(() => import("@/modules/learn/figures/b1-encode"), {
+    ssr: false,
+    loading: () => <Skeleton id="b1-encode" />,
+  }),
+  "b2-embed": dynamic(() => import("@/modules/learn/figures/b2-embed"), {
+    ssr: false,
+    loading: () => <Skeleton id="b2-embed" />,
+  }),
+  "b2-arith": dynamic(() => import("@/modules/learn/figures/b2-arith"), {
+    ssr: false,
+    loading: () => <Skeleton id="b2-arith" />,
+  }),
+  "b3-ngram": dynamic(() => import("@/modules/learn/figures/b3-ngram"), {
+    ssr: false,
+    loading: () => <Skeleton id="b3-ngram" />,
+  }),
+  "b4-window": dynamic(() => import("@/modules/learn/figures/b4-window"), {
+    ssr: false,
+    loading: () => <Skeleton id="b4-window" />,
+  }),
+  "b5-bptt": dynamic(() => import("@/modules/learn/figures/b5-bptt"), {
+    ssr: false,
+    loading: () => <Skeleton id="b5-bptt" />,
+  }),
 };

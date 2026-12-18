@@ -57,4 +57,49 @@ export const GLOSSARY: Record<string, GlossaryEntry> = {
     short:
       "Rescaling the whole gradient whenever its length exceeds a chosen limit, so that one unusually large batch cannot throw the weights far off course.",
   },
+  token: {
+    term: "Token",
+    short:
+      "One piece of text as a model sees it: a word, part of a word or a single character, looked up in a fixed vocabulary and handled as an integer. A tokenizer is the program that does the cutting.",
+  },
+  vocabulary: {
+    term: "Vocabulary",
+    short:
+      "The fixed list of tokens a model can read and write. Its size is set before training and every token has a position in it, which is its id.",
+  },
+  embedding: {
+    term: "Embedding",
+    short:
+      "A learned vector standing for a token. A table with one row per vocabulary entry turns each token id into such a vector, and training arranges the rows so that related tokens are close.",
+  },
+  "context-window": {
+    term: "Context window",
+    short:
+      "The number of token positions a model can read in one call. Whatever does not fit is left out, and the model is not told that anything is missing.",
+  },
+  "kv-cache": {
+    term: "Key-value cache",
+    short:
+      "The keys and values a model has already computed for the earlier tokens, kept so that each new token does not recompute them. It grows in a straight line with the length of the text and can rival the weights in size.",
+  },
+  rnn: {
+    term: "Recurrent network (RNN)",
+    short:
+      "A network that reads a sequence one step at a time and carries a hidden state from each step to the next, using the same weights at every step.",
+  },
+  bptt: {
+    term: "Back-propagation through time",
+    short:
+      "Training a recurrent network by unrolling it into one layer per step and back-propagating through the whole chain, so that the gradient is a product of one factor per step.",
+  },
+  "vanishing-gradient": {
+    term: "Vanishing gradient",
+    short:
+      "A gradient that shrinks towards zero as it is carried back through many steps or layers, so that early parts of the network learn almost nothing. Its mirror image, a gradient that grows without limit, is called exploding.",
+  },
+  lstm: {
+    term: "LSTM",
+    short:
+      "A recurrent network with a second, cell state that is updated by addition and controlled by gates. When the forget gate stays near one, gradient can flow back along the cell over many steps.",
+  },
 };

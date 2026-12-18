@@ -20,6 +20,14 @@ export const FIGURE_HEIGHTS = {
   "a7-gap": 529,
   "a8-depth": 738,
   "a8-curves": 571,
+  "b1-split": 502,
+  "b1-merge": 428,
+  "b1-encode": 394,
+  "b2-embed": 802,
+  "b2-arith": 358,
+  "b3-ngram": 628,
+  "b4-window": 683,
+  "b5-bptt": 734,
 } as const;
 
 export type FigureId = keyof typeof FIGURE_HEIGHTS;
