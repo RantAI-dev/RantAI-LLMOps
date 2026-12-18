@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 
 import data from "@/modules/learn/figures/embeddings.json";
 import { FigButton, fmt } from "@/modules/learn/figures/controls";
@@ -75,12 +75,35 @@ export default function B2Embed() {
   const sx = (v: number) => PAD + ((v + 1) / 2) * (W - 2 * PAD);
   const sy = (v: number) => H - PAD - ((v + 1) / 2) * (H - 2 * PAD);
   const grp = (g: string) => GROUPS.find((x) => x.id === g)!;
+  const [active, setActive] = useState<number | null>(null);
+  // Labels are placed one at a time, taking the words in turn from each group so every group gets some, and a label is
+  // skipped when it would overlap one that is already there. Hovering a point shows its own word in full.
+  const labelled = useMemo(() => {
+    const order: number[] = [];
+    const byGroup = GROUPS.map((g) => data.words.map((_, i) => i).filter((i) => data.groups[i] === g.id));
+    for (let r = 0; order.length < data.words.length; r++) for (const list of byGroup) if (r < list.length) order.push(list[r]);
+    const boxes: { x0: number; x1: number; y0: number; y1: number }[] = [];
+    const shown = new Map<number, { x: number; anchor: "start" | "end" }>();
+    for (const i of order) {
+      const px = sx(xy[i][0]);
+      const py = sy(xy[i][1]);
+      const w = data.words[i].length * 5.4;
+      const flip = px > W - 70;
+      const x0 = flip ? px - 6 - w : px + 6;
+      const box = { x0, x1: x0 + w, y0: py - 8, y1: py + 3 };
+      if (boxes.some((b) => box.x0 < b.x1 + 2 && box.x1 > b.x0 - 2 && box.y0 < b.y1 && box.y1 > b.y0)) continue;
+      boxes.push(box);
+      shown.set(i, { x: flip ? px - 6 : px + 6, anchor: flip ? "end" : "start" });
+    }
+    return shown;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [trained]);
   return (
     <FigureFrame
       id="b2-embed"
       title="Meaning, learned from company alone"
       tag="Precomputed"
-      caption={`Each point is one word of the course's toy corpus, drawn from a vector of ${data.meta.dim} numbers flattened to the two directions of greatest spread. The vectors were trained ahead of time by scripts/learn/precompute-embeddings.mts, using one rule only: words that appear in similar company should point the same way. "Random start" shows the same words before any training.`}
+      caption={`Each point is one word of the course's toy corpus, drawn from a vector of ${data.meta.dim} numbers flattened to the two directions of greatest spread. The vectors were trained ahead of time on the course's toy corpus, using one rule only: words that appear in similar company should point the same way. "Random start" shows the same words before any training. Labels that would overlap are left out, so in a tight cluster hover over a point to read its word (${labelled.size} of ${data.words.length} are labelled at once).`}
     >
       <div className="mb-2 flex flex-wrap items-center gap-1.5" role="group" aria-label="Which vectors to show">
         <FigButton pressed={!trained} onClick={() => setTrained(false)}>
@@ -92,13 +115,30 @@ export default function B2Embed() {
       </div>
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Words placed in the plane by their vectors" className="w-full rounded-md border border-hairline bg-background" data-testid="embed-plot" data-state={trained ? "trained" : "random"}>
         {data.words.map((w, i) => (
-          <g key={w}>
+          <g key={w} onMouseEnter={() => setActive(i)} onMouseLeave={() => setActive((a) => (a === i ? null : a))}>
+            <title>{`${w} (${grp(data.groups[i]).label})`}</title>
             <Mark shape={grp(data.groups[i]).shape} x={sx(xy[i][0])} y={sy(xy[i][1])} cls={grp(data.groups[i]).cls} />
-            <text x={sx(xy[i][0]) + (sx(xy[i][0]) > W - 70 ? -6 : 6)} y={sy(xy[i][1]) + 3} textAnchor={sx(xy[i][0]) > W - 70 ? "end" : "start"} className="fill-ink-soft text-[9px]">
-              {w}
-            </text>
+            <circle cx={sx(xy[i][0])} cy={sy(xy[i][1])} r="7" fill="transparent" />
+            {labelled.has(i) ? (
+              <text x={labelled.get(i)!.x} y={sy(xy[i][1]) + 3} textAnchor={labelled.get(i)!.anchor} className="pointer-events-none fill-ink-soft text-[9px]">
+                {w}
+              </text>
+            ) : null}
           </g>
         ))}
+        {active !== null ? (
+          <text
+            x={Math.min(Math.max(sx(xy[active][0]), 30), W - 30)}
+            y={sy(xy[active][1]) - 9}
+            textAnchor="middle"
+            className="pointer-events-none fill-ink text-[11px] font-semibold"
+            stroke="var(--background)"
+            strokeWidth="3"
+            paintOrder="stroke"
+          >
+            {data.words[active]}
+          </text>
+        ) : null}
       </svg>
       <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-ink-soft">
         {GROUPS.map((g) => (

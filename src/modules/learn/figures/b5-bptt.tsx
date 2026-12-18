@@ -32,7 +32,7 @@ export default function B5Bptt() {
       id="b5-bptt"
       title="How much gradient reaches k steps back"
       tag="Computed live"
-      caption="A gradient of length 1 is placed on the last hidden state of a vanilla RNN and of an LSTM, both 24 units wide and run on the same kind of seeded random inputs, and is carried back exactly through every step. For the RNN each step multiplies by a matrix with the slope of tanh on it, and over many steps the norm moves roughly like ρ to the power k, shown dotted. The LSTM's cell is updated by addition, so along that path each step multiplies by the forget gate alone, shown dashed. The vertical axis is logarithmic."
+      caption="A gradient of length 1 is placed on the last hidden state of a vanilla RNN and of an LSTM, both 24 units wide and run on the same kind of seeded random inputs, and is carried back exactly through every step. For the RNN each step multiplies by a matrix with the slope of tanh on it, and over many steps the norm moves roughly like ρ to the power k, shown dotted. The LSTM's cell is updated by addition, so along the cell path each step multiplies by the forget gate alone; the dashed line shows what that would leave for the mean forget gate. The solid curve is the full gradient on the hidden state, which also flows through the gates and the other paths, so it can sit above or below the dashed guide. The vertical axis is logarithmic."
     >
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Gradient norm against steps back, on a log axis, for the RNN and the LSTM" className="w-full" data-testid="bptt-plot">
         {[-20, -10, 0, 10].map((v) => (
@@ -55,16 +55,16 @@ export default function B5Bptt() {
         <polyline fill="none" strokeWidth="1.2" strokeDasharray="6 3" className="stroke-success" points={guide(lstm.meanForget)} />
         <polyline fill="none" strokeWidth="2.2" className="stroke-danger" points={line(rnn.norms)} />
         <polyline fill="none" strokeWidth="2.2" className="stroke-success" points={line(lstm.norms)} />
-        <text x={W - PAD.r - 4} y={endY(rnn.norms[steps]) + (endY(rnn.norms[steps]) < endY(lstm.norms[steps]) ? -6 : 12)} textAnchor="end" className="fill-danger text-[10px] font-semibold">
+        <text x={W - PAD.r - 4} y={endY(rnn.norms[steps]) + (endY(rnn.norms[steps]) < endY(lstm.norms[steps]) ? -6 : 12)} textAnchor="end" className="fill-danger text-[10px] font-semibold dark:fill-danger-solid">
           {linear ? "linear RNN" : "tanh RNN"}
         </text>
-        <text x={W - PAD.r - 4} y={endY(lstm.norms[steps]) + (endY(lstm.norms[steps]) <= endY(rnn.norms[steps]) ? -6 : 12)} textAnchor="end" className="fill-success text-[10px] font-semibold">
+        <text x={W - PAD.r - 4} y={endY(lstm.norms[steps]) + (endY(lstm.norms[steps]) <= endY(rnn.norms[steps]) ? -6 : 12)} textAnchor="end" className="fill-success text-[10px] font-semibold dark:fill-success-bright">
           LSTM
         </text>
       </svg>
       <ul className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-ink-soft">
         <li className="flex items-center gap-1.5"><span className="inline-block h-0.5 w-4 bg-danger" />{linear ? "linear RNN" : "tanh RNN"}, dotted: ρ^k</li>
-        <li className="flex items-center gap-1.5"><span className="inline-block h-0.5 w-4 bg-success" />LSTM, dashed: (mean forget gate)^k</li>
+        <li className="flex items-center gap-1.5"><span className="inline-block h-0.5 w-4 bg-success" />LSTM, dashed: (mean forget gate)^k, a rough guide</li>
       </ul>
       <p className="mt-2 rounded-md bg-surface-2 px-3 py-2 font-mono text-[12px] leading-5 text-ink" aria-live="polite" data-testid="bptt-readout">
         RNN: spectral radius {rnn.rhoMeasured.toFixed(2)}, largest singular value {rnn.sigma.toFixed(2)}, gradient {steps} steps back {sci(rnn.norms[steps])}

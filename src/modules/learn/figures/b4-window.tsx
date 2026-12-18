@@ -55,17 +55,19 @@ export default function B4Window() {
         {turns > 100 ? <span className="text-[11px] text-ink-soft">…</span> : null}
       </div>
       <p className="mt-1 rounded-md bg-surface-2 px-3 py-2 text-[12px] leading-5 text-ink" aria-live="polite" data-testid="window-readout">
-        The window holds {label(windowSize)} ({windowSize.toLocaleString("en-US")}) tokens. The conversation is {total.toLocaleString("en-US")} tokens, so the model is sent {sent.toLocaleString("en-US")} of them: {keptTurns} of {turns} turns kept and {dropped} oldest {dropped === 1 ? "turn" : "turns"} dropped
-        {dropped > 0 ? ", which it is not told about" : ""}. At this window, attention is {fmt(share(windowSize, d) * 100, 0)} % of the work for each new token, one head of one layer scores {((windowSize * (windowSize + 1)) / 2).toLocaleString("en-US")} pairs while reading a full window, and the cache takes {fmt(kvGB(windowSize))} GB.
+        The window holds {label(windowSize)} ({windowSize.toLocaleString("en-US")}) tokens.{" "}
+        {keptTurns === 0
+          ? `The conversation is ${total.toLocaleString("en-US")} tokens, and the newest turn alone (${perTurn.toLocaleString("en-US")} tokens) does not fit, so no whole turn can be sent here; a real application would cut that turn short or refuse it, and the model would see nothing of the chat`
+          : `The conversation is ${total.toLocaleString("en-US")} tokens, so the model is sent ${sent.toLocaleString("en-US")} of them: ${keptTurns} of ${turns} turns kept and ${dropped} oldest ${dropped === 1 ? "turn" : "turns"} dropped${dropped > 0 ? ", which it is not told about" : ""}`}. At this window, attention is {fmt(share(windowSize, d) * 100, 0)} % of the work for each new token, one head of one layer scores {((windowSize * (windowSize + 1)) / 2).toLocaleString("en-US")} pairs while reading a full window, and the cache takes {fmt(kvGB(windowSize))} GB.
       </p>
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Attention's share of the work and the cache size against the window" className="mt-2 w-full">
         {[0, 0.5, 1].map((v) => (
           <g key={v}>
             <line x1={PAD.l} x2={W - PAD.r} y1={sy(v)} y2={sy(v)} className={v === 0 ? "stroke-ink-faint" : "stroke-border"} strokeDasharray={v === 0 ? undefined : "3 3"} />
-            <text x={PAD.l - 5} y={sy(v) + 3} textAnchor="end" className="fill-warning text-[9px]">
+            <text x={PAD.l - 5} y={sy(v) + 3} textAnchor="end" className="fill-warning text-[9px] dark:fill-warning-solid">
               {Math.round(v * 100)}%
             </text>
-            <text x={W - PAD.r + 5} y={sy(v) + 3} className="fill-info text-[9px]">
+            <text x={W - PAD.r + 5} y={sy(v) + 3} className="fill-info text-[9px] dark:fill-info-bright">
               {fmt(v * KVMAX, 0)} GB
             </text>
           </g>
@@ -80,10 +82,10 @@ export default function B4Window() {
         <line x1={sx(windowSize)} x2={sx(windowSize)} y1={PAD.t} y2={H - PAD.b} className="stroke-ink-soft" strokeDasharray="4 3" />
         <circle cx={sx(windowSize)} cy={sy(share(windowSize, d))} r="4" className="fill-warning" />
         <circle cx={sx(windowSize)} cy={sy(kvGB(windowSize) / KVMAX)} r="4" className="fill-info" />
-        <text x={PAD.l + 4} y={PAD.t + 10} className="fill-warning text-[10px]">
+        <text x={PAD.l + 4} y={PAD.t + 10} className="fill-warning text-[10px] dark:fill-warning-solid">
           share of the work spent on attention
         </text>
-        <text x={PAD.l + 4} y={PAD.t + 23} className="fill-info text-[10px]">
+        <text x={PAD.l + 4} y={PAD.t + 23} className="fill-info text-[10px] dark:fill-info-bright">
           key-value cache
         </text>
       </svg>

@@ -58,7 +58,7 @@ export function FigButton({ children, onClick, pressed }: { children: ReactNode;
       aria-pressed={pressed}
       className={cn(
         "rounded-md border px-2.5 py-1 text-[12px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-ring",
-        pressed ? "border-ink bg-primary-soft text-ink" : "border-border bg-background text-ink hover:bg-surface-2",
+        pressed ? "border-ink bg-ink font-semibold text-background" : "border-border bg-background text-ink hover:bg-surface-2",
       )}
     >
       {children}

@@ -125,7 +125,7 @@ const lesson: Lesson = {
       prompt: String.raw`In the figure, decoding one token costs dense work $2 \cdot 12 d^2 L$ plus attention work $4 L d n$, with width $d$, $L$ layers and $n$ tokens in the window, which makes attention's fraction $n / (6d + n)$. Evaluate that fraction for $d = 2560$ and $n = 8192$, to 3 decimal places.`,
       answer: { type: "number", value: 0.34783, tol: 0, abs: 0.0006 },
       hint: String.raw`Divide $4Ldn$ by $24d^2L + 4Ldn$, in which $L$ and one factor of $d$ drop out.`,
-      solution: String.raw`$6 \times 2560 = 15{,}360$, and $8192 / (15{,}360 + 8{,}192) = 8192 / 23{,}552 \approx 0.348$, about 35 % of the work. Put in 128k tokens and the formula gives roughly 89 %.`,
+      solution: String.raw`$6 \times 2560 = 15{,}360$, and $8192 / (15{,}360 + 8{,}192) = 8192 / 23{,}552 \approx 0.348$, about 35 % of the work. Put in 128k tokens, which is $131{,}072 / 146{,}432$, and the formula gives about 90 % (89.5 %).`,
     },
     {
       id: "e3",

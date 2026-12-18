@@ -33,7 +33,7 @@ export default function B2Arith() {
       id="b2-arith"
       title="Arithmetic on meaning"
       tag="Precomputed"
-      caption="If direction carries meaning, differences between vectors should carry it too. Subtract one word, add another, and look at the words nearest to where you land (the three words you chose are left out). It works when the relation is a consistent direction in the data, and even then only approximately. The vectors are the ones trained by scripts/learn/precompute-embeddings.mts."
+      caption="If direction carries meaning, differences between vectors should carry it too. Subtract one word, add another, and look at the words nearest to where you land (the three words you chose are left out). It works when the relation is a consistent direction in the data, and even then only approximately. The vectors were trained ahead of time on the course's toy corpus."
     >
       <div className="grid gap-2 sm:grid-cols-3">
         <Select label="start" value={a} options={WORDS} onChange={setA} labelWidth="w-10" />
@@ -70,8 +70,8 @@ export default function B2Arith() {
           ))}
         </p>
         {preset ? (
-          <p className={near[0].w === preset.expect ? "text-success" : "text-warning"} data-testid="arith-verdict">
-            {near[0].w === preset.expect ? `That is the answer the relation predicts: ${preset.expect}.` : `The relation predicts ${preset.expect}, but the nearest word is ${near[0].w}. The country-to-capital direction is only rough in a corpus this small: it tends to land on a capital, though not always the right one.`}
+          <p className="font-medium text-ink" data-testid="arith-verdict">
+            {near[0].w === preset.expect ? `✓ That is the answer the relation predicts: ${preset.expect}.` : `✗ The relation predicts ${preset.expect}, but the nearest word is ${near[0].w}. The country-to-capital direction is only rough in a corpus this small: it tends to land on a capital, though not always the right one.`}
           </p>
         ) : null}
       </div>

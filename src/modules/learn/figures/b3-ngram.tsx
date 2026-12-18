@@ -74,6 +74,11 @@ export default function B3Ngram() {
                 </li>
               ))}
             </ul>
+            {result.rows.length > 6 ? (
+              <p className="mt-1.5 text-[12px] text-ink-soft">
+                … and {result.rows.length - 6} more {result.rows.length - 6 === 1 ? "continuation" : "continuations"}, each seen less often, so the percentages above do not add up to 100 %.
+              </p>
+            ) : null}
           </>
         ) : (
           <p className="text-[13px] text-ink" data-testid="ngram-unseen">

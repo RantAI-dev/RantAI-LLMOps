@@ -219,7 +219,9 @@ describe("b1-merge", () => {
     expect(screen.getByTestId("merge-readout")).toHaveTextContent("After 7 merges the vocabulary holds 50 pieces");
     fireEvent.click(screen.getByRole("button", { name: "Reset" }));
     expect(screen.getByTestId("merge-readout")).toHaveTextContent("After 0 merges the vocabulary holds 43 pieces");
-    expect(screen.getByTestId("merge-readout")).toHaveTextContent("takes 27 pieces instead of 27");
+    expect(screen.getByTestId("merge-readout")).toHaveTextContent("is 27 pieces, one for each of its 27 characters");
+    fireEvent.change(screen.getByRole("slider", { name: /merges/ }), { target: { value: "160" } });
+    expect(screen.getByTestId("merge-readout")).toHaveTextContent("After 160 merges");
   });
 });
 
@@ -231,6 +233,8 @@ describe("b1-encode", () => {
     fireEvent.change(screen.getByRole("textbox", { name: /Word/ }), { target: { value: "the" } });
     expect(screen.getByTestId("encode-result")).toHaveTextContent("1 piece");
     expect(screen.getByTestId("encode-trace")).toHaveTextContent("merge #1");
+    fireEvent.change(screen.getByRole("textbox", { name: /Word/ }), { target: { value: "chat cat" } });
+    expect(screen.getByTestId("encode-note")).toHaveTextContent("only “chat” is shown");
   });
 });
 
@@ -240,6 +244,11 @@ describe("b2-embed", () => {
     render(<Fig />);
     expect(screen.getByTestId("embed-plot")).toHaveAttribute("data-state", "trained");
     expect(screen.getByTestId("embed-readout")).toHaveTextContent("0.55 on average, against 0.06");
+    // overlapping labels are left out (hover shows a word), but a readable number of them stay
+    const labels = screen.getByTestId("embed-plot").querySelectorAll("g > text").length;
+    const points = screen.getByTestId("embed-plot").querySelectorAll("g > title").length;
+    expect(labels).toBeGreaterThan(12);
+    expect(labels).toBeLessThan(points);
     fireEvent.click(screen.getByRole("button", { name: /Random start/ }));
     expect(screen.getByTestId("embed-plot")).toHaveAttribute("data-state", "random");
   });
@@ -266,6 +275,9 @@ describe("b3-ngram", () => {
     fireEvent.click(screen.getByRole("button", { name: "oslo reads the" }));
     expect(screen.getByTestId("ngram-result")).toHaveTextContent("never occurred");
     expect(screen.getByTestId("ngram-stats")).toHaveTextContent("35.8 % of the contexts were never counted");
+    fireEvent.click(screen.getByRole("button", { name: "1 word" }));
+    fireEvent.click(screen.getByRole("button", { name: "mira reads the" }));
+    expect(screen.getByTestId("ngram-result")).toHaveTextContent("more continuation");
   });
 });
 
@@ -278,6 +290,12 @@ describe("b4-window", () => {
     expect(text()).toContain("attention is 35 % of the work");
     expect(text()).toContain("33,558,528 pairs");
     expect(text()).toContain("1.21 GB");
+    fireEvent.change(screen.getByRole("slider", { name: /Tokens per turn/ }), { target: { value: "2000" } });
+    fireEvent.change(screen.getByRole("slider", { name: /^Window/ }), { target: { value: "1024" } });
+    expect(text()).toContain("does not fit");
+    expect(text()).toContain("no whole turn can be sent");
+    fireEvent.change(screen.getByRole("slider", { name: /Tokens per turn/ }), { target: { value: "400" } });
+    fireEvent.change(screen.getByRole("slider", { name: /^Window/ }), { target: { value: "8192" } });
     fireEvent.change(screen.getByRole("slider", { name: /Turns so far/ }), { target: { value: "10" } });
     expect(text()).toContain("0 oldest turns dropped");
   });

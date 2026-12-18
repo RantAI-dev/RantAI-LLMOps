@@ -140,7 +140,7 @@ Here $\partial h_t/\partial h_{t-1}$ is a Jacobian, the matrix of all the partia
       kind: "p",
       md: String.raw`**Vanishing** gradients call for a different architecture. The [[lstm|LSTM]] (Hochreiter and Schmidhuber, 1997; Gers and colleagues added the forget gate in 2000) holds a second state, the cell $c_t$, and changes it by **addition**:
 $$f_t, i_t, o_t = \sigma(\cdot),\quad g_t = \tanh(\cdot),\quad c_t = f_t \odot c_{t-1} + i_t \odot g_t,\quad h_t = o_t \odot \tanh(c_t).$$
-Along the cell, $\partial c_t/\partial c_{t-1} = \mathrm{diag}(f_t)$, with no weight matrix and no squashing involved. Should the network learn to keep $f \approx 1$ on whatever must be remembered, the gradient travels back that route nearly intact. Slide the **forget-gate bias** in the figure. At 0 the gates hover around 0.5, so the LSTM loses information even faster than the RNN does, leaving a gradient of about $10^{-15}$ after 80 steps. At 3 they hover around 0.95, the dashed $f^k$ line follows, and 80 steps back the gradient is still about 0.1, roughly nine orders of magnitude above the RNN. Initialising the bias at 1 or higher is routine for precisely that reason.`,
+Along the cell, $\partial c_t/\partial c_{t-1} = \mathrm{diag}(f_t)$, with no weight matrix and no squashing involved. Should the network learn to keep $f \approx 1$ on whatever must be remembered, the gradient travels back that route nearly intact. Slide the **forget-gate bias** in the figure. At 0 the gates hover around 0.5, so the LSTM loses information even faster than the RNN does, leaving a gradient of about $10^{-15}$ after 80 steps. At 3 they hover around 0.95, and 80 steps back the gradient is still about 0.1, roughly nine orders of magnitude above the RNN. The dashed line is what one typical gate, the mean forget gate, would leave after $k$ steps, and it is only a rough guide: it ends near 0.015, below the real curve, because the real gates differ from unit to unit and step to step and the full gradient also flows through the other paths. Initialising the bias at 1 or higher is routine for precisely that reason.`,
     },
     {
       kind: "callout",
@@ -150,7 +150,7 @@ Along the cell, $\partial c_t/\partial c_{t-1} = \mathrm{diag}(f_t)$, with no we
     },
     {
       kind: "p",
-      md: "This program runs the experiment in plain Python with nothing to install. It rescales a random 24 by 24 matrix to spectral radius 0.9, runs a tanh RNN forwards, sends a unit gradient backwards, and ends by printing the forget-gate product. Python 3.12 ran it and printed:\n\n```python\n" + LISTING + "\n```\n\n```text\n" + OUTPUT + "\n```\n\nThe values differ somewhat from the figure's. The matrix and inputs are different random draws, and the listing multiplies by one gate value, $\\sigma(3) = 0.953$, for every unit, which leaves about 2 % at step 80. The figure's LSTM has its own gate for each unit and each step, and the gradient is carried mainly by the units whose gates sit closest to one, the best few of which keep about 0.1 each over 80 steps, so the figure's total is about 0.1. The picture still agrees: the RNN's norm collapses by many orders of magnitude in well under a hundred steps, while a forget gate near one holds on to a useful share.",
+      md: "This program runs the experiment in plain Python with nothing to install. It rescales a random 24 by 24 matrix to spectral radius 0.9, runs a tanh RNN forwards, sends a unit gradient backwards, and ends by printing the forget-gate product. Python 3.12 ran it and printed:\n\n```python\n" + LISTING + "\n```\n\n```text\n" + OUTPUT + "\n```\n\nThe values differ somewhat from the figure's. The matrix and inputs are different random draws, and the listing multiplies by one gate value, $\\sigma(3) = 0.953$, for every unit, which leaves about 2 % at step 80. The figure's LSTM has its own gate for each unit and each step, and its gradient also flows through the gates and the other paths, so it is not simply one gate value raised to the 80th power; the figure ends near 0.1 where the listing ends near 2 %. The picture still agrees: the RNN's norm collapses by many orders of magnitude in well under a hundred steps, while a forget gate near one holds on to a useful share.",
     },
     { kind: "h", id: "why-recurrence-lost", text: "Why recurrence lost" },
     {
@@ -168,7 +168,7 @@ Along the cell, $\partial c_t/\partial c_{t-1} = \mathrm{diag}(f_t)$, with no we
       kind: "callout",
       tone: "note",
       title: "Recurrence has come back",
-      md: String.raw`Linear recurrent and state-space models, among them S4, Mamba, RWKV and gated DeltaNet, hold a state of fixed size yet make the update **linear** in that state. That lets a parallel scan process an entire sequence in one go, and the gradient is healthy by design, since the transition is a learned decay, in effect a forget gate by another name.`,
+      md: String.raw`Linear recurrent and state-space models, among them S4, Mamba, RWKV and gated DeltaNet, hold a state of fixed size yet make the update **linear** in that state. That lets a parallel scan process an entire sequence in one go, and the gradient is healthy by design, since the transition is a learned decay, which plays a role similar to a forget gate.`,
     },
   ],
   takeaways: [

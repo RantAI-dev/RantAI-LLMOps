@@ -347,7 +347,7 @@ export function ChatArea({
                       {m.metrics.tokens} tokens · {m.metrics.tokS} tok/s · first token {m.metrics.ttftMs} ms ·{" "}
                       {fmtDuration(m.metrics.totalMs)}
                       {m.metrics.finishReason === "length" ? (
-                        <span className="ml-1 font-medium text-warning">· ⚠️ terpotong (kena limit token)</span>
+                        <span className="ml-1 font-medium text-warning">· ⚠️ cut off (hit the max tokens limit)</span>
                       ) : null}
                     </p>
                   ) : null}
