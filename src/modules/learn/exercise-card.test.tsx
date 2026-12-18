@@ -46,10 +46,12 @@ describe("ExerciseCard", () => {
     await user.click(screen.getByRole("button", { name: "Check" }));
     expect(status).toHaveTextContent("Enter a number");
     expect(status).not.toHaveTextContent("Correct.");
+    expect(status).not.toHaveTextContent("Solved earlier.");
     await user.clear(input);
     await user.type(input, "1e6");
     await user.click(screen.getByRole("button", { name: "Check" }));
     expect(status).toHaveTextContent("Not yet. Try the hint.");
+    expect(status).not.toHaveTextContent("Solved earlier.");
     expect(status).not.toHaveTextContent("Correct.");
     expect(screen.getByTestId("exercise-counter")).toHaveTextContent("1 of 3 solved");
     await user.clear(input);

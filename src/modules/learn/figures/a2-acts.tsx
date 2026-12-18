@@ -18,7 +18,7 @@ const PAD = { l: 34, r: 14, t: 12, b: 28 };
 const X0 = -4;
 const X1 = 4;
 const Y0 = -1.1;
-const Y1 = 1.6;
+const Y1 = 2.4;
 const sx = (x: number) => PAD.l + ((x - X0) / (X1 - X0)) * (W - PAD.l - PAD.r);
 const sy = (y: number) => H - PAD.b - ((y - Y0) / (Y1 - Y0)) * (H - PAD.t - PAD.b);
 const xs = Array.from({ length: 161 }, (_, k) => X0 + (k * (X1 - X0)) / 160);
@@ -63,17 +63,24 @@ export default function A2Acts() {
               </text>
             ))}
             <line x1={sx(0)} x2={sx(0)} y1={PAD.t} y2={H - PAD.b} className="stroke-ink-faint" />
+            <clipPath id="a2-acts-clip">
+              <rect x={PAD.l} y={PAD.t} width={W - PAD.l - PAD.r} height={H - PAD.t - PAD.b} />
+            </clipPath>
             {NAMES.map((n) => (
               <polyline
                 key={n}
+                clipPath="url(#a2-acts-clip)"
                 fill="none"
                 strokeWidth="2.2"
                 className={CLS[n].stroke}
                 points={xs
-                  .map((v) => [sx(v), sy(Math.max(Y0, Math.min(Y1, ACT[n].f(v))))].map((q) => q.toFixed(1)).join(","))
+                  .map((v) => [sx(v), sy(ACT[n].f(v))].map((q) => q.toFixed(1)).join(","))
                   .join(" ")}
               />
             ))}
+            <text x={sx(Y1) + 6} y={PAD.t + 12} className="fill-danger stroke-card stroke-[3] text-[10px] [paint-order:stroke]">
+              ReLU keeps rising
+            </text>
             <line x1={sx(x)} x2={sx(x)} y1={PAD.t} y2={H - PAD.b} className="stroke-ink-soft" strokeDasharray="4 3" />
             {NAMES.map((n) => {
               const y = ACT[n].f(x);

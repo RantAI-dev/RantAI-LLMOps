@@ -80,9 +80,7 @@ export function ExerciseCard({ lessonId, exId, number, prompt, answer, hint, sol
           <span className="text-warning">{answer.type === "number" ? "Enter a number, e.g. 0.25 or 1.5e9." : "Type your answer first."}</span>
         ) : null}
         {feedback === "format" ? <span className="text-warning">Use a dot for decimals, e.g. 0.25.</span> : null}
-        {state.solved && feedback !== "correct" ? (
-          <span className={cn("text-ink-soft", feedback ? "ml-3" : "font-semibold text-success")}>Solved earlier.</span>
-        ) : null}
+        {state.solved && !feedback ? <span className="font-semibold text-success">Solved earlier.</span> : null}
       </div>
       {state.hint ? (
         <div className={cn("mt-1 rounded-md bg-info-soft px-3 py-2 text-[13px] leading-6 text-ink")} data-testid="exercise-hint">

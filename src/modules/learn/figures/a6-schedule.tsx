@@ -49,7 +49,7 @@ export default function A6Schedule() {
         ))}
         <polyline fill="none" strokeWidth="2.2" className="stroke-info" points={pts.join(" ")} />
         <line x1={sx(warmup)} x2={sx(warmup)} y1={PAD.t} y2={H - PAD.b} className="stroke-success" strokeDasharray="4 3" />
-        <text x={sx(warmup) + 5} y={PAD.t + 8} className="fill-success text-[10px]">
+        <text x={sx(warmup) + 5} y={PAD.t + 8} className="fill-ink-soft text-[10px] font-semibold">
           warm-up ends
         </text>
         <line x1={sx(step)} x2={sx(step)} y1={PAD.t} y2={H - PAD.b} className="stroke-ink-soft" strokeDasharray="4 3" />

@@ -23,6 +23,6 @@ export function judge(answer: Exercise["answer"], input: string): Verdict {
   const x = parseNumber(input);
   if (x === null) return "invalid";
   const tol = answer.tol ?? DEFAULT_TOL;
-  const slack = Math.max(Math.abs(answer.value) * tol, answer.abs ?? 1e-9);
+  const slack = Math.max(Math.abs(answer.value) * tol, answer.abs ?? 0);
   return Math.abs(x - answer.value) <= slack ? "correct" : "wrong";
 }

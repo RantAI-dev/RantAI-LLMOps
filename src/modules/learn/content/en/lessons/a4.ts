@@ -66,7 +66,7 @@ Every architecture a learner is likely to meet merely rearranges multiplications
     { kind: "h", id: "momentum-in-one-sentence", text: "Momentum in a sentence" },
     {
       kind: "p",
-      md: String.raw`Plain descent follows the slope of the moment, while momentum follows a running average of recent slopes. Loss surfaces often contain long, narrow valleys, and there the sideways wobbles cancel in the average whereas the downhill component builds up. The playground takes plain steps without momentum, but real optimisers essentially never do.`,
+      md: String.raw`Plain descent uses only the slope at the current point, while momentum follows a running average of the recent slopes. Loss surfaces often contain long, narrow valleys, and there the sideways wobbles cancel in the average whereas the downhill component builds up. The playground takes plain steps without momentum, but real optimisers essentially never do.`,
     },
   ],
   takeaways: [

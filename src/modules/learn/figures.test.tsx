@@ -93,6 +93,17 @@ describe("a2-acts", () => {
   });
 });
 
+describe("a2-acts ReLU line", () => {
+  it("keeps rising to the right of x = 1.6 instead of being clamped flat", async () => {
+    const Fig = await load("a2-acts");
+    const { container } = render(<Fig />);
+    const line = container.querySelector("polyline.stroke-danger")!;
+    expect(line.getAttribute("clip-path")).toMatch(/url\(#/);
+    const ys = line.getAttribute("points")!.split(" ").map((p) => Number(p.split(",")[1]));
+    for (let i = 112; i < ys.length - 1; i++) expect(ys[i + 1], `point ${i + 1}`).toBeLessThan(ys[i]);
+  });
+});
+
 describe("a2-layer", () => {
   it("draws one thumbnail per neuron", async () => {
     const Fig = await load("a2-layer");
@@ -112,7 +123,7 @@ describe("a3-playground", () => {
     fireEvent.click(train);
     expect(screen.getByRole("button", { name: /^Pause$/ })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /^Pause$/ }));
-    expect(screen.getByRole("button", { name: /^Train$/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^(Train|Resume)$/ })).toBeInTheDocument();
   });
 });
 

@@ -103,6 +103,12 @@ describe("exercise answers", () => {
       }
     }
   });
+  it("a8/e2 accepts 1.15e-22 and 1.2e-22 but not 1.1e-22", async () => {
+    const e = (await LESSON_LOADERS.a8()).default.exercises.find((x) => x.id === "e2")!;
+    expect(judge(e.answer, "1.15e-22")).toBe("correct");
+    expect(judge(e.answer, "1.2e-22")).toBe("correct");
+    expect(judge(e.answer, "1.1e-22")).toBe("wrong");
+  });
   it("agrees that the sigmoid slope is s(1-s)", () => {
     expect(sigmoidSlope(Math.log(99))).toBeCloseTo(0.0099, 6); // sigmoid(ln 99) = 0.99
   });

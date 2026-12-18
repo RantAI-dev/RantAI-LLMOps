@@ -214,7 +214,7 @@ export default function A3Playground() {
         </div>
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
           <FigButton pressed={running} onClick={() => setRunning((r) => !r)}>
-            {running ? "Pause" : "Train"}
+            {running ? "Pause" : m.epoch > 0 ? "Resume" : "Train"}
           </FigButton>
           <FigButton onClick={() => rebuild(cfg)}>Reset</FigButton>
           <Check label="Gradients" checked={showGrad} onChange={setShowGrad} />

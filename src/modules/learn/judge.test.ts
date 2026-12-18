@@ -21,6 +21,13 @@ describe("judge (numbers)", () => {
     expect(judge(c, "6.5536m")).toBe("correct");
     expect(judge(c, "6.6m")).toBe("wrong");
   });
+  it("judges a tiny answer by its own scale, not by a fixed absolute slack", () => {
+    const a = { type: "number", value: 1.1529215e-22, tol: 0.043 } as const;
+    expect(judge(a, "1.2e-22")).toBe("correct");
+    expect(judge(a, "1.1e-22")).toBe("wrong");
+    expect(judge(a, "5e-22")).toBe("wrong");
+    expect(judge(a, "0")).toBe("wrong");
+  });
   it("answers zero with an absolute slack only", () => {
     const z = { type: "number", value: 0, abs: 0.01 } as const;
     expect(judge(z, "0.01")).toBe("correct");

@@ -72,7 +72,7 @@ const lesson: Lesson = {
   ],
   takeaways: [
     "Softmax exponentiates and normalises, which turns differences of scores into ratios of probabilities.",
-    "Maximum likelihood is the same as minimising $-\\sum \\log p$, which is cross-entropy, the training loss of all the language models in this course.",
+    "Maximum likelihood is the same as minimising $-\\sum \\log p$, which is cross-entropy, the loss that the language models discussed later in this course are trained with.",
     "At the scores, the gradient equals $p - y$, i.e. what was predicted less what was wanted.",
     "A loss of $L$ nats corresponds to the uncertainty of a uniform choice between $e^L$ options, and $e^L$ is the perplexity.",
     "Losses measured with different tokenizers cannot be compared directly.",

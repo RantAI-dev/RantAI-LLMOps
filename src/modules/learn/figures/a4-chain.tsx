@@ -31,7 +31,7 @@ export default function A4Chain() {
   const sign = (v: number) => (v < 0 ? "−" : "") + Math.abs(v).toFixed(3);
 
   const text = [
-    `Values flow left to right. The hidden values are tanh(${fmt(tr.z[0][0], 3)}) = ${fmt(tr.a[1][0], 3)} and tanh(${fmt(tr.z[0][1], 3)}) = ${fmt(tr.a[1][1], 3)}; the output is ${fmt(out, 3)} and, against the target ${TARGET}, the loss is (${fmt(out, 3)} − ${TARGET})² = ${fmt(tr.loss, 3)}.`,
+    `Values flow left to right. The hidden values are tanh(${fmt(tr.z[0][0], 3)}) = ${fmt(tr.a[1][0], 3)} and tanh(${fmt(tr.z[0][1], 3)}) = ${fmt(tr.a[1][1], 3)}; the output is ${fmt(out, 3)} and, against the target ${TARGET}, the loss is (${fmt(out, 4)} − ${TARGET})² = ${fmt(tr.loss, 3)}.`,
     `The loss's own slope is the first number of the backward pass: ∂loss/∂ŷ = 2(ŷ − y) = 2(${fmt(out, 3)} − ${TARGET}) = ${fmt(dOut, 3)}.`,
     `Through the output tanh, multiply by its local slope 1 − ŷ² = ${fmt(1 - out * out, 3)}: the signal arriving at the output's score is δ = ${fmt(dOut, 3)} × ${fmt(1 - out * out, 3)} = ${fmt(tr.delta[1][0], 3)}.`,
     `A weight's gradient is what came back times what went in: ∂loss/∂w = δ × a. For the two weights into the output that is ${fmt(tr.delta[1][0], 3)} × ${fmt(tr.a[1][0], 3)} = ${fmt(tr.gW[1][0], 3)} and ${fmt(tr.delta[1][0], 3)} × ${fmt(tr.a[1][1], 3)} = ${fmt(tr.gW[1][1], 3)}.`,

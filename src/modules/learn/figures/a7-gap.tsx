@@ -66,7 +66,7 @@ export default function A7Gap() {
       id="a7-gap"
       title="Fitting, and over-fitting"
       tag="Computed live"
-      caption="Two networks see the same noisy points and are scored on the same held-out half. The small one cannot memorise the noise, so its two curves stay fairly close. The large one fits the training points beautifully while its held-out curve turns back up. The gap between the two curves is what to watch, not the training loss."
+      caption="Two networks see the same noisy points and are scored on the same held-out half. The small one cannot memorise the noise, so its two curves stay fairly close. After a few hundred epochs the large one fits the training points closely while its held-out curve turns back up. The gap between the two curves is what to watch, not the training loss."
     >
       <div ref={root} className="space-y-4">
         <div className="grid gap-5 md:grid-cols-2">
@@ -108,13 +108,18 @@ export default function A7Gap() {
           <span><span className="mr-1 inline-block h-0.5 w-4 bg-purple align-middle" />loss on held-out points</span>
           <span data-testid="gap-epoch">epoch {m.epoch}</span>
         </p>
+        {GAP_NETS.some((_, k) => m.hist[k].held[m.epoch] < m.hist[k].train[m.epoch]) ? (
+          <p className="text-[12px] leading-5 text-ink-soft" data-testid="gap-note">
+            A negative gap this early only means the held-out points happen to be scored a little better than the training points while both losses are still falling fast. The gap becomes meaningful after a few hundred epochs.
+          </p>
+        ) : null}
         <div className="grid gap-x-8 gap-y-1.5 md:grid-cols-2">
           <Slider label="Noise" value={cfg.noise} min={0} max={0.9} step={0.05} onChange={(noise) => rebuild({ ...cfg, noise })} labelWidth="w-24" />
           <Slider label="Training points" value={cfg.points} min={20} max={300} step={10} digits={0} onChange={(points) => rebuild({ ...cfg, points })} labelWidth="w-24" />
         </div>
         <div className="flex gap-1.5">
           <FigButton pressed={running} onClick={() => setRunning((r) => !r)}>
-            {running ? "Pause" : "Train"}
+            {running ? "Pause" : m.epoch > 0 ? "Resume" : "Train"}
           </FigButton>
           <FigButton onClick={() => rebuild(cfg)}>Reset</FigButton>
         </div>

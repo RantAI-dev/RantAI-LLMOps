@@ -319,6 +319,7 @@ test("L10 a3 playground: training lowers the loss, Pause stops it, and the page 
   expect(await loss()).toBeLessThanOrEqual(mid + 0.02);
   await shot(page, "learn-10-a3-playground-trained");
   await fig.getByRole("button", { name: "Pause", exact: true }).click();
+  await expect(fig.getByRole("button", { name: "Resume", exact: true })).toBeVisible();
   const e1 = await epoch();
   await page.waitForTimeout(800);
   expect(await epoch()).toBe(e1);
