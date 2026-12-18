@@ -7,7 +7,7 @@ import { useEffect, useMemo, useState } from "react";
 import { LogOut, PanelLeftClose, PanelLeftOpen, Search } from "lucide-react";
 
 import { DemoWriteNotice } from "@/components/layout/demo-write-notice";
-import { navGroups, searchNav, SETTINGS_NAV, type NavItem } from "@/components/layout/nav";
+import { LEARN_NAV, navGroups, searchNav, SETTINGS_NAV, type NavItem } from "@/components/layout/nav";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
@@ -134,7 +134,7 @@ export function AppShell({ children, duoEnabled = true }: { children: React.Reac
           </div>
 
           <div className={cn("border-t border-sidebar-border py-2", isSidebarOpen ? "px-2" : "px-3")}>
-            <nav aria-label="Settings">{renderNav([SETTINGS_NAV])}</nav>
+            <nav aria-label="Course and settings">{renderNav([LEARN_NAV, SETTINGS_NAV])}</nav>
           </div>
 
           <div className={cn("p-2", isSidebarOpen ? "" : "px-3")}>
@@ -240,7 +240,7 @@ export function AppShell({ children, duoEnabled = true }: { children: React.Reac
             </div>
           </header>
 
-          <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto bg-background p-4 scrollbar-thin">
+          <div data-app-scroll className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto bg-background p-4 scrollbar-thin">
             {children}
           </div>
         </section>

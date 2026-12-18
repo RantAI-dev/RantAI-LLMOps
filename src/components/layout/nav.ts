@@ -4,6 +4,7 @@ import {
   Brain,
   Database,
   FlaskConical,
+  GraduationCap,
   House,
   ListTodo,
   MessageSquareMore,
@@ -156,6 +157,25 @@ export function navGroups({ duo }: { duo: boolean }): NavGroup[] {
   return groups;
 }
 
+/** The course on how neural networks and language models work. A resource, not a step of the workflow, so it is pinned above Settings. */
+export const LEARN_NAV: NavItem = {
+  label: "Learn",
+  href: "/learn",
+  icon: GraduationCap,
+  keywords: [
+    "course",
+    "tutorial",
+    "lessons",
+    "neural network",
+    "attention",
+    "transformer",
+    "tokens",
+    "embeddings",
+    "backpropagation",
+    "how llms work",
+  ],
+};
+
 /** App-wide settings, pinned to the bottom of the sidebar. */
 export const SETTINGS_NAV: NavItem = {
   label: "Settings",
@@ -168,7 +188,7 @@ export const SETTINGS_NAV: NavItem = {
 export function searchNav(groups: NavGroup[], query: string): NavItem[] {
   const q = query.trim().toLowerCase();
   if (!q) return [];
-  const all = [...groups.flatMap((g) => g.items), SETTINGS_NAV];
+  const all = [...groups.flatMap((g) => g.items), LEARN_NAV, SETTINGS_NAV];
   const byName = all.filter((i) => i.label.toLowerCase().includes(q));
   const byKeyword = all.filter(
     (i) => !byName.includes(i) && i.keywords?.some((k) => k.includes(q)),

@@ -40,6 +40,8 @@ const PAGES = [
   "/deploy?tab=hardware",
   "/jobs",
   "/monitoring",
+  "/learn",
+  "/learn/a1",
   "/settings",
 ];
 

@@ -1,0 +1,341 @@
+import fs from "node:fs";
+import path from "node:path";
+
+import { expect, test, type Locator, type Page } from "@playwright/test";
+
+/**
+ * Demo check of the Learn menu (docs/RENCANA-LEARN.md section 7.2): overview, lesson page, progress, search,
+ * keyboard, 404s and "nothing leaves this origin". Read-only apart from the browser's own localStorage. It skips itself
+ * unless the target is a demo build.
+ *
+ *   RANTAI_DATA_DIR=$(mktemp -d) APP_PASSWORD= NEXT_PUBLIC_DEMO_MODE=true npx next start -p 3917
+ *   BASE_URL=http://localhost:3917 APP_PASSWORD=rantai-admin npx playwright test tests/demo-smoke.spec.ts tests/learn-demo.spec.ts
+ *
+ * Screenshots go to test-results/learn/ (or to $LEARN_SHOTS).
+ */
+const BASE = (process.env.BASE_URL ?? "http://localhost:3917").replace(/\/+$/, "");
+const SHOTS = process.env.LEARN_SHOTS ?? path.join(process.cwd(), "test-results", "learn");
+
+test.use({ viewport: { width: 1440, height: 900 } });
+
+let isDemo = false;
+test.beforeAll(async ({ browser }) => {
+  // The login page draws its demo hint in the browser, so look at it in a browser that is not signed in.
+  const ctx = await browser.newContext({ storageState: { cookies: [], origins: [] } });
+  const page = await ctx.newPage();
+  try {
+    await page.goto(`${BASE}/login`, { waitUntil: "domcontentloaded", timeout: 30_000 });
+    isDemo = await page.getByText(/Demo mode/).first().waitFor({ timeout: 10_000 }).then(() => true, () => false);
+  } finally {
+    await ctx.close();
+  }
+  fs.mkdirSync(SHOTS, { recursive: true });
+});
+test.beforeEach(() => {
+  test.skip(!isDemo, `${BASE} is not a demo build (its login page has no "Demo mode" text)`);
+});
+
+function watch(page: Page) {
+  const pageErrors: string[] = [];
+  const badResponses: string[] = [];
+  const requests: string[] = [];
+  page.on("pageerror", (e) => pageErrors.push(e.message));
+  page.on("response", (r) => {
+    if (r.status() >= 500) badResponses.push(`${r.status()} ${new URL(r.url()).pathname}`);
+  });
+  page.on("request", (r) => requests.push(r.url()));
+  return { pageErrors, badResponses, requests };
+}
+
+async function shot(page: Page, name: string, fullPage = false) {
+  await page.screenshot({ path: path.join(SHOTS, `${name}.png`), fullPage });
+}
+
+/** Opens a Learn page with an empty progress store (each test gets a fresh browser context, but be explicit). */
+async function open(page: Page, url: string, clear = true) {
+  await page.goto(`${BASE}${url}`, { waitUntil: "domcontentloaded" });
+  if (clear) {
+    await page.evaluate(() => window.localStorage.removeItem("rantai.learn.v1"));
+    await page.reload({ waitUntil: "domcontentloaded" });
+  }
+}
+
+const figure = (page: Page, id: string): Locator => page.locator(`figure[data-figure="${id}"]`);
+
+async function expectNoMathErrors(page: Page) {
+  await expect(page.locator(".katex-error")).toHaveCount(0);
+  await expect(page.locator("[data-figure-error]")).toHaveCount(0);
+}
+
+// ---------- overview ----------
+
+test("L1 Sidebar -> Learn opens the course overview", async ({ page }) => {
+  const w = watch(page);
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.goto(`${BASE}/dashboard`, { waitUntil: "domcontentloaded" });
+  await page.getByRole("complementary").getByRole("link", { name: "Learn", exact: true }).click();
+  await expect(page).toHaveURL(/\/learn$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Learn", exact: true })).toBeVisible();
+  await expect(page.getByText("Adapted from Smiley Learn (ParagonCorp)").first()).toBeVisible();
+
+  const a = page.locator('section[data-track="a"]');
+  await expect(a).toHaveAttribute("data-status", "available");
+  await expect(a.getByRole("link", { name: /Numbers in, numbers out/ })).toHaveAttribute("href", "/learn/a1");
+  await expect(a.getByRole("link", { name: /The neuron, and the bend/ })).toHaveAttribute("href", "/learn/a2");
+  await expect(a.getByText("Coming in a later update")).toHaveCount(0);
+
+  const planned = page.locator('section[data-status="planned"]');
+  const n = await planned.count();
+  expect(n, "tracks that are still planned").toBeGreaterThanOrEqual(9);
+  for (let i = 0; i < n; i++) {
+    await expect(planned.nth(i).getByText("Coming in a later update", { exact: true })).toBeVisible();
+    await expect(planned.nth(i).getByRole("link")).toHaveCount(0);
+  }
+  await expect(page.locator("section[data-track]")).toHaveCount(12);
+  await shot(page, "learn-01-overview-empty");
+  expect(w.pageErrors).toEqual([]);
+});
+
+test("L2 header search for 'course' lands on /learn", async ({ page }) => {
+  await page.goto(`${BASE}/dashboard`, { waitUntil: "domcontentloaded" });
+  const box = page.getByRole("combobox", { name: "Go to a page" });
+  await box.fill("course");
+  await expect(page.getByRole("listbox").getByRole("option", { name: "Learn" })).toBeVisible();
+  await box.press("Enter");
+  await expect(page).toHaveURL(/\/learn$/);
+});
+
+// ---------- a lesson ----------
+
+test("L3 A1 opens with its kicker, table of contents and typeset maths", async ({ page }) => {
+  const w = watch(page);
+  await page.emulateMedia({ colorScheme: "light" });
+  await open(page, "/learn/a1");
+  await expect(page.getByTestId("lesson-kicker")).toContainText("A1 · Lesson 1 of 8");
+  await expect(page.getByTestId("lesson-kicker")).toContainText("min read");
+  await expect(page.getByRole("heading", { level: 1, name: "Numbers in, numbers out" })).toBeVisible();
+  const toc = page.getByRole("navigation", { name: "On this page" });
+  for (const h of ["A matrix is many dot products", "The limit of a matrix", "Key takeaways", "Check your understanding", "Exercises", "Further reading"]) {
+    await expect(toc.getByRole("link", { name: h })).toBeVisible();
+  }
+  expect(await page.locator(".katex").count()).toBeGreaterThan(5);
+  await expect(figure(page, "a1-dot")).toBeVisible();
+  await expect(figure(page, "a1-matmul")).toBeVisible();
+  await expect(figure(page, "a1-space")).toBeVisible();
+  await expectNoMathErrors(page);
+  await shot(page, "learn-04-a1-top");
+  expect(w.pageErrors).toEqual([]);
+  expect(w.badResponses).toEqual([]);
+});
+
+test("L4 a1-dot: moving a slider changes the sum", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "light" });
+  await open(page, "/learn/a1");
+  const fig = figure(page, "a1-dot");
+  await fig.scrollIntoViewIfNeeded();
+  const sum = fig.getByTestId("dot-sum");
+  await expect(sum).toHaveText("3.70");
+  await fig.getByRole("slider", { name: /^x1/ }).fill("2");
+  await expect(sum).toHaveText("4.50");
+  await fig.getByRole("button", { name: "Opposite" }).click();
+  expect(Number(await sum.textContent())).toBeLessThan(0);
+  await fig.getByRole("button", { name: "Same way" }).click();
+  expect(Number(await sum.textContent())).toBeGreaterThan(5);
+  await shot(page, "learn-05-a1-figure-dot");
+});
+
+test("L5 a check question: wrong, then right, and the choice survives a reload", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "light" });
+  await open(page, "/learn/a1");
+  const q = page.getByTestId("check-q1");
+  await q.scrollIntoViewIfNeeded();
+  await q.getByRole("button", { name: "Draw a curved decision boundary" }).click();
+  await expect(q.getByRole("status")).toContainText("Not quite.");
+  await expect(q.getByTestId("check-why")).toContainText("Composing straight-line maps");
+  await shot(page, "learn-06-a1-quiz-wrong");
+  await q.getByRole("button", { name: "No: the pair is exactly one matrix in disguise" }).click();
+  await expect(q.getByRole("status")).toContainText("Correct.");
+  await shot(page, "learn-07-a1-quiz-right");
+  await page.reload({ waitUntil: "domcontentloaded" });
+  const again = page.getByTestId("check-q1");
+  await expect(again.getByRole("status")).toContainText("Correct.");
+  await expect(again.getByRole("button", { name: "No: the pair is exactly one matrix in disguise" })).toHaveAttribute("aria-pressed", "true");
+});
+
+test("L6 an exercise: wrong, hint, right with Enter, worked solution", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "light" });
+  await open(page, "/learn/a1");
+  const ex = page.getByTestId("exercise-e1");
+  await ex.scrollIntoViewIfNeeded();
+  const input = ex.getByLabel(/Your answer to exercise 1/);
+  await input.fill("5");
+  await ex.getByRole("button", { name: "Check" }).click();
+  await expect(ex.getByRole("status")).toContainText("Not yet. Try the hint.");
+  await ex.getByRole("button", { name: "Hint" }).click();
+  await expect(ex.getByTestId("exercise-hint")).toBeVisible();
+  await input.fill("-0.2");
+  await input.press("Enter");
+  await expect(ex.getByRole("status")).toContainText("Correct.");
+  await expect(page.getByTestId("exercise-counter")).toHaveText("1 of 3 solved");
+  await ex.getByRole("button", { name: "Show solution" }).click();
+  await expect(ex.getByTestId("exercise-solution")).toBeVisible();
+  await expect(ex.getByTestId("exercise-solution").locator(".katex").first()).toBeVisible();
+  await shot(page, "learn-08-a1-exercise-solution");
+  // the number box also reads large-number shorthand
+  const e2 = page.getByTestId("exercise-e2");
+  await e2.getByLabel(/Your answer to exercise 2/).fill("6,553,600");
+  await e2.getByRole("button", { name: "Check" }).click();
+  await expect(e2.getByRole("status")).toContainText("Correct.");
+  await expect(page.getByTestId("exercise-counter")).toHaveText("2 of 3 solved");
+});
+
+test("L7 arrow keys move between lessons", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "light" });
+  await open(page, "/learn/a1");
+  await expect(page.getByTestId("lesson-view")).toHaveAttribute("data-lesson", "a1");
+  await page.locator("article h1").click();
+  await page.keyboard.press("ArrowRight");
+  await expect(page).toHaveURL(/\/learn\/a2$/);
+  await expect(page.getByTestId("lesson-view")).toHaveAttribute("data-lesson", "a2");
+  await page.keyboard.press("ArrowLeft");
+  await expect(page).toHaveURL(/\/learn\/a1$/);
+  // typing in a number box must not change lesson
+  await page.getByTestId("exercise-e1").scrollIntoViewIfNeeded();
+  await page.getByTestId("exercise-e1").getByLabel(/Your answer/).fill("1");
+  await page.getByTestId("exercise-e1").getByLabel(/Your answer/).press("ArrowRight");
+  await expect(page).toHaveURL(/\/learn\/a1$/);
+});
+
+test("L8 Mark as complete shows up on the overview, with Continue pointing at the lesson", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "light" });
+  await open(page, "/learn/a1");
+  await page.getByTestId("lesson-footer").scrollIntoViewIfNeeded();
+  await shot(page, "learn-09-a1-footer-prevnext");
+  await page.getByRole("button", { name: "Mark as complete" }).click();
+  await expect(page.getByRole("button", { name: "Completed" })).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("link", { name: "Learn", exact: true }).first().click();
+  await expect(page).toHaveURL(/\/learn$/);
+  await expect(page.getByTestId("course-progress-text")).toHaveText(/^1 of \d+ lessons completed$/);
+  await expect(page.getByTestId("done-a1")).toBeVisible();
+  await expect(page.getByTestId("continue-card")).toContainText("A1 · Numbers in, numbers out");
+  await shot(page, "learn-02-overview-progress");
+  // reset asks first, then clears
+  await page.getByRole("button", { name: "Reset progress" }).click();
+  await expect(page.getByText("Progress is stored in this browser only. Reset it?")).toBeVisible();
+  await page.getByRole("dialog").getByRole("button", { name: "Reset progress" }).click();
+  await expect(page.getByTestId("course-progress-text")).toHaveText(/^0 of \d+ lessons completed$/);
+  await expect(page.getByTestId("done-a1")).toHaveCount(0);
+});
+
+test("L9 search the course from the overview", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "light" });
+  await open(page, "/learn");
+  const box = page.getByRole("combobox", { name: "Search lessons" });
+  await expect(box).toHaveAttribute("placeholder", "Search lessons…");
+  await page.keyboard.press("/");
+  await expect(box).toBeFocused();
+  await box.fill("squash");
+  const opts = page.getByRole("listbox").getByRole("option");
+  await expect(opts.first()).toBeVisible();
+  expect(await opts.count()).toBeGreaterThanOrEqual(2);
+  await expect(opts.first()).toContainText("A2");
+  await expect(opts.first().locator("mark").first()).toBeVisible();
+  await shot(page, "learn-03-search");
+  await box.press("Enter"); // the top hit is a heading, so the URL carries its anchor
+  await expect(page).toHaveURL(/\/learn\/a2#why-a-network-needs-a-squash$/);
+
+  await open(page, "/learn");
+  await box.fill("squash");
+  await expect(opts.nth(1)).toBeVisible();
+  await box.press("ArrowDown");
+  await expect(opts.nth(1)).toHaveAttribute("aria-selected", "true");
+  await box.press("Enter");
+  await expect(page).toHaveURL(/\/learn\/a1#[a-z0-9-]+$/);
+});
+
+// ---------- not found, themes, and what leaves the page ----------
+
+test("L13 unknown and unreleased lessons are a 404", async ({ page }) => {
+  for (const id of ["zz", "d1", "a3"]) {
+    const res = await page.goto(`${BASE}/learn/${id}`, { waitUntil: "domcontentloaded" });
+    expect(res?.status(), id).toBe(404);
+    await expect(page.getByText("Page not found")).toBeVisible();
+  }
+});
+
+test("L14 (S1: a1 and a2) every lesson renders without page errors, maths errors or empty figures", async ({ page }) => {
+  const w = watch(page);
+  await page.emulateMedia({ colorScheme: "light" });
+  for (const [id, figs] of [
+    ["a1", ["a1-dot", "a1-matmul", "a1-space"]],
+    ["a2", ["a2-neuron", "a2-acts", "a2-layer"]],
+  ] as const) {
+    await open(page, `/learn/${id}`, false);
+    for (const f of figs) {
+      const fig = figure(page, f);
+      await fig.scrollIntoViewIfNeeded();
+      await expect(fig).toBeVisible();
+      await expect(fig.locator("svg, canvas").first()).toBeVisible();
+      await expect(fig.locator("figcaption")).not.toBeEmpty();
+    }
+    await expectNoMathErrors(page);
+    await expect(page.locator("[data-figure-loading]")).toHaveCount(0);
+  }
+  expect(w.pageErrors).toEqual([]);
+  expect(w.badResponses).toEqual([]);
+});
+
+test("L14b a2 figures respond to their controls", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "light" });
+  await open(page, "/learn/a2");
+  const neuron = figure(page, "a2-neuron");
+  await neuron.scrollIntoViewIfNeeded();
+  await neuron.getByRole("slider", { name: /w₁/ }).fill("2");
+  await neuron.getByRole("slider", { name: /w₂/ }).fill("-1");
+  await neuron.getByRole("slider", { name: /bias/ }).fill("0.5");
+  await expect(neuron.getByTestId("neuron-readout")).toContainText("crosses the x₁ axis at -0.25");
+  await neuron.getByLabel("Activation function").selectOption("relu");
+  await shot(page, "learn-a2-neuron");
+  const acts = figure(page, "a2-acts");
+  await acts.scrollIntoViewIfNeeded();
+  await acts.getByRole("slider", { name: /input x/ }).fill("3");
+  await expect(acts.getByTestId("acts-readout")).toContainText(/sigmoid\s*value 0\.95 · slope 0\.05/);
+  await shot(page, "learn-a2-acts");
+  const layer = figure(page, "a2-layer");
+  await layer.scrollIntoViewIfNeeded();
+  await layer.getByRole("slider", { name: /neurons/ }).fill("6");
+  await expect(layer.getByTestId("layer-thumbs").locator("canvas")).toHaveCount(6);
+  await shot(page, "learn-a2-layer");
+});
+
+test("L15 nothing is fetched from another origin", async ({ page }) => {
+  const w = watch(page);
+  await open(page, "/learn");
+  await page.goto(`${BASE}/learn/a1`, { waitUntil: "networkidle" });
+  await figure(page, "a1-space").scrollIntoViewIfNeeded();
+  await page.goto(`${BASE}/learn/a2`, { waitUntil: "networkidle" });
+  await figure(page, "a2-layer").scrollIntoViewIfNeeded();
+  await page.waitForLoadState("networkidle");
+  const origin = new URL(BASE).origin;
+  const foreign = w.requests.filter((u) => /^https?:/.test(u) && new URL(u).origin !== origin);
+  expect(foreign, "requests to another origin").toEqual([]);
+  expect(w.requests.some((u) => /\.woff2(\?|$)/.test(u)), "KaTeX fonts are served from this origin").toBe(true);
+  expect(w.pageErrors).toEqual([]);
+});
+
+test("L16 dark theme: lesson and overview", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "dark" });
+  await open(page, "/learn/a1");
+  await figure(page, "a1-dot").scrollIntoViewIfNeeded();
+  await shot(page, "learn-17-a1-dark");
+  await figure(page, "a1-space").scrollIntoViewIfNeeded();
+  await shot(page, "learn-17-a1-dark-space");
+  await open(page, "/learn/a2", false);
+  await figure(page, "a2-neuron").scrollIntoViewIfNeeded();
+  await shot(page, "learn-17-a2-dark-neuron");
+  await figure(page, "a2-layer").scrollIntoViewIfNeeded();
+  await shot(page, "learn-17-a2-dark-layer");
+  await open(page, "/learn", false);
+  await expect(page.getByRole("heading", { level: 1, name: "Learn", exact: true })).toBeVisible();
+  await shot(page, "learn-18-overview-dark");
+});
