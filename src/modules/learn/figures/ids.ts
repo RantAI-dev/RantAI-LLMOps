@@ -42,6 +42,15 @@ export const FIGURE_HEIGHTS = {
   "c10-circuits": 570,
   "c11-shape": 898,
   "c12-count": 666,
+  "d1-train": 716,
+  "d2-scale": 529,
+  "d3-lora": 623,
+  "d4-template": 536,
+  "d5-ppo": 634,
+  "d6-bench": 790,
+  "d7-rlvr": 774,
+  "d8-distil": 714,
+  "d9-eval": 600,
 } as const;
 
 export type FigureId = keyof typeof FIGURE_HEIGHTS;

@@ -296,3 +296,24 @@ scripted-episode data inside p4's figure, not exercises. 1,208 formulas, all typ
 - Headings are plain text (no maths/markup); the dry run found none that needed it.
 
 **Where this meets the user's decisions:** credit wording accepted; g10 SEA-LION scores dropped; w4 measured table dropped (see §1.3).
+
+## 8. S1 result (track D, d1 to d9)
+
+Done and committed: nine lessons verbatim with the edits listed in each `EDITS:` header, nine figures, `track-d.test.ts` (21 tests),
+26 new exercise formulas, learn-demo L23 (track D) and `/learn/d1` in demo-smoke. `/learn` first-load gzip 342.5 KiB (dashboard 333.4,
++9.1 KiB; limit 345).
+
+What the next stage must know:
+- Lib files are imported by Node scripts through `scripts/learn/alias-hooks.mjs` (maps `@/` to `src/*.ts`; registered in
+  `probe-stage2.mts`). Lib code must avoid TS-only syntax Node strip-types lacks (no parameter properties, no enums).
+  `--stage=S1` of the probe prints the numbers the D lessons quote.
+- `exercise-answers.test.ts`: the stored-value check is now relative, `max(5e-5, 5e-4*|value|)`, because big values (counts, tokens) cannot
+  hold four decimals. Keep stored values to the lesson's own rounding.
+- `useTimeline(duration, watch, loop=false, initial=0)` gained `initial` (d5 opens on the finished picture).
+- `lib/micro.ts` `lossOfTrace` and `lossAndGrad` take optional soft targets; `softTargets(...)` builds them from a teacher (d8).
+- d8 default temperature is 1.5, not Smiley's 2.5: on our model T=2.5 makes the soft student worse than hard labels (2.011 vs 1.871).
+  The figure says why. d4 Gemma template fixed (no system role: the system text goes into the first user turn, string starts `<bos>`).
+  d6 TPO aside corrected (the literature's TPO is tree, triple, trajectory-wise or topological preference optimisation, not token-level).
+- Slow figures (d1 pretrain, d7/d9 sampling) run in chunks; mutation lives in classes (`PretrainSession`, `EvalTask`) because
+  `react-hooks/immutability` forbids mutating state or ref values during render.
+- Measured figure heights (1440 px) for D are in `ids.ts`; re-measure after layout changes.

@@ -5,6 +5,7 @@ import { encodeTrace, trainBpe, wordCounts } from "@/modules/learn/lib/bpe";
 import { buildNgram, continuations } from "@/modules/learn/lib/ngram";
 import { sigmoid, sigmoidSlope } from "@/modules/learn/lib/activations";
 import { judge } from "@/modules/learn/lib/judge";
+import { passAtK } from "@/modules/learn/lib/rlvr";
 import { Net } from "@/modules/learn/lib/nn";
 import { lrAt } from "@/modules/learn/lib/schedule";
 import { crossEntropy, softmax } from "@/modules/learn/lib/softmax";
@@ -239,6 +240,44 @@ const FORMULAS: Record<string, () => number> = {
     for (let t = 0; t < 10; t++) for (let s = 0; s <= t; s++) n += 1;
     return 4 * n;
   },
+  // d1: C = 6ND; days at 1000 x 4e14 FLOP/s x 40 %; bytes per parameter of mixed-precision AdamW
+  "d1/e1": () => 6 * 4e9 * 1e13,
+  "d1/e2": () => (6 * 4e9 * 1e13) / (1000 * 4e14 * 0.4) / 86400,
+  "d1/e3": () => (7e9 * (2 + 2 + 4 + 4 + 4)) / 1e9,
+  // d2: D = 20 N; N = sqrt(C / 120); tokens per parameter over 20
+  "d2/e1": () => 20 * 7e9,
+  "d2/e2": () => Math.sqrt(1e23 / 120) / 1e9,
+  "d2/e3": () => 15e12 / 1e9 / 20,
+  // d3: r (d_in + d_out); times 4 matrices and 32 layers; 16 bytes each
+  "d3/e1": () => 8 * (4096 + 4096),
+  "d3/e2": () => 16 * (4096 + 4096) * 4 * 32,
+  "d3/e3": () => (16 * (4096 + 4096) * 4 * 32 * 16) / 1e6,
+  // d4: token-weighted mean loss; ChatML overhead of 20 messages and the generation prompt
+  "d4/e1": () => (450 * 3.0 + 150 * 1.2) / 600,
+  "d4/e2": () => 20 * 5 + 3,
+  // d5: PPO clipped objective and the KL-penalised reward
+  "d5/e1": () => Math.min(1.35 * 2, Math.min(Math.max(1.35, 0.8), 1.2) * 2),
+  "d5/e2": () => Math.min(0.7 * -2, Math.min(Math.max(0.7, 0.8), 1.2) * -2),
+  "d5/e3": () => 3.0 - 0.1 * 12,
+  // d6: DPO loss; GRPO standardised advantage; TRPO step scale
+  "d6/e1": () => Math.log(1 + Math.exp(-0.1 * (2.0 - -1.0))),
+  "d6/e2": () => {
+    const mean = 3 / 8;
+    return (1 - mean) / Math.sqrt(mean * (1 - mean));
+  },
+  "d6/e3": () => Math.sqrt((2 * 0.01) / 0.5),
+  // d7: pass@8 for p = 0.125; unbiased pass@4 from 16 samples with 2 correct; all eight fail at p = 0.05 (percent)
+  "d7/e1": () => 100 * (1 - Math.pow(1 - 0.125, 8)),
+  "d7/e2": () => passAtK(16, 2, 4),
+  "d7/e3": () => 100 * Math.pow(0.95, 8),
+  // d8: softmax at temperature 4; p - q at the first score; cross-entropy H(q, p)
+  "d8/e1": () => softmax([4 / 4, 2 / 4, 1 / 4])[0],
+  "d8/e2": () => 0.5 - 0.7,
+  "d8/e3": () => -(0.7 * Math.log(0.5) + 0.2 * Math.log(0.3) + 0.1 * Math.log(0.2)),
+  // d9: 95 % half-widths in points, and the item count for 2 points
+  "d9/e1": () => 100 * 1.96 * Math.sqrt((0.5 * 0.5) / 100),
+  "d9/e2": () => Math.pow((1.96 * 0.5) / 0.02, 2),
+  "d9/e3": () => 100 * 1.96 * Math.sqrt((2 * 0.6 * 0.4) / 400),
 };
 
 describe("exercise answers", () => {
@@ -252,7 +291,8 @@ describe("exercise answers", () => {
       for (const e of (await load()).default.exercises) {
         const f = FORMULAS[`${id}/${e.id}`]();
         if (e.answer.type !== "number") continue;
-        expect(f, `${id}/${e.id}`).toBeCloseTo(e.answer.value, 4);
+        // the stored value is the formula's result to the digits the lesson prints (relative 0.05 %)
+        expect(Math.abs(f - e.answer.value), `${id}/${e.id}`).toBeLessThanOrEqual(Math.max(5e-5, 5e-4 * Math.abs(e.answer.value)));
         expect(judge(e.answer, String(f)), `${id}/${e.id} accepts the exact value`).toBe("correct");
       }
     }

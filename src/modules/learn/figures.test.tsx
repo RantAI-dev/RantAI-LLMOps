@@ -500,6 +500,118 @@ describe("c12-count", () => {
   });
 });
 
+describe("d1-train", () => {
+  it("starts untrained, with the model's size and the token budget stated", async () => {
+    const Fig = await load("d1-train");
+    render(<Fig />);
+    expect(screen.getByTestId("train-progress")).toHaveTextContent("step 0 of 1500");
+    expect(screen.getByTestId("train-progress")).toHaveTextContent("0 tokens seen");
+    expect(screen.getByTestId("train-samples").querySelectorAll("li")).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "Train" })).toBeInTheDocument();
+    fireEvent.change(screen.getByRole("slider", { name: /learning rate/ }), { target: { value: "0.01" } });
+    expect(screen.getByTestId("train-readout")).toHaveTextContent("learning rate");
+  });
+});
+
+describe("d2-scale", () => {
+  it("moves the best size with the budget and reads 40 tokens per parameter at 1e20", async () => {
+    const Fig = await load("d2-scale");
+    render(<Fig />);
+    const logn = () => Number(screen.getByTestId("scale-marker").getAttribute("data-logn"));
+    const before = logn();
+    fireEvent.change(screen.getByRole("slider", { name: /budget/ }), { target: { value: "23" } });
+    expect(logn()).toBeGreaterThan(before + 0.8);
+    fireEvent.change(screen.getByRole("slider", { name: /budget/ }), { target: { value: "20" } });
+    expect(screen.getByTestId("scale-readout")).toHaveTextContent("tokens per parameter40.1");
+  });
+});
+
+describe("d3-lora", () => {
+  it("reports what each rank keeps of the query matrix (rank 8: 76 %)", async () => {
+    const Fig = await load("d3-lora");
+    render(<Fig />);
+    expect(screen.getByTestId("lora-readout")).toHaveTextContent("rank 4 keeps 57.8 %");
+    fireEvent.change(screen.getByRole("slider", { name: /^rank/ }), { target: { value: "8" } });
+    expect(screen.getByTestId("lora-readout")).toHaveTextContent("rank 8 keeps 76.3 % of the matrix, in 512 numbers instead of 1,024, 50 % of the storage");
+    fireEvent.change(screen.getByRole("combobox", { name: "matrix" }), { target: { value: "wGate" } });
+    expect(screen.getByTestId("lora-readout")).toHaveTextContent("instead of 2,048");
+  });
+});
+
+describe("d4-template", () => {
+  it("shows the string of each template", async () => {
+    const Fig = await load("d4-template");
+    render(<Fig />);
+    expect(screen.getByTestId("template-output")).toHaveTextContent("<|im_start|>system");
+    fireEvent.click(screen.getByRole("button", { name: "Llama 3" }));
+    expect(screen.getByTestId("template-output")).toHaveTextContent("<|begin_of_text|>");
+    fireEvent.click(screen.getByRole("button", { name: "Gemma" }));
+    expect(screen.getByTestId("template-output")).toHaveTextContent("<bos><start_of_turn>user");
+    fireEvent.click(screen.getByRole("button", { name: "none" }));
+    expect(screen.getByTestId("template-output")).not.toHaveTextContent("<");
+  });
+});
+
+describe("d5-ppo", () => {
+  it("shows the finished picture first; a flawed reward on B sends the policy to B", async () => {
+    const Fig = await load("d5-ppo");
+    render(<Fig />);
+    expect(screen.getByTestId("ppo-p0")).toHaveTextContent("91.8 %");
+    expect(screen.getByTestId("ppo-clip")).toHaveTextContent("step 30 of 30");
+    fireEvent.change(screen.getByRole("slider", { name: /flawed reward/ }), { target: { value: "1.2" } });
+    expect(screen.getByTestId("ppo-p1")).toHaveTextContent("91.8 %");
+    fireEvent.change(screen.getByRole("slider", { name: /^Steps/ }), { target: { value: "0" } });
+    expect(screen.getByTestId("ppo-clip")).toHaveTextContent("step 1 of 30");
+  });
+});
+
+describe("d6-bench", () => {
+  it("draws five paths and a row for each rule; DPO barely moves at the default beta and does when beta rises", async () => {
+    const Fig = await load("d6-bench");
+    const { container } = render(<Fig />);
+    expect(container.querySelectorAll("[data-path]")).toHaveLength(5);
+    expect(screen.getByTestId("bench-pa-pg")).toHaveTextContent("90.5 %");
+    expect(screen.getByTestId("bench-pa-dpo")).toHaveTextContent("48.1 %");
+    fireEvent.change(screen.getByRole("slider", { name: /β/ }), { target: { value: "0.6" } });
+    expect(Number.parseFloat(screen.getByTestId("bench-pa-dpo").textContent!)).toBeGreaterThan(55);
+  });
+});
+
+describe("d7-rlvr", () => {
+  it("lists checked draws and gives a pass@k at least as large as pass@1", async () => {
+    const Fig = await load("d7-rlvr");
+    render(<Fig />);
+    expect(screen.getByTestId("rlvr-rows").querySelectorAll("li").length).toBeGreaterThan(5);
+    expect(screen.getByTestId("rlvr-readout")).toHaveTextContent("38 % of individual draws pass");
+    fireEvent.change(screen.getByRole("slider", { name: /samples per prompt/ }), { target: { value: "1" } });
+    expect(screen.getByTestId("rlvr-readout")).toHaveTextContent("have at least one correct answer in 1");
+  });
+});
+
+describe("d8-distil", () => {
+  it("says what the teacher says and waits for Train both", async () => {
+    const Fig = await load("d8-distil");
+    render(<Fig />);
+    expect(screen.getByTestId("distil-status")).toHaveTextContent("press Train both");
+    expect(screen.getByTestId("distil-teacher").querySelectorAll("li")).toHaveLength(7);
+    fireEvent.change(screen.getByRole("slider", { name: /^temperature/ }), { target: { value: "5" } });
+    expect(screen.getByTestId("distil-teacher")).toHaveTextContent("%");
+  });
+});
+
+describe("d9-eval", () => {
+  it("shows twenty runs with a spread, and a wider band for fewer items", async () => {
+    const Fig = await load("d9-eval");
+    const { container } = render(<Fig />);
+    expect(container.querySelectorAll("svg circle")).toHaveLength(20);
+    expect(screen.getByTestId("eval-readout")).toHaveTextContent("mean of 20 runs39.0 %");
+    const band = () => Number(screen.getByTestId("eval-band").getAttribute("height"));
+    const wide = band();
+    fireEvent.change(screen.getByRole("slider", { name: /items per run/ }), { target: { value: "60" } });
+    expect(band()).toBeLessThan(wide);
+  });
+});
+
 describe("a caption set by the lesson", () => {
   it("replaces the figure's own caption, and the own caption stays when there is none", async () => {
     const Fig = await load("a1-dot");

@@ -21,7 +21,7 @@ const SHOTS = process.env.LEARN_SHOTS ?? path.join(process.cwd(), "test-results"
 test.use({ viewport: { width: 1440, height: 900 } });
 
 /** Lessons that exist in this build; the "finished" state of the Continue card needs all of them completed. */
-const AVAILABLE = ["a1", "a2", "a3", "a4", "a5", "a6", "a7", "a8", "b1", "b2", "b3", "b4", "b5", "c1", "c2", "c3", "c4", "c5", "c6", "c7", "c8", "c9", "c10", "c11", "c12"];
+const AVAILABLE = TRACKS.flatMap((t) => t.lessons).filter((l) => l.status === "available").map((l) => l.id);
 
 /** The syllabus as the course catalogue states it: a track is available once it has an available lesson. */
 const AVAILABLE_TRACKS = TRACKS.filter((t) => t.lessons.some((l) => l.status === "available"));
@@ -289,7 +289,7 @@ test("L13 unknown and unreleased lessons are a 404", async ({ page }) => {
   }
 });
 
-test("L14 (S4: a1 to a8, b1 to b5 and c1 to c12) every lesson renders without page errors, maths errors or empty figures", async ({ page }) => {
+test("L14 (a1 to a8, b1 to b5, c1 to c12 and d1 to d9) every lesson renders without page errors, maths errors or empty figures", async ({ page }) => {
   const w = watch(page);
   await page.emulateMedia({ colorScheme: "light" });
   for (const [id, figs] of [
@@ -318,6 +318,15 @@ test("L14 (S4: a1 to a8, b1 to b5 and c1 to c12) every lesson renders without pa
     ["c10", ["c10-circuits"]],
     ["c11", ["c11-shape"]],
     ["c12", ["c12-count"]],
+    ["d1", ["d1-train"]],
+    ["d2", ["d2-scale"]],
+    ["d3", ["d3-lora"]],
+    ["d4", ["d4-template"]],
+    ["d5", ["d5-ppo"]],
+    ["d6", ["d6-bench"]],
+    ["d7", ["d7-rlvr"]],
+    ["d8", ["d8-distil"]],
+    ["d9", ["d9-eval"]],
   ] as const) {
     await open(page, `/learn/${id}`, false);
     for (const f of figs) {
@@ -803,4 +812,85 @@ test("L16 dark theme: lesson and overview", async ({ page }) => {
   await open(page, "/learn", false);
   await expect(page.getByRole("heading", { level: 1, name: "Learn", exact: true })).toBeVisible();
   await shot(page, "learn-18-overview-dark");
+});
+
+test("L23 track D figures respond to their controls", async ({ page }) => {
+  const w = watch(page);
+  await page.emulateMedia({ colorScheme: "light" });
+
+  await open(page, "/learn/d1");
+  const train = figure(page, "d1-train");
+  await train.scrollIntoViewIfNeeded();
+  await expect(train.getByTestId("train-progress")).toContainText("step 0 of 1500");
+  await train.getByRole("button", { name: "Train", exact: true }).click();
+  await expect(train.getByTestId("train-progress")).not.toContainText("step 0 of");
+  const lossOf = async () => Number(/loss ([0-9.]+)/.exec(await train.getByTestId("train-readout").innerText())![1]);
+  await page.waitForFunction(() => /step [3-9][0-9]{2,} of 1500/.test(document.querySelector('[data-testid="train-progress"]')?.textContent ?? ""), null, { timeout: 60_000 });
+  expect(await lossOf()).toBeLessThan(3);
+  await shot(page, "learn-23-d1-training");
+  await train.getByRole("button", { name: "Pause", exact: true }).click();
+  await train.getByRole("button", { name: "Reset", exact: true }).click();
+  await expect(train.getByTestId("train-progress")).toContainText("step 0 of 1500");
+
+  await open(page, "/learn/d2", false);
+  const scale = figure(page, "d2-scale");
+  await scale.scrollIntoViewIfNeeded();
+  await scale.getByRole("slider", { name: /budget/ }).fill("20");
+  await expect(scale.getByTestId("scale-readout")).toContainText("40.1");
+  await scale.getByRole("slider", { name: /budget/ }).fill("23");
+  await expect(scale.getByTestId("scale-readout")).toContainText("78.");
+
+  await open(page, "/learn/d3", false);
+  const lora = figure(page, "d3-lora");
+  await lora.scrollIntoViewIfNeeded();
+  await lora.getByRole("slider", { name: /rank/ }).fill("1");
+  await expect(lora.getByTestId("lora-readout")).toContainText("rank 1 keeps 32.2 %");
+  await lora.getByRole("slider", { name: /rank/ }).fill("8");
+  await expect(lora.getByTestId("lora-readout")).toContainText("rank 8 keeps 76.3 %");
+
+  await open(page, "/learn/d4", false);
+  const tpl = figure(page, "d4-template");
+  await tpl.scrollIntoViewIfNeeded();
+  await tpl.getByRole("button", { name: "Llama 3", exact: true }).click();
+  await expect(tpl.getByTestId("template-output")).toContainText("<|begin_of_text|>");
+
+  await open(page, "/learn/d5", false);
+  const ppo = figure(page, "d5-ppo");
+  await ppo.scrollIntoViewIfNeeded();
+  await expect(ppo.getByTestId("ppo-p0")).toContainText("91.8 %");
+  await ppo.getByRole("slider", { name: /flawed reward/ }).fill("1.2");
+  await expect(ppo.getByTestId("ppo-p1")).toContainText("91.8 %");
+  await ppo.getByRole("button", { name: "Play", exact: true }).click();
+  await expect(ppo.getByRole("button", { name: "Pause", exact: true })).toBeVisible();
+  await ppo.getByRole("button", { name: "Pause", exact: true }).click();
+
+  await open(page, "/learn/d6", false);
+  const bench = figure(page, "d6-bench");
+  await bench.scrollIntoViewIfNeeded();
+  await expect(bench.locator("[data-path]")).toHaveCount(5);
+  await expect(bench.getByTestId("bench-pa-pg")).toContainText("90.5 %");
+  await shot(page, "learn-23-d6-bench");
+
+  await open(page, "/learn/d7", false);
+  const rl = figure(page, "d7-rlvr");
+  await rl.scrollIntoViewIfNeeded();
+  await expect(rl.getByTestId("rlvr-readout")).toContainText("38 % of individual draws pass");
+  await rl.getByRole("slider", { name: /samples per prompt/ }).fill("1");
+  await expect(rl.getByTestId("rlvr-readout")).toContainText("correct answer in 1");
+
+  await open(page, "/learn/d8", false);
+  const dist = figure(page, "d8-distil");
+  await dist.scrollIntoViewIfNeeded();
+  await expect(dist.getByTestId("distil-status")).toContainText("press Train both");
+  await dist.getByRole("button", { name: "Train both", exact: true }).click();
+  await expect(dist.getByTestId("distil-status")).toContainText("after", { timeout: 30_000 });
+  await dist.getByRole("button", { name: "Pause", exact: true }).click();
+
+  await open(page, "/learn/d9", false);
+  const ev = figure(page, "d9-eval");
+  await ev.scrollIntoViewIfNeeded();
+  await expect(ev.getByTestId("eval-readout")).toContainText("mean of 20 runs39.0 %");
+  await shot(page, "learn-23-d9-eval");
+  await expectNoMathErrors(page);
+  expect(w.pageErrors).toEqual([]);
 });

@@ -141,12 +141,13 @@ export function usePrefersReducedMotion(): boolean {
 /**
  * The playhead of an animated figure. It never starts by itself: `play()` starts it, it pauses when the figure scrolls out of
  * view (see `useFrameLoop`), and with reduced motion on `play()` jumps to the end instead of animating (the scrubber still
- * shows every moment in between).
+ * shows every moment in between). `initial` is where the playhead rests before the first Play (a figure that is worth reading
+ * finished starts at its end).
  */
-export function useTimeline(duration: number, watch: RefObject<Element | null>, loop = false) {
-  const [t, setT] = useState(0);
+export function useTimeline(duration: number, watch: RefObject<Element | null>, loop = false, initial = 0) {
+  const [t, setT] = useState(initial);
   const [playing, setPlaying] = useState(false);
-  const tRef = useRef(0);
+  const tRef = useRef(initial);
   const last = useRef(0);
   const reduced = usePrefersReducedMotion();
 

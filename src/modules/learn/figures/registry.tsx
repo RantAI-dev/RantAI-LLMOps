@@ -170,4 +170,40 @@ export const FIGURES: Record<FigureId, ComponentType<FigureProps>> = {
     ssr: false,
     loading: () => <Skeleton id="c12-count" />,
   }),
+  "d1-train": dynamic(() => import("@/modules/learn/figures/d1-train"), {
+    ssr: false,
+    loading: () => <Skeleton id="d1-train" />,
+  }),
+  "d2-scale": dynamic(() => import("@/modules/learn/figures/d2-scale"), {
+    ssr: false,
+    loading: () => <Skeleton id="d2-scale" />,
+  }),
+  "d3-lora": dynamic(() => import("@/modules/learn/figures/d3-lora"), {
+    ssr: false,
+    loading: () => <Skeleton id="d3-lora" />,
+  }),
+  "d4-template": dynamic(() => import("@/modules/learn/figures/d4-template"), {
+    ssr: false,
+    loading: () => <Skeleton id="d4-template" />,
+  }),
+  "d5-ppo": dynamic(() => import("@/modules/learn/figures/d5-ppo"), {
+    ssr: false,
+    loading: () => <Skeleton id="d5-ppo" />,
+  }),
+  "d6-bench": dynamic(() => import("@/modules/learn/figures/d6-bench"), {
+    ssr: false,
+    loading: () => <Skeleton id="d6-bench" />,
+  }),
+  "d7-rlvr": dynamic(() => import("@/modules/learn/figures/d7-rlvr"), {
+    ssr: false,
+    loading: () => <Skeleton id="d7-rlvr" />,
+  }),
+  "d8-distil": dynamic(() => import("@/modules/learn/figures/d8-distil"), {
+    ssr: false,
+    loading: () => <Skeleton id="d8-distil" />,
+  }),
+  "d9-eval": dynamic(() => import("@/modules/learn/figures/d9-eval"), {
+    ssr: false,
+    loading: () => <Skeleton id="d9-eval" />,
+  }),
 };

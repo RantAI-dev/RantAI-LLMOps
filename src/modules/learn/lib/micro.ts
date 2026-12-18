@@ -382,7 +382,7 @@ export function loss(cfg: MicroConfig, p: MicroParams, tokens: ArrayLike<number>
   const tr = forward(cfg, p, tokens, opts);
   return lossOfTrace(cfg, tr, targets).loss;
 }
-function lossOfTrace(cfg: MicroConfig, tr: Trace, targets: ArrayLike<number>): { loss: number; n: number } {
+function lossOfTrace(cfg: MicroConfig, tr: Trace, targets: ArrayLike<number>, soft?: ArrayLike<number>): { loss: number; n: number } {
   const V = cfg.vocab;
   let total = 0;
   let n = 0;
@@ -390,10 +390,27 @@ function lossOfTrace(cfg: MicroConfig, tr: Trace, targets: ArrayLike<number>): {
     const y = targets[t];
     if (y < 0) continue;
     const pr = softmaxRow(tr.logits, t * V, V);
-    total -= Math.log(Math.max(pr[y], 1e-300));
+    if (soft) for (let v = 0; v < V; v++) total -= soft[t * V + v] * Math.log(Math.max(pr[v], 1e-300));
+    else total -= Math.log(Math.max(pr[y], 1e-300));
     n++;
   }
   return { loss: n ? total / n : 0, n };
+}
+
+/**
+ * The teacher's distribution over the next word at every position of `tokens`, softened by dividing its scores by
+ * `temperature` first (lesson D8). Rows of `vocab` numbers, T rows; pass it to `lossAndGrad` as `soft`.
+ */
+export function softTargets(cfg: MicroConfig, p: MicroParams, tokens: ArrayLike<number>, temperature: number): Float64Array {
+  const tr = forward(cfg, p, tokens);
+  const V = cfg.vocab;
+  const out = new Float64Array(tr.T * V);
+  const scaled = new Float64Array(V);
+  for (let t = 0; t < tr.T; t++) {
+    for (let v = 0; v < V; v++) scaled[v] = tr.logits[t * V + v] / temperature;
+    out.set(softmaxRow(scaled), t * V);
+  }
+  return out;
 }
 
 /* ------------------------------------------------------------------------------------------------------------------ */
@@ -402,15 +419,17 @@ function lossOfTrace(cfg: MicroConfig, tr: Trace, targets: ArrayLike<number>): {
 
 /**
  * Cross-entropy loss of one sequence and its gradient, which is added into `grads` after multiplying by `weight` (use
- * 1 / batch size to average a batch). Positions whose target is -1 are skipped.
+ * 1 / batch size to average a batch). Positions whose target is -1 are skipped. With `soft` (T rows of `vocab` numbers,
+ * see `softTargets`) the loss is the cross-entropy against that distribution instead of against the one true word; the
+ * gradient at the scores is then p minus the distribution, the same expression as p minus a one-hot vector.
  */
-export function lossAndGrad(cfg: MicroConfig, p: MicroParams, grads: MicroGrads, tokens: ArrayLike<number>, targets: ArrayLike<number>, weight = 1): number {
+export function lossAndGrad(cfg: MicroConfig, p: MicroParams, grads: MicroGrads, tokens: ArrayLike<number>, targets: ArrayLike<number>, weight = 1, soft?: ArrayLike<number>): number {
   const tr = forward(cfg, p, tokens);
   const { vocab: V, dim: D, heads: H, ffn: F } = cfg;
   const T = tr.T;
   const hd = D / H;
   const scale = 1 / Math.sqrt(hd);
-  const { loss: lossValue, n } = lossOfTrace(cfg, tr, targets);
+  const { loss: lossValue, n } = lossOfTrace(cfg, tr, targets, soft);
   if (n === 0) return 0;
 
   // Gradient of the mean loss with respect to the logits.
@@ -419,7 +438,7 @@ export function lossAndGrad(cfg: MicroConfig, p: MicroParams, grads: MicroGrads,
     const y = targets[t];
     if (y < 0) continue;
     const pr = softmaxRow(tr.logits, t * V, V);
-    for (let vv = 0; vv < V; vv++) dlogits[t * V + vv] = (pr[vv] - (vv === y ? 1 : 0)) / n;
+    for (let vv = 0; vv < V; vv++) dlogits[t * V + vv] = (pr[vv] - (soft ? soft[t * V + vv] : vv === y ? 1 : 0)) / n;
   }
 
   // Tied head: logits = nf * emb^T.
