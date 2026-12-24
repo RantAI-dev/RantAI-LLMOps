@@ -31,9 +31,10 @@ export default function E4Spec() {
       caption="The drafter here is a real trigram table built from the course's corpus; the target is the course's transformer. The drafter proposes several tokens, the target scores all of them **in one pass**, and the matching prefix is kept. The output is identical to plain decoding — this is a speed technique, not an approximation."
     >
       <div className="space-y-4">
-        <div className="grid gap-x-6 gap-y-2 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
+        <div className="grid gap-x-6 gap-y-2.5 md:grid-cols-2">
           <Slider label="tokens drafted" value={k} min={1} max={8} step={1} digits={0} onChange={setK} labelWidth="w-28" />
-          <div className="flex items-center gap-1.5" role="group" aria-label="acceptance">
+          <Slider label="run" value={run} min={1} max={20} step={1} digits={0} onChange={setRun} labelWidth="w-28" />
+          <div className="flex items-center gap-1.5 md:col-span-2" role="group" aria-label="acceptance">
             <span className="text-[13px] text-ink-soft">acceptance</span>
             <FigButton pressed={mode === "greedy"} onClick={() => setMode("greedy")}>
               greedy match
@@ -42,7 +43,6 @@ export default function E4Spec() {
               ratio test
             </FigButton>
           </div>
-          <Slider label="run" value={run} min={1} max={20} step={1} digits={0} onChange={setRun} labelWidth="w-10" />
         </div>
         <div>
           <p className="mb-1.5 text-[12px] font-semibold text-ink">the drafter&apos;s guesses, and the target&apos;s verdict</p>

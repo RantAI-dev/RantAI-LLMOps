@@ -44,10 +44,10 @@ export default function F3Steer() {
       caption="A direction is found by subtracting the average state on one set of sentences from the average on another. Adding a multiple of it to the residual stream changes the answer — **this is a real intervention on the course's model**, and the same operation can be applied to a real one."
     >
       <div className="space-y-4">
-        <div className="grid gap-x-6 gap-y-2 md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_auto]">
+        <div className="grid gap-x-6 gap-y-2 md:grid-cols-2">
           <Slider label="strength" value={alpha} min={-2} max={2} step={0.05} onChange={setAlpha} labelWidth="w-16" />
           <Slider label="at layer" value={stage} min={0} max={2} step={1} digits={0} onChange={setStage} labelWidth="w-16" />
-          <div className="flex items-center gap-1.5" role="group" aria-label="direction">
+          <div className="flex items-center gap-1.5 md:col-span-2" role="group" aria-label="direction">
             <span className="text-[13px] text-ink-soft">direction</span>
             <FigButton pressed={dir === "map"} onClick={() => setDir("map")}>
               towards “map”

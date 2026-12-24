@@ -291,13 +291,124 @@ async function s3(): Promise<Table[]> {
   return tables;
 }
 
+/** S4 (tracks R and S): the numbers lessons r1 to s6 quote from their figures, and the four answers the converter could not compute. */
+async function s4(): Promise<Table[]> {
+  const rl = await import(lib("rl.ts"));
+  const ff = await import(lib("floatfmt.ts"));
+  const mh = await import(lib("minhash.ts"));
+  const sy = await import(lib("systems.ts"));
+  const tables: Table[] = [];
+  const f = (x: number, d = 3) => x.toFixed(d);
+  // r1: value iteration at the defaults (gamma 0.9, slip 0.2, step -0.04)
+  const vi = rl.valueIteration(0.9, 0.2, -0.04, 60);
+  const q = (k: number) => [0, 1, 2, 3].map((a) => rl.qOf(vi.Vs[k], rl.START, a, 0.9, 0.2, -0.04));
+  tables.push({ title: "r1: Q(S,a) after k sweeps at the defaults, and V(S)", head: ["k", "up", "right", "down", "left", "V_k+1(S)=max", "largest change", "bound g^(k-1)*d1"], rows: [0, 1, 5, 6, 60].map((k) => { const qs = q(k); return [k, ...qs.map((v: number) => f(v)), f(Math.max(...qs)), k ? f(vi.deltas[k], 5) : "-", k ? f(vi.deltas[1] * 0.9 ** (k - 1), 5) : "-"]; }) });
+  tables.push({ title: "r1: V after 1 and 5 sweeps, the cells next to the goal and the start", head: ["k", "goal-side cell (0,3)", "(2,4)", "(1,0)", "start (3,0)"], rows: [1, 5, 6].map((k) => [k, f(vi.Vs[k][3]), f(vi.Vs[k][14]), f(vi.Vs[k][5]), f(vi.Vs[k][15])]) });
+  // r2: Q-learning, defaults
+  const Vs = rl.valueIteration(0.9, 0.2, -0.04, 200).Vs[200];
+  const piStar = rl.greedyPolicy(Vs, 0.9, 0.2, -0.04);
+  const opt = rl.policyReturn(piStar, 0.2, -0.04, 4000, 11);
+  const r2rows: Row[] = [];
+  for (const [algo, eps, alpha, eps_n] of [["q", 0.1, 0.3, 50], ["q", 0.1, 0.3, 500], ["sarsa", 0.1, 0.3, 500], ["q", 0, 0.3, 50], ["q", 0.1, 1, 500]] as const) {
+    const res = rl.tdControl({ algo, eps, alpha, episodes: eps_n, seed: 7 });
+    const last = res.returns.slice(-50);
+    const free = rl.gridStates().filter((s: number) => !rl.isTerminal(s));
+    let agree = 0;
+    for (const s of free) { const qq = res.Q[s]; if (Math.max(...qq) - Math.min(...qq) > 1e-12 && qq.indexOf(Math.max(...qq)) === piStar[s]) agree++; }
+    r2rows.push([algo, eps, alpha, eps_n, f(last.reduce((a: number, b: number) => a + b, 0) / last.length), f(opt), `${agree} of ${free.length}`, free.filter((s: number) => Math.max(...res.Q[s]) === 0).length]);
+  }
+  tables.push({ title: "r2: Q-learning/SARSA (seed 7), mean return of the last 50, optimal policy's mean, greedy = optimal, cells never updated", head: ["rule", "eps", "alpha", "episodes", "mean last 50", "optimal", "greedy=opt", "zero cells"], rows: r2rows });
+  // r3
+  const r3rows: Row[] = [];
+  for (const [N, offset] of [[8, 0], [8, 2], [8, 5], [32, 2], [64, 2]] as const) {
+    const est = rl.pgEstimates({ theta: rl.PG.theta, mu: rl.PG.mu, sigma: 0.3, offset, N, reps: 200, seed: 3 });
+    const a = rl.moments(est.none), b = rl.moments(est.base), tg = rl.trueGrad(rl.PG.theta, rl.PG.mu);
+    r3rows.push([N, offset, f(a.total), f(b.total), f(a.total / b.total, 1), tg.g.map((v: number) => f(v, 3)).join(" "), a.mean.map((v: number) => f(v, 3)).join(" "), b.mean.map((v: number) => f(v, 3)).join(" ")]);
+  }
+  tables.push({ title: "r3: variance summed over theta without / with the leave-one-out baseline (sigma 0.3, seed 3), true gradient and means", head: ["N", "offset", "no baseline", "baseline", "ratio", "true grad", "mean none", "mean base"], rows: r3rows });
+  // r4
+  const r4rows: Row[] = [];
+  for (const [T, gap, eps, runs] of [[10000, 0.2, 0.1, 12], [1000, 0.2, 0.1, 12], [10000, 0.05, 0.1, 12], [20000, 0.2, 0.1, 12], [10000, 0.3, 0.01, 12], [10000, 0.2, 0.3, 12]] as const) {
+    const means = rl.raceMeans(gap);
+    const out = (["eps", "ucb", "ts"] as const).map((alg) => rl.race(alg, means, T, runs, 1, eps));
+    const em = out[0].mean, half = em[Math.floor(em.length / 2)];
+    const gapMean = means.reduce((p: number, qv: number) => p + (means[0] - qv), 0) / means.length;
+    r4rows.push([T, gap, eps, runs, ...out.map((o) => f(o.final, 1)), ...out.map((o) => f(100 * o.best, 1)), f(eps * gapMean, 4), f((em[em.length - 1][1] - half[1]) / (em[em.length - 1][0] - half[0]), 4)]);
+  }
+  tables.push({ title: "r4: final regret (eps-greedy, UCB1, Thompson), best-arm share %, slope predicted and measured (seed 1)", head: ["T", "gap", "eps", "runs", "eps-greedy", "UCB1", "Thompson", "best% eps", "best% UCB", "best% TS", "slope predicted", "slope measured"], rows: r4rows });
+  // r5
+  const r5rows: Row[] = [];
+  for (const [sigmaE, demos, rounds, seed] of [[0, 1, 2, 5], [0, 1, 0, 5], [0, 1, 1, 5], [0, 1, 5, 5], [0.2, 1, 2, 5], [0.4, 1, 2, 5], [0, 8, 2, 5], [0, 1, 2, 6], [0, 1, 2, 7]] as const) {
+    const r = rl.imitation({ sigmaE, rounds, seed, demos });
+    r5rows.push([sigmaE, demos, rounds, seed, `${Math.round(100 * r.BC.crash)} %`, `${Math.round(100 * r.DAG.crash)} %`, `${Math.round(100 * r.EX.crash)} %`, r.nData, r.nAgg]);
+  }
+  tables.push({ title: "r5-dagger: crashed share in 40 test drives (behaviour cloning, DAgger, expert)", head: ["expert noise", "demos", "rounds", "seed", "BC", "DAgger", "expert", "labels BC", "labels DAgger"], rows: r5rows });
+  const btrows: Row[] = [];
+  for (const [M, flip, seed] of [[120, 0.1, 4], [10, 0.1, 4], [2000, 0.1, 4], [2000, 0, 4], [2000, 0.4, 4]] as const) {
+    const pairs = rl.btData(rl.BT_TRUE, M, flip, seed), fit = rl.btFit(6, pairs);
+    let ok = 0, all = 0;
+    for (let i = 0; i < 6; i++) for (let j = i + 1; j < 6; j++) { all++; if (Math.sign(fit.r[j] - fit.r[i]) === Math.sign(rl.BT_TRUE[j] - rl.BT_TRUE[i])) ok++; }
+    const mT = rl.BT_TRUE.reduce((a: number, b: number) => a + b, 0) / 6;
+    btrows.push([M, flip, seed, `${ok} of ${all}`, f(fit.ll / M), fit.r.map((v: number) => f(v, 2)).join(" "), rl.BT_TRUE.map((v: number) => f(v - mT, 2)).join(" "), f((Math.max(...fit.r) - Math.min(...fit.r)) / (Math.max(...rl.BT_TRUE) - Math.min(...rl.BT_TRUE)), 2)]);
+  }
+  tables.push({ title: "r5-bt: pairs in the right order, log-likelihood per comparison, fitted vs true (centred), spread ratio", head: ["comparisons", "label noise", "seed", "pairs ok", "ll/comp", "fitted", "true (centred)", "spread/true"], rows: btrows });
+  // r6
+  const tree = rl.gameTree();
+  const r6rows: Row[] = [];
+  for (const seed of [1, 2, 3]) for (const [iters, c] of [[12, 1.4], [20, 1.4], [40, 1.4], [300, 1.4], [40, 0], [40, 2.5]] as const) {
+    const res = rl.mcts(tree, iters, c, seed);
+    const kids = tree[0].kids;
+    const most = kids.reduce((b: number, k: number) => (res.after.N[k] > res.after.N[b] ? k : b), kids[0]);
+    r6rows.push([seed, iters, c, tree[most].name, kids.map((k: number) => `${tree[k].name} N=${res.after.N[k]} Q=${res.after.N[k] ? f(res.after.W[k] / res.after.N[k], 2) : "-"}`).join("; ")]);
+  }
+  tables.push({ title: "r6: root moves after n iterations (most visited first column) and random play's rating of b and c", head: ["seed", "iterations", "c", "most visited", "root children"], rows: r6rows });
+  tables.push({ title: "r6: random play and minimax", head: ["move", "random play", "minimax (1 = A wins)"], rows: tree[0].kids.map((k: number) => [tree[k].name, f(rl.randomValue(tree, k), 3), rl.minimax(tree, k)]) });
+  // s1
+  const c7 = sy.trainingCost({ N: 7e9, D: 2e12, prec: "mixed", opt: "adamw", gpu: "H100", mfu: 0.4, gpus: 1000, ckpt: false });
+  tables.push({ title: "s1: 7B model, 2T tokens, H100 at 40 % MFU, 1,000 GPUs", head: ["quantity", "value"], rows: [["6ND FLOPs", c7.flops.toExponential(3)], ["GPU-days", f(c7.gpuDays, 0)], ["wall clock on 1,000 GPUs (days)", f(c7.wallSeconds / 86400, 2)], ["tokens/s per GPU", f(c7.tokensPerGpuPerSecond, 0)], ["bytes per parameter", c7.bytesPerParam], ["model state GB", f(c7.stateTotal / 1e9, 1)], ["activations GB (1 sequence)", f(c7.activations / 1e9, 1)], ["layers x width", `${c7.layers} x ${c7.width} (${c7.shapeName})`], ["attention share at 4k", f(100 * c7.attnShare, 1) + " %"], ["GPUs' worth of memory (90 % usable)", c7.gpusNeeded]] });
+  const alt = (prec: string, opt: string) => sy.stateBytes(prec, opt).reduce((a: number, b: { b: number }) => a + b.b, 0);
+  tables.push({ title: "s1: bytes per parameter", head: ["mixed AdamW", "mixed SGD+momentum", "mixed plain SGD", "fp32 AdamW"], rows: [[alt("mixed", "adamw"), alt("mixed", "sgdm"), alt("mixed", "sgd"), alt("fp32", "adamw")]] });
+  // s2
+  const fu = sy.fusion(4, 2 ** 27, sy.GPUS.H100);
+  tables.push({ title: "s2: four ops on 2^27 elements, H100", head: ["quantity", "value"], rows: [["bytes unfused", sy.bytesH(fu.unfusedBytes)], ["bytes fused", sy.bytesH(fu.fusedBytes)], ["time unfused", sy.dur(fu.unfusedTime)], ["time fused", sy.dur(fu.fusedTime)], ["speed-up", f(fu.unfusedTime / fu.fusedTime, 2) + "x"], ["fused FLOP/B", f(fu.fusedIntensity, 2)], ["ridge FLOP/B", f(sy.GPUS.H100.bf16 / sy.GPUS.H100.bw, 0)]] });
+  // s3
+  const bf = ff.encode(0.1, ff.FORMATS.bf16), f16 = ff.encode(0.1, ff.FORMATS.fp16), e4 = ff.encode(0.1, ff.FORMATS.e4m3);
+  const bits = (e: { field: number; mant: number }, F: { E: number; M: number }) => `0 ${e.field.toString(2).padStart(F.E, "0")} ${e.mant.toString(2).padStart(F.M, "0")}`;
+  tables.push({ title: "s3: 0.1 in three formats", head: ["format", "bits (sign exponent mantissa)", "stored value", "relative error"], rows: [["bf16", bits(bf, ff.FORMATS.bf16), String(bf.value), (Math.abs(bf.value - 0.1) / 0.1).toExponential(2)], ["fp16", bits(f16, ff.FORMATS.fp16), String(f16.value), (Math.abs(f16.value - 0.1) / 0.1).toExponential(2)], ["fp8 e4m3", bits(e4, ff.FORMATS.e4m3), String(e4.value), (Math.abs(e4.value - 0.1) / 0.1).toExponential(2)]] });
+  const g16 = ff.gradientShares(ff.FORMATS.fp16, 0), g16s = ff.gradientShares(ff.FORMATS.fp16, 12), gb = ff.gradientShares(ff.FORMATS.bf16, 0);
+  tables.push({ title: "s3: gradient shares (zero or overflow / subnormal / normal) and answers", head: ["what", "value"], rows: [["fp16, loss scale 1", `${f(100 * g16.zeroOrOverflow, 1)} / ${f(100 * g16.subnormal, 1)} / ${f(100 * g16.normal, 1)} %`], ["fp16, loss scale 2^12", `${f(100 * g16s.zeroOrOverflow, 1)} / ${f(100 * g16s.subnormal, 1)} / ${f(100 * g16s.normal, 1)} %`], ["bf16, loss scale 1", `${f(100 * gb.zeroOrOverflow, 1)} / ${f(100 * gb.subnormal, 1)} / ${f(100 * gb.normal, 1)} %`], ["e1: largest finite fp16", ff.maxFinite(ff.FORMATS.fp16)], ["e2: bf16 spacing at 1 (2^-M)", ff.limits(ff.FORMATS.bf16).eps], ["e4m3 max", ff.maxFinite(ff.FORMATS.e4m3)], ["e5m2 max", ff.maxFinite(ff.FORMATS.e5m2)], ["fp16 smallest subnormal", ff.limits(ff.FORMATS.fp16).minSub]] });
+  // s4
+  const bub: Row[] = [];
+  for (const [p, m] of [[4, 8], [4, 4], [8, 8], [8, 32], [2, 1], [16, 8]] as const) for (const k of ["gpipe", "1f1b"] as const) { const r = sy.pipeline(p, m, k); bub.push([p, m, k, f(100 * r.bubble, 2) + " %", f(100 * sy.bubbleFormula(p, m), 2) + " %", r.T]); }
+  tables.push({ title: "s4: simulated bubble against (p-1)/(m+p-1)", head: ["p", "m", "schedule", "simulated", "formula", "makespan"], rows: bub });
+  const plan = sy.parallelPlan({ N: 70e9, dp: 8, tp: 4, pp: 4, m: 8, zero: 1, sched: "1f1b" });
+  tables.push({ title: "s4: the default plan (70B, DP 8, TP 4, PP 4, 8 micro-batches, ZeRO 1, 1F1B)", head: ["quantity", "value"], rows: [["GPUs", plan.gpus], ["weights", sy.bytesH(plan.weights)], ["gradients", sy.bytesH(plan.gradients)], ["optimiser", sy.bytesH(plan.optimiser)], ["activations", sy.bytesH(plan.activations)], ["total", sy.bytesH(plan.total)], ["DP bytes", sy.bytesH(plan.dpBytes)], ["TP bytes", sy.bytesH(plan.tpBytes)], ["PP bytes", sy.bytesH(plan.ppBytes)]] });
+  // s5
+  const crawl = mh.makeCrawl();
+  const np = mh.nearPairsWithAndWithoutExtraction(crawl);
+  const pr = mh.runPipeline(crawl, mh.DEFAULT_SETTINGS);
+  tables.push({ title: "s5: the crawl with all stages on, and near pairs with and without text extraction (threshold 0.70, 128 hashes)", head: ["stage", "documents", "words"], rows: pr.counts.map((c: { name: string; docs: number; words: number }) => [c.name, c.docs, c.words]) });
+  tables.push({ title: "s5: near-duplicate pairs", head: ["extraction", "pairs truly >= 0.70", "flagged"], rows: [["on", np.withExtraction.truePairs, np.withExtraction.flagged], ["off", np.withoutExtraction.truePairs, np.withoutExtraction.flagged], ["bands x rows at 128 hashes, thr 0.7", `${pr.near.bands.b} x ${pr.near.bands.r} (midpoint ${f(pr.near.bands.at, 2)})`, ""], ["masked emails/phones", pr.masked, ""]] });
+  const hrows: Row[] = [];
+  for (const k of [16, 64, 128, 256]) { const r = mh.runPipeline(crawl, { ...mh.DEFAULT_SETTINGS, k }); hrows.push([k, `${r.near.bands.b} x ${r.near.bands.r}`, r.near.truePairs, r.near.found, r.near.truePairs - r.near.agree, r.near.found - r.near.agree, r.kept]); }
+  tables.push({ title: "s5: hashes against missed pairs and false alarms (threshold 0.70)", head: ["hashes", "bands x rows", "true pairs", "flagged", "missed", "false alarms", "pages kept"], rows: hrows });
+  // s6
+  const o23 = sy.optimum(sy.TRUE_LAW, 1e23);
+  const G = ((0.34 * 406.4) / (0.28 * 410.7)) ** (1 / 0.62);
+  const runs = sy.makeRuns(1, 0.005), fit = sy.fitLaw(runs), fo = sy.optimum(fit, 1e23);
+  const fitSmall = sy.fitLaw(runs.filter((r: { bi: number }) => r.bi <= 1)), fitBig = sy.fitLaw(runs.filter((r: { bi: number }) => r.bi >= 3));
+  const row = (name: string, ft: { a: number; b: number; E: number } | null) => { if (!ft) return [name, "no fit", "", "", ""]; const o = sy.optimum(ft, 1e23); return [name, `${f(ft.a)}, ${f(ft.b)}`, f(ft.E, 2), sy.count(o.N), `${f(100 * (o.N / o23.N - 1), 1)} %`]; };
+  tables.push({ title: "s6: the true law at C = 1e23 (answers e1, e2) and the fit at the defaults (noise 0.5 %, seed 1)", head: ["what", "alpha, beta", "E", "N* at 1e23", "error in N*"], rows: [["true law", "0.340, 0.280", "1.69", `${o23.N.toExponential(4)} (G = ${f(G, 4)})`, ""], ["D*/N* at 1e23", f(o23.D / o23.N, 2), "", `D* = ${o23.D.toExponential(4)}`, ""], row("all 35 runs", fit), row("two smallest budgets", fitSmall), row("two largest budgets", fitBig), [`optimum from fit: N* ${fo.N.toExponential(3)}`, "", "", "", ""]] });
+  return tables;
+}
+
 /** Stage-specific probes, added by each stage before it adapts the text that quotes them. */
 const probes: Record<string, () => Table[] | Promise<Table[]>> = {
   S0: () => [model()],
   S1: () => s1(),
   S2: () => s2(),
   S3: () => s3(),
-  // S4: () => [ ...s1 6ND days, r1 values after 1 and 5 sweeps, r4 regret, s3 bf16 of 0.1 ],
+  S4: () => s4(),
   // S5: () => [ ...m5 alpha-bar at step 500, p2 vote curve, p5 verdict flips ],
   // S6: () => [ ...w1 neuron count, w3 patch matrix, w4 blocks kept at Q4 vs Q8 ],
 };

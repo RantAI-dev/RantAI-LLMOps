@@ -57,7 +57,7 @@ export default function E5Serve() {
       caption="Decoding one token means reading every weight out of memory. Reading them once for eight conversations instead of eight times is the whole of batched serving — and sharing the cache of a common prefix means the prompt is only processed once. *The timeline is drawn to stated per-token costs, not measured ones.*"
     >
       <div ref={root} className="space-y-3">
-        <div className="grid gap-x-6 gap-y-2 md:grid-cols-3">
+        <div className="grid items-center gap-x-6 gap-y-2 md:grid-cols-[minmax(0,1fr)_auto_auto]">
           <Slider label="conversations" value={users} min={1} max={8} step={1} digits={0} onChange={setUsers} labelWidth="w-28" />
           <Check label="one batched pass" checked={batch} onChange={setBatch} />
           <Check label="share the system prompt" checked={share} onChange={setShare} />

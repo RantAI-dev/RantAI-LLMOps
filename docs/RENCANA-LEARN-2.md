@@ -390,3 +390,68 @@ What the next stage must know:
 - Pitfalls hit: JSX line breaks swallow a space before an inline element (use a template string, g9); a range input with a fractional step
   needs a value on a step (`fill("4.5")`); accessible names of sliders include the output value (match with a regex in tests); libs imported
   by probe scripts must avoid TS-only syntax (enums, parameter properties).
+
+## 11. S4 result (tracks R and S, r1 to s6)
+
+Done and committed: twelve lessons (r1 to r6, s1 to s6) converted from the original text and adapted (each `EDITS:` header lists what changed),
+thirteen figures (r1-grid, r2-qlearn, r3-pg, r4-race, r5-dagger, r5-bt, r6-mcts, s1-cost, s2-fuse, s3-formats, s4-plan, s5-crawl, s6-fit; `rl-grid.tsx`
+holds the grid drawing r1 and r2 share and is not a figure), three libs written from the formulas (`lib/rl.ts`, `lib/minhash.ts`, `lib/floatfmt.ts`) plus
+`lib/systems.ts` (training cost, GPU table, fusion, pipeline schedules, parallel plan, scaling-law fit), `track-rs.test.ts` (27 tests), 47 new exercise
+formulas, learn-demo L27 (and every lesson of tracks A to G, R, S in L14), `/learn/r1` and `/learn/s1` in demo-smoke, and an `S4` probe in
+`scripts/learn/probe-stage2.mts`. Catalog: 68 lessons available, search index 105.6 KB (68 lessons).
+Gates: tsc clean (also without `.next/types`); `eslint . --ignore-pattern 'deployer/**'` 0 errors / 8 old warnings (plain `eslint .` also lints
+`deployer/*.cjs`, 18 errors in files this stage did not touch); vitest 234 files / 3043 tests (S3: 233 / 2895); `check:vercel` OK; default and demo builds
+OK (demo last; `DOCKER_BUILD=1` not run, scope change); Playwright demo-smoke + learn-demo 73 passed on the demo build. First-load gzip of `/learn`,
+`/learn/[lessonId]` 343.6 KiB (module scripts; dashboard 332.7; limit 345; noModule 38.6 extra). Every new figure chunk is 7.5 to 9.9 KiB gzip.
+**The online citation check of the r and s readings was not run; it is deferred to the one batch after S6.**
+
+What the next stage must know:
+- **Adaptation rules held.** All text is verbatim from the converter except where an `EDITS:` line says otherwise. Numbers the text states were re-measured on
+  our own libs; where a number did not reproduce, the text follows ours: r2 "ε = 0 leaves cells unvisited" was false in our agent and became a neutral sentence;
+  s5 "pairs truly above 0.7 fall from 28 to 3" became 18 to 3 (our crawl, fixed seed); s6 "10 / 36 / 30 %" became 10 / 37 / 22 % (30 noise draws); s6 "every model
+  runs over-trained" became "many widely used small models are deliberately over-trained"; s6 "three times larger" became "several times larger"; the A100 shared
+  memory per SM is 164 KB (the first draft had 192). Default seeds were chosen so the text's claims hold on screen: r2 seed 7, r5-dagger seed 7 (seed 5 showed
+  no behaviour-cloning crash), r6 seed 17 (seed 1 made b the most visited at 12 iterations; the text says c). **The lessons' Python snippets (r1 0.206 after
+  29 sweeps, r3 0.58 / 0.015, r4 232 / 199 / 38, r6 12 / 273 / 15, b Q 0.95) could not be re-run: the environment has no numpy. They are marked in each header
+  as "(note, not an edit)". Our own libs reproduce r4 as 232.5 / 190.3 / 44.5 and r6 (300 iterations, seed 1) as 12 / 272 / 16.**
+- **The four hand-computed answers** (the converter had left NaN): s3 e1 = (2 − 2⁻¹⁰) × 2¹⁵ = 65504, s3 e2 = 2⁻⁷ = 0.0078125, s6 e1 = G (C/6)^(β/(α+β)) with
+  G = 1.3447 gives N* = 1.4598 × 10¹⁰ parameters at C = 10²³, s6 e2 = C / (6 N*²) = 78.2 tokens per parameter. The formulas use `maxFinite(FORMATS.fp16)`,
+  `limits(FORMATS.bf16).eps` and `optimum(TRUE_LAW, 1e23)`. The other 43 formulas are hand-derived from the prompt (r1 0.9³, r3 variances from the two outcomes, s4 ring
+  2·(7/8)·2.6 GB, …) and agree with the stored answers.
+- **Probe numbers** (controls at the figure defaults unless stated; all from our libs): r1 γ 0.9, slip 0.2, step −0.04: Q(S, ·) after k sweeps = −0.040 (k 0), −0.076 (1),
+  −0.187 (5), at 6 sweeps up −0.048 / right −0.047 / down, left −0.191, V7(S) = −0.047; the largest change falls 0.792 to 0.221 (bound 0.520) to 0.177; 60 sweeps max V 0.206.
+  r2 seed 7: 50 episodes mean return 0.005, optimal 0.646, greedy = optimal in 12 of 16; 500 episodes 0.614; SARSA 500 0.641. r3 σ 0.3, seed 3: N 8, offset 2: variance
+  0.622 vs 0.017 (37.6×); offset 5: 2.948 vs 0.017 (178×). r4 T 10,000, gap 0.2, ε 0.1, 12 runs, seed 1: regret ε-greedy 232.5, UCB1 190.3, Thompson 44.5 (UCB1 < ε-greedy at
+  the default; at T 1,000 it reverses: ε-greedy 34.3, UCB1 78.9, Thompson 30.0). r5 seed 7: behaviour cloning crashes 60 %, DAgger 0 %, expert 0 %; BT 120 comparisons,
+  flip 10 %: 14 of 15 pairs, log-lik −0.620, spread 0.63. r6 seed 17: 12 iterations N a/b/c = 3/4/5, 20: 4/10/6, 40: 5/27/8; random play rates a/b/c 0.25 / 0.50 / 0.667.
+  s1 7B, 2T, H100, 40 % MFU: 6ND 8.4 × 10²² FLOPs, 2,458 GPU-days, **2.46 days on 1,000 H100s** (the slider offers 1,024: 2.40 days = exercise e3), 16 B per parameter
+  (112 GB state), 130 GB with activations of one sequence, 2 GPUs' worth. s2 four ops on 2²⁷ elements, H100: 2.28 GB / 697 µs unfused, 671 MB / 204 µs fused, 3.4×.
+  s3 bf16 0.1 = `0 01111011 1001101` = 0.10009765625; fp16 `0 01011 1001100110`; e4m3 max 448, e5m2 max 57344; fp16 without loss scaling: 17.6 % of gradients
+  zero, 80.3 % subnormal, 2.1 % normal; at 2¹² none lost; bf16 all normal. s4 the simulated bubble equals (p − 1)/(m + p − 1) for GPipe and 1F1B in every case tried (p 4,
+  m 8: 27.3 %; m 4: 42.9 %); default plan (70B, DP 8, TP 4, PP 4, m 8, ZeRO-1, 1F1B): 128 GPUs, 67.0 GB per GPU. s5 funnel 360 → 318 → 232 → 198 → 176 → 170 → 165 → 149 → 147;
+  18 near pairs truly ≥ 0.70 (16 flagged) with extraction, 3 (4 flagged) without; 16 × 8 bands, midpoint 0.71; 11 masked. s6 G = 1.3447, N* 14.6B, D* 1.14T, D*/N* 78.2;
+  fit at defaults (noise 0.5 %, seed 1): α 0.354, β 0.282, N* 13.2B (−9.6 %); two smallest budgets −31 %; two largest −24 %.
+- **Hardware table (F2).** A100 80 GB 312 / 156 TFLOP/s bf16 / tf32 dense and 2.039 TB/s, H100 SXM 989 / 495 and 3.35 TB/s, B200 2,250 / 1,100 dense and 8 TB/s
+  (192 GB of HBM3e; the 8-GPU HGX board quotes 180 GB usable per GPU, noted in a comment). Checked from memory against vendor datasheets, **not fetched this stage**.
+- Figure heights at 1440 px are in `ids.ts` (r1 755, r2 761, r3 607, r4 806, r5-dagger 706, r5-bt 752, r6 670, s1 905, s2 798, s3 797, s4 980, s5 1128, s6 868;
+  also e4 748 and f3 878 after the fix below).
+- Controls follow the original's labels. `controls.tsx` gained `Slider.format` (readout of a log slider) and `Seg` (a labelled row of buttons).
+- **The four fixes from the S2 + S3 browser test.**
+  1. g1 / g11 caption "clipped": **not reproducible as a layout fault.** The figure frame has no fixed height (`FIGURE_HEIGHTS` only sets the skeleton and the error box);
+     measured in Chromium at 1440 × 900 and 1440 × 1300, light and dark, both variants: `figcaption.scrollHeight == clientHeight`, the caption ends inside the figure, and a
+     viewport screenshot shows all of it. The cut seen in element screenshots is the screenshot: the page scrolls inside a `h-dvh` container, and an element taller than the
+     visible area (g1 1033 px, g11 881 px, from y = 60) is captured only down to the viewport edge. Left as it is; L27 now asserts the caption is whole for g1 and g11 in both
+     themes so a real clip would fail.
+  2. "Moonlight 16B-A3B" label under a dot: real. Name placement now also avoids every dot (their own aside) and tries the left of the dot when the right is taken; L27 asserts
+     no name box meets a dot in g1 and g11, light and dark.
+  3. e4 "tokens drafted" track "almost invisible": the colour is fine (the shared `Slider` track draws well in the dark theme, the `run` slider beside it proves it); the cause was width.
+     In a three-column row the track was about 20 px, so only the thumb showed. e4 is now two columns (the acceptance toggle on its own row). The same squeeze was found by
+     measuring every range input on all 68 lessons: f3 31 px and e5 42 px, both widened (f3 211, e5 146, e4 163); e1 (74) and g3 (83) left. L27 asserts the e4 tracks are over 100 px.
+  4. Search: the list was cut at 8 results. `searchLessons` now returns up to 40 (`SEARCH_LIMIT`; the dropdown already scrolls). `search-index.test.ts` again asserts that c1, c2 and c3 all
+     come up for "attention", and that there are more than 8 hits. L27 checks the same in the browser. The index limit in the slimness test (120 KB) is at 105.6 KB; the next stage
+     may need to raise it or trim sentences.
+- `lesson-markdown.test.tsx` used R3 as its "planned lesson" example; it now uses M3 (still planned).
+- Pitfalls: `*/` inside a header comment ends it (`D*/N*` in an EDITS line broke s6; write "D over N"); `useMemo(reference, [])` fails the React compiler lint rule (use an inline function);
+  `reduce` over a `readonly [..] as const` tuple needs `reduce<number>`; python edit helpers must replace every occurrence (s5 had "28 to 3" twice).
+- Not done / unverified: online citation check of the r and s readings (deferred, one batch after S6); the numbers in the lessons' Python snippets (no numpy here); hardware figures (F2) from memory;
+  `DOCKER_BUILD=1` build; keyboard-only and touch passes on the new figures (only pointer, in the browser).

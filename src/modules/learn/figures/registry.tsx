@@ -298,4 +298,56 @@ export const FIGURES: Record<FigureId, ComponentType<FigureProps>> = {
     ssr: false,
     loading: () => <Skeleton id="g10-sealion" />,
   }),
+  "r1-grid": dynamic(() => import("@/modules/learn/figures/r1-grid"), {
+    ssr: false,
+    loading: () => <Skeleton id="r1-grid" />,
+  }),
+  "r2-qlearn": dynamic(() => import("@/modules/learn/figures/r2-qlearn"), {
+    ssr: false,
+    loading: () => <Skeleton id="r2-qlearn" />,
+  }),
+  "r3-pg": dynamic(() => import("@/modules/learn/figures/r3-pg"), {
+    ssr: false,
+    loading: () => <Skeleton id="r3-pg" />,
+  }),
+  "r4-race": dynamic(() => import("@/modules/learn/figures/r4-race"), {
+    ssr: false,
+    loading: () => <Skeleton id="r4-race" />,
+  }),
+  "r5-dagger": dynamic(() => import("@/modules/learn/figures/r5-dagger"), {
+    ssr: false,
+    loading: () => <Skeleton id="r5-dagger" />,
+  }),
+  "r5-bt": dynamic(() => import("@/modules/learn/figures/r5-bt"), {
+    ssr: false,
+    loading: () => <Skeleton id="r5-bt" />,
+  }),
+  "r6-mcts": dynamic(() => import("@/modules/learn/figures/r6-mcts"), {
+    ssr: false,
+    loading: () => <Skeleton id="r6-mcts" />,
+  }),
+  "s1-cost": dynamic(() => import("@/modules/learn/figures/s1-cost"), {
+    ssr: false,
+    loading: () => <Skeleton id="s1-cost" />,
+  }),
+  "s2-fuse": dynamic(() => import("@/modules/learn/figures/s2-fuse"), {
+    ssr: false,
+    loading: () => <Skeleton id="s2-fuse" />,
+  }),
+  "s3-formats": dynamic(() => import("@/modules/learn/figures/s3-formats"), {
+    ssr: false,
+    loading: () => <Skeleton id="s3-formats" />,
+  }),
+  "s4-plan": dynamic(() => import("@/modules/learn/figures/s4-plan"), {
+    ssr: false,
+    loading: () => <Skeleton id="s4-plan" />,
+  }),
+  "s5-crawl": dynamic(() => import("@/modules/learn/figures/s5-crawl"), {
+    ssr: false,
+    loading: () => <Skeleton id="s5-crawl" />,
+  }),
+  "s6-fit": dynamic(() => import("@/modules/learn/figures/s6-fit"), {
+    ssr: false,
+    loading: () => <Skeleton id="s6-fit" />,
+  }),
 };

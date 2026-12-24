@@ -6,9 +6,12 @@ import { encodeTrace, trainBpe, wordCounts } from "@/modules/learn/lib/bpe";
 import { activeFraction, bitsPerWeight, effectiveB, expectedTokens, loopWalk, parseCatalog, slidingKeep } from "@/modules/learn/lib/catalog";
 import { buildNgram, continuations } from "@/modules/learn/lib/ngram";
 import { sigmoid, sigmoidSlope } from "@/modules/learn/lib/activations";
+import { FORMATS, limits, maxFinite } from "@/modules/learn/lib/floatfmt";
 import { judge } from "@/modules/learn/lib/judge";
+import { candidateProbability } from "@/modules/learn/lib/minhash";
 import { passAtK } from "@/modules/learn/lib/rlvr";
 import { Net } from "@/modules/learn/lib/nn";
+import { TRUE_LAW, bubbleFormula, optimum } from "@/modules/learn/lib/systems";
 import { lrAt } from "@/modules/learn/lib/schedule";
 import { crossEntropy, softmax } from "@/modules/learn/lib/softmax";
 
@@ -370,6 +373,98 @@ const FORMULAS: Record<string, () => number> = {
   // g11: share of the snapshot's models whose licence class is not open; the Llama monthly-active-user threshold
   "g11/e1": () => (100 * snapshot.models.filter((m) => m.licence_class !== "open").length) / snapshot.models.length,
   "g11/e2": () => 700e6,
+  // r1 e1: gamma^3 times the +1 paid on the fourth move
+  "r1/e1": () => 0.9 ** 3 * 1,
+  // r1 e2: slip 0.2 -> 0.8 right (enters the goal, +1), 0.1 up (wall: stays, 0.5), 0.1 down (0.4)
+  "r1/e2": () => 0.8 * 1 + 0.1 * 0.9 * 0.5 + 0.1 * 0.9 * 0.4,
+  // r1 e3: smallest k with 0.9^k < 0.01
+  "r1/e3": () => Math.ceil(Math.log(0.01) / Math.log(0.9)),
+  // r2 e1-e4: TD(0), Q-learning, SARSA, Monte Carlo return
+  "r2/e1": () => 0.5 + 0.1 * (-0.04 + 0.9 * 0.7 - 0.5),
+  "r2/e2": () => 0.2 + 0.5 * (0 + 0.9 * Math.max(0.5, 0.1, 0.3, 0) - 0.2),
+  "r2/e3": () => 0.2 + 0.5 * (0 + 0.9 * 0.1 - 0.2),
+  "r2/e4": () => -0.04 - 0.04 * 0.9 - 0.04 * 0.81 + 0.729,
+  // r3 e1: pi1 (mu1 - J) with J = 0.7
+  "r3/e1": () => 0.7 * (1 - 0.7),
+  // r3 e2: reward 5 times (1{a=1} - pi1) for action 2
+  "r3/e2": () => 5 * (0 - 0.7),
+  // r3 e3, e4: variance of the one-sample estimate, without and with the baseline 5.7
+  "r3/e3": () => {
+    const est = [6 * (1 - 0.7), 5 * (0 - 0.7)];
+    const pr = [0.7, 0.3];
+    const m = est[0] * pr[0] + est[1] * pr[1];
+    return est[0] ** 2 * pr[0] + est[1] ** 2 * pr[1] - m * m;
+  },
+  "r3/e4": () => {
+    const est = [(6 - 5.7) * (1 - 0.7), (5 - 5.7) * (0 - 0.7)];
+    const pr = [0.7, 0.3];
+    const m = est[0] * pr[0] + est[1] * pr[1];
+    return est[0] ** 2 * pr[0] + est[1] ** 2 * pr[1] - m * m;
+  },
+  // r3 e5: delta0 + (gamma lambda) delta1 + (gamma lambda)^2 delta2
+  "r3/e5": () => 0.5 + 0.72 * -0.2 + 0.72 ** 2 * 0.3,
+  // r4 e1: sum of pulls times gap
+  "r4/e1": () => 70 * 0 + 20 * 0.1 + 10 * 0.3,
+  // r4 e2: mean + sqrt(2 ln t / n)
+  "r4/e2": () => 0.5 + Math.sqrt((2 * Math.log(100)) / 10),
+  // r4 e3: eps times the mean gap over the five arms times T
+  "r4/e3": () => 0.1 * ((0 + 0.1 + 0.15 + 0.2 + 0.25) / 5) * 10000,
+  // r4 e4: Beta(8, 4) mean
+  "r4/e4": () => (1 + 7) / (1 + 7 + 1 + 3),
+  // r5 e1, e2: Bradley-Terry
+  "r5/e1": () => 1 / (1 + Math.exp(-1)),
+  "r5/e2": () => Math.log(0.8 / 0.2),
+  // r5 e3: pi* proportional to pi_ref exp(r / beta)
+  "r5/e3": () => {
+    const w = [0.5 * Math.exp(0), 0.3 * Math.exp(1), 0.2 * Math.exp(2)];
+    return w[2] / (w[0] + w[1] + w[2]);
+  },
+  // r5 e4: product of three ratios 0.8 / 0.5
+  "r5/e4": () => (0.8 / 0.5) ** 3,
+  // r5 e5: eps T (T + 1) / 2
+  "r5/e5": () => (0.002 * 50 * 51) / 2,
+  // r6 e1: Q + c sqrt(ln parent / n)
+  "r6/e1": () => 0.6 + 1.4 * Math.sqrt(Math.log(50) / 10),
+  // r6 e2: leaves (A, A), (A, A), (B, B)
+  "r6/e2": () => 2 / 3,
+  // r6 e3: 1 - 0.7^8
+  "r6/e3": () => 1 - 0.7 ** 8,
+  // s1 e1: 6 N D
+  "s1/e1": () => 6 * 7e9 * 2e12,
+  // s1 e2: 16 bytes per parameter
+  "s1/e2": () => (16 * 1.3e9) / 1e9,
+  // s1 e3: 6ND over 1,024 GPUs at 40 % of 989 TFLOP/s, in days
+  "s1/e3": () => (6 * 7e9 * 2e12) / (1024 * 989e12 * 0.4) / 86400,
+  // s1 e4: 2 m n k
+  "s1/e4": () => 2 * 2048 * 4096 * 4096,
+  // s2 e1: peak FLOP/s over bandwidth
+  "s2/e1": () => 989e12 / 3.35e12,
+  // s2 e2: 2 n^3 FLOPs over three n x n bf16 matrices
+  "s2/e2": () => (2 * 4096 ** 3) / (3 * 4096 ** 2 * 2),
+  // s2 e3: 2 bytes read + 2 written per element, once
+  "s2/e3": () => ((1e9 * 4) / 3.35e12) * 1000,
+  // s2 e4: B / (1 + 2B/d)
+  "s2/e4": () => 512 / (1 + (2 * 512) / 4096),
+  // s2 e5: four passes over s x s, 2 bytes each
+  "s2/e5": () => 4 * 8192 * 8192 * 2,
+  // s3 e1, e2: read from the format table of the lib; e3: smallest k with 3e-8 * 2^k >= 2^-14
+  "s3/e1": () => maxFinite(FORMATS.fp16),
+  "s3/e2": () => limits(FORMATS.bf16).eps,
+  "s3/e3": () => Math.ceil(Math.log2(2 ** -14 / 3e-8)),
+  // s4 e1-e4
+  "s4/e1": () => bubbleFormula(4, 16),
+  "s4/e2": () => 2 + 2 + 12 / 8,
+  "s4/e3": () => (16 * 7e9) / 64 / 1e9,
+  "s4/e4": () => 2 * (7 / 8) * (1.3e9 * 2),
+  // s5 e1: 80 / (120 + 100 - 80); e2: 1 - (1 - J^r)^b; e3: sqrt(J (1 - J) / k)
+  "s5/e1": () => 80 / (120 + 100 - 80),
+  "s5/e2": () => candidateProbability(0.7, 16, 8),
+  "s5/e3": () => Math.sqrt((0.5 * 0.5) / 128),
+  // s6 e1, e2: the closed-form optimum of the Chinchilla law; e3: C = 6 N (20 N); e4: 90 + 1 + 2 + 5 + 10
+  "s6/e1": () => optimum(TRUE_LAW, 1e23).N,
+  "s6/e2": () => optimum(TRUE_LAW, 1e23).D / optimum(TRUE_LAW, 1e23).N,
+  "s6/e3": () => Math.sqrt(5.76e23 / 120),
+  "s6/e4": () => 0.9 * 100 + 0.1 * (10 + 20 + 50 + 100),
 };
 
 describe("exercise answers", () => {

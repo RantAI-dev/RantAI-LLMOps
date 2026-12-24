@@ -289,7 +289,7 @@ test("L13 unknown and unreleased lessons are a 404", async ({ page }) => {
   }
 });
 
-test("L14 (a1 to a8, b1 to b5, c1 to c12, d1 to d9 and e1 to f4) every lesson renders without page errors, maths errors or empty figures", async ({ page }) => {
+test("L14 (every lesson of tracks A to G, R and S) every lesson renders without page errors, maths errors or empty figures", async ({ page }) => {
   const w = watch(page);
   await page.emulateMedia({ colorScheme: "light" });
   for (const [id, figs] of [
@@ -338,6 +338,29 @@ test("L14 (a1 to a8, b1 to b5, c1 to c12, d1 to d9 and e1 to f4) every lesson re
     ["f2", ["f2-lens"]],
     ["f3", ["f3-steer"]],
     ["f4", ["f4-calib"]],
+    ["g1", ["g1-catalogue"]],
+    ["g2", ["g2-shared", "g2-recipe"]],
+    ["g3", ["g3-sparse", "g3-routing"]],
+    ["g4", ["g4-cache"]],
+    ["g5", ["g5-hybrid"]],
+    ["g6", ["g6-loop"]],
+    ["g7", ["g7-ternary"]],
+    ["g8", ["g8-modes"]],
+    ["g9", ["g9-draft"]],
+    ["g10", ["g10-sealion"]],
+    ["g11", ["g1-catalogue"]],
+    ["r1", ["r1-grid"]],
+    ["r2", ["r2-qlearn"]],
+    ["r3", ["r3-pg"]],
+    ["r4", ["r4-race"]],
+    ["r5", ["r5-dagger", "r5-bt"]],
+    ["r6", ["r6-mcts"]],
+    ["s1", ["s1-cost"]],
+    ["s2", ["s2-fuse"]],
+    ["s3", ["s3-formats"]],
+    ["s4", ["s4-plan"]],
+    ["s5", ["s5-crawl"]],
+    ["s6", ["s6-fit"]],
   ] as const) {
     await open(page, `/learn/${id}`, false);
     for (const f of figs) {
@@ -1103,4 +1126,193 @@ test("L26 track G figures respond to their controls", async ({ page }) => {
   await expect(page.getByRole("link", { name: "Open Models" })).toHaveAttribute("href", "/models");
   await expectNoMathErrors(page);
   expect(w.pageErrors).toEqual([]);
+});
+
+/** The caption of a figure ends inside its frame: nothing is cut off at the bottom, whatever the colour scheme. */
+async function expectCaptionWhole(fig: Locator) {
+  const r = await fig.evaluate((el) => {
+    const cap = el.querySelector("figcaption")!;
+    const f = el.getBoundingClientRect();
+    const c = cap.getBoundingClientRect();
+    return { clipped: cap.scrollHeight > cap.clientHeight + 1, overflow: c.bottom - f.bottom, lines: Math.round(c.height / 24) };
+  });
+  expect(r.clipped, "the caption is not scrolled or cut inside its own box").toBe(false);
+  expect(r.overflow, "the caption ends inside the figure").toBeLessThanOrEqual(1);
+  expect(r.lines).toBeGreaterThan(0);
+}
+
+test("L27 track R and S figures respond to their controls, and the E-G fixes hold in both themes", async ({ page }) => {
+  const w = watch(page);
+  await page.emulateMedia({ colorScheme: "light" });
+
+  // R1: five sweeps of value iteration reproduce the numbers in the lesson
+  await open(page, "/learn/r1");
+  const grid = figure(page, "r1-grid");
+  await grid.scrollIntoViewIfNeeded();
+  await expect(grid.getByTestId("r1-readout")).toContainText("0.047");
+  await grid.getByRole("slider", { name: /sweeps/ }).fill("1");
+  await expect(grid.getByTestId("r1-readout")).toContainText("0.076");
+  await grid.getByRole("slider", { name: /sweeps/ }).fill("5");
+  await expect(grid.getByTestId("r1-readout")).toContainText("0.187");
+  await shot(page, "learn-27-r1-grid");
+
+  // R2: run more episodes and the greedy policy agrees with the optimal one in more cells
+  await open(page, "/learn/r2", false);
+  const q = figure(page, "r2-qlearn");
+  await q.scrollIntoViewIfNeeded();
+  await expect(q.getByTestId("r2-readout")).toContainText("12 of 16");
+  await q.getByRole("button", { name: "Run 50 episodes" }).click();
+  await expect(q.getByTestId("r2-readout")).toContainText("episodes run100");
+  await q.getByRole("button", { name: "Reset" }).click();
+  await expect(q.getByTestId("r2-readout")).toContainText("episodes run0");
+  await shot(page, "learn-27-r2-qlearn");
+
+  // R3: a baseline keeps the variance small when the rewards are shifted
+  await open(page, "/learn/r3", false);
+  const pg = figure(page, "r3-pg");
+  await pg.scrollIntoViewIfNeeded();
+  await expect(pg.getByTestId("r3-readout")).toContainText("37.6");
+  await pg.getByRole("slider", { name: /reward offset/ }).fill("5");
+  await expect(pg.getByTestId("r3-readout")).toContainText(/ratio1\d\d/);
+  await shot(page, "learn-27-r3-pg");
+
+  // R4: UCB1 loses less than epsilon-greedy at the defaults
+  await open(page, "/learn/r4", false);
+  const race = figure(page, "r4-race");
+  await race.scrollIntoViewIfNeeded();
+  const regrets = async () => {
+    const t = (await race.getByTestId("r4-readout").textContent()) ?? "";
+    return [...t.matchAll(/regret([\d.]+)/g)].map((m) => Number(m[1]));
+  };
+  await expect.poll(async () => (await regrets()).length).toBe(3);
+  const [eps, ucb, ts] = await regrets();
+  expect(ucb).toBeLessThan(eps);
+  expect(ts).toBeLessThan(ucb);
+  await shot(page, "learn-27-r4-race");
+
+  // R5: behaviour cloning crashes where DAgger does not; the Bradley-Terry fit gets the order right
+  await open(page, "/learn/r5", false);
+  const dag = figure(page, "r5-dagger");
+  await dag.scrollIntoViewIfNeeded();
+  await expect(dag.getByTestId("r5-readout")).toContainText("behaviour cloning60 %");
+  await expect(dag.getByTestId("r5-readout")).toContainText("DAgger0 %");
+  const bt = figure(page, "r5-bt");
+  await bt.scrollIntoViewIfNeeded();
+  await expect(bt.getByTestId("r5bt-readout")).toContainText("14 of 15");
+  await shot(page, "learn-27-r5-bt");
+
+  // R6: at 12 iterations the search would play c; with 40 it has moved to b, the minimax move
+  await open(page, "/learn/r6", false);
+  const mc = figure(page, "r6-mcts");
+  await mc.scrollIntoViewIfNeeded();
+  await expect(mc.getByTestId("r6-readout")).toContainText("c (most visited)");
+  await mc.getByRole("slider", { name: /iterations/ }).fill("40");
+  await expect(mc.getByTestId("r6-readout")).toContainText("b (most visited)");
+  await shot(page, "learn-27-r6-mcts");
+
+  // S1: 6ND for 7B on 2T tokens
+  await open(page, "/learn/s1", false);
+  const cost = figure(page, "s1-cost");
+  await cost.scrollIntoViewIfNeeded();
+  await expect(cost.getByTestId("s1-flops")).toContainText("8.40 × 10");
+  await expect(cost.getByTestId("s1-gpudays")).toContainText("2,458");
+  await cost.getByRole("button", { name: "A100" }).click();
+  await expect(cost.getByTestId("s1-gpudays")).not.toContainText("2,458");
+  await shot(page, "learn-27-s1-cost");
+
+  // S2: four fused ops move a quarter of the bytes; one op fused with itself gains nothing
+  await open(page, "/learn/s2", false);
+  const fuse = figure(page, "s2-fuse");
+  await fuse.scrollIntoViewIfNeeded();
+  await expect(fuse.getByTestId("s2-ledger")).toContainText("3.4×");
+  await fuse.getByRole("slider", { name: /ops in the chain/ }).fill("1");
+  await expect(fuse.getByTestId("s2-ledger")).not.toContainText("3.4×");
+  await shot(page, "learn-27-s2-fuse");
+
+  // S3: the bits of 0.1 in bf16 and in fp16, and what loss scaling does to fp16 gradients
+  await open(page, "/learn/s3", false);
+  const fmt = figure(page, "s3-formats");
+  await fmt.scrollIntoViewIfNeeded();
+  await fmt.getByRole("slider", { name: /^value/ }).fill("-1");
+  await expect(fmt.getByTestId("s3-bits")).toHaveText("0011110111001101");
+  await fmt.getByRole("button", { name: "fp16", exact: true }).click();
+  await expect(fmt.getByTestId("s3-bits")).toHaveText("0010111001100110");
+  await fmt.getByRole("slider", { name: /loss scale/ }).fill("0");
+  await expect(fmt.getByTestId("s3-shares")).toContainText("zero / overflow 17.6%");
+  await shot(page, "learn-27-s3-formats");
+
+  // S4: the bubble is (p-1)/(m+p-1)
+  await open(page, "/learn/s4", false);
+  const plan = figure(page, "s4-plan");
+  await plan.scrollIntoViewIfNeeded();
+  await expect(plan.getByTestId("s4-bubble")).toContainText("bubble 27.3%");
+  await plan.getByRole("slider", { name: /micro-batches/ }).fill("4");
+  await expect(plan.getByTestId("s4-bubble")).toContainText("bubble 42.9%");
+  await shot(page, "learn-27-s4-plan");
+
+  // S5: without text extraction the near-duplicates hide
+  await open(page, "/learn/s5", false);
+  const crawl = figure(page, "s5-crawl");
+  await crawl.scrollIntoViewIfNeeded();
+  await expect(crawl.getByTestId("s5-final")).toContainText("Kept 147 of 360");
+  await expect(crawl.getByTestId("s5-near")).toContainText("18 pairs truly");
+  await crawl.getByRole("checkbox", { name: "extract text" }).uncheck();
+  await expect(crawl.getByTestId("s5-near")).toContainText("3 pairs truly");
+  await shot(page, "learn-27-s5-crawl");
+
+  // S6: the fit with all runs is off by about 10 %; with the two smallest budgets, by much more
+  await open(page, "/learn/s6", false);
+  const fit = figure(page, "s6-fit");
+  await fit.scrollIntoViewIfNeeded();
+  await expect(fit.getByTestId("s6-verdict")).toContainText("-9.6%");
+  await fit.getByRole("button", { name: "Two smallest budgets" }).click();
+  await expect(fit.getByTestId("s6-verdict")).toContainText("-31%");
+  await shot(page, "learn-27-s6-fit");
+
+  // the E-G test found: the caption under the catalogue was reported cut off, a dot covered a name, a slider track vanished in the dark theme
+  for (const scheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+    for (const lesson of ["g1", "g11"]) {
+      await open(page, `/learn/${lesson}`, false);
+      const cat = figure(page, "g1-catalogue");
+      await cat.scrollIntoViewIfNeeded();
+      await expectCaptionWhole(cat);
+      // every dot is either clear of every name, or the name is not drawn: no name box meets a dot (their own excepted)
+      const clash = await cat.getByTestId("catalogue-plot").evaluate((svg) => {
+        const dots = [...svg.querySelectorAll("circle")].map((c) => ({ b: c.getBoundingClientRect(), t: c.querySelector("title")?.textContent ?? "" }));
+        const names = [...svg.querySelectorAll("text")].filter((t) => t.getAttribute("class")?.includes("text-[8.8px]"));
+        let n = 0;
+        for (const t of names) {
+          const r = t.getBoundingClientRect();
+          for (const d of dots) {
+            const x = Math.max(r.left, Math.min(d.b.left + d.b.width / 2, r.right));
+            const y = Math.max(r.top, Math.min(d.b.top + d.b.height / 2, r.bottom));
+            const dist = Math.hypot(d.b.left + d.b.width / 2 - x, d.b.top + d.b.height / 2 - y);
+            const own = d.t.startsWith((t.textContent ?? "") + ":");
+            if (!own && dist < d.b.width / 2 - 0.5) n++;
+          }
+        }
+        return n;
+      });
+      expect(clash, `names covered by a dot in ${lesson} (${scheme})`).toBe(0);
+    }
+    await open(page, "/learn/e4", false);
+    const spec = figure(page, "e4-spec");
+    await spec.scrollIntoViewIfNeeded();
+    const widths = await spec.locator('input[type="range"]').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().width));
+    expect(Math.min(...widths), `slider track widths in e4 (${scheme})`).toBeGreaterThan(100);
+    await shot(page, `learn-27-e4-${scheme}`);
+  }
+
+  // search: a broad word reaches every lesson that mentions it, and the list scrolls
+  await open(page, "/learn");
+  await page.getByTestId("learn-search").fill("attention");
+  const opts = page.getByRole("option");
+  await expect(opts.first()).toBeVisible();
+  expect(await opts.count()).toBeGreaterThan(8);
+  for (const code of ["C1", "C2", "C3"]) await expect(page.getByRole("listbox").getByText(code, { exact: true })).toHaveCount(1);
+
+  await expectNoMathErrors(page);
+  expect(w.pageErrors).toEqual([]);
+  expect(w.badResponses).toEqual([]);
 });

@@ -33,18 +33,34 @@ export default function G1Catalogue({ variant }: FigureProps) {
   const present = (Object.keys(keys) as (keyof typeof keys)[]).filter((k) => placed.some((m) => keyOf(m) === k));
   const cls = (m: Model) => (keys as Record<string, { cls: string }>)[keyOf(m)]?.cls ?? "fill-ink-faint";
   const radius = (m: Model) => 4 + 4 * Math.min(1, Math.max(0, Math.log10((m.context || 4096) / 4096) / 2.4));
-  // names go on biggest first, and only where they would not land on one already drawn
+  // names go on biggest first, and only where they would cover neither a name already drawn nor any dot (their own aside):
+  // right of the dot first, left of it when the right is taken
   const labels = useMemo(() => {
-    if (!names) return [] as { id: string; x: number; y: number; text: string }[];
-    const out: { id: string; x: number; y: number; text: string; w: number }[] = [];
+    type Label = { id: string; x: number; x0: number; y: number; text: string; w: number; end: boolean };
+    if (!names) return [] as Label[];
+    const dots = placed.map((m) => ({ id: m.id, cx: X(m.params_b), cy: Y(m.active_b ?? 0), r: radius(m) }));
+    const covers = (id: string, x0: number, x1: number, y: number) =>
+      dots.some((d) => {
+        if (d.id === id) return false;
+        const nx = Math.max(x0, Math.min(d.cx, x1));
+        const ny = Math.max(y - 5, Math.min(d.cy, y + 5));
+        return (d.cx - nx) ** 2 + (d.cy - ny) ** 2 < (d.r + 1.5) ** 2;
+      });
+    const out: Label[] = [];
     for (const m of [...placed].sort((a, b) => b.params_b - a.params_b)) {
       const text = m.name.replace(/ Instruct| IT$| Open$/i, "");
       const w = Math.min(NAME_MAX, text.length * 5);
-      const x = X(m.params_b) + radius(m) + 3;
+      const cx = X(m.params_b);
       const y = Y(m.active_b ?? 0);
-      if (x + w > BOX.x + BOX.w - 2) continue;
-      if (out.some((p) => Math.abs(p.y - y) < 11 && x < p.x + p.w + 4 && p.x < x + w + 4)) continue;
-      out.push({ id: m.id, x, y, text, w });
+      const free = (x0: number) => {
+        if (x0 < BOX.x + 2 || x0 + w > BOX.x + BOX.w - 2) return false;
+        if (out.some((p) => Math.abs(p.y - y) < 11 && x0 < p.x0 + p.w + 4 && p.x0 < x0 + w + 4)) return false;
+        return !covers(m.id, x0, x0 + w, y);
+      };
+      const right = cx + radius(m) + 3;
+      const left = cx - radius(m) - 3 - w;
+      if (free(right)) out.push({ id: m.id, x: right, x0: right, y, text, w, end: false });
+      else if (free(left)) out.push({ id: m.id, x: left + w, x0: left, y, text, w, end: true });
     }
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -116,7 +132,7 @@ export default function G1Catalogue({ variant }: FigureProps) {
                 </circle>
               ))}
               {labels.map((l) => (
-                <text key={l.id} x={l.x} y={l.y + 3} className="fill-ink-soft text-[8.8px]">
+                <text key={l.id} x={l.x} y={l.y + 3} textAnchor={l.end ? "end" : "start"} className="fill-ink-soft text-[8.8px]">
                   {l.text}
                 </text>
               ))}

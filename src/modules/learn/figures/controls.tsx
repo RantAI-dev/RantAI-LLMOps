@@ -22,6 +22,7 @@ export function Slider({
   digits = 2,
   className,
   labelWidth = "w-14",
+  format,
 }: {
   label: string;
   value: number;
@@ -32,6 +33,8 @@ export function Slider({
   digits?: number;
   className?: string;
   labelWidth?: string;
+  /** How the value reads in the readout (for a slider on a log scale or one that counts in thousands); the default is `fmt(value, digits)`. */
+  format?: (v: number) => string;
 }) {
   return (
     <label className={cn("flex items-center gap-2 text-[13px]", className)}>
@@ -45,7 +48,7 @@ export function Slider({
         onChange={(e) => onChange(Number(e.target.value))}
         className="h-1.5 min-w-0 flex-1 cursor-pointer accent-primary"
       />
-      <output className="w-12 shrink-0 text-right font-mono text-[12px] text-ink tabular-nums">{fmt(value, digits)}</output>
+      <output className={cn("shrink-0 text-right font-mono text-[12px] text-ink tabular-nums", format ? "w-20" : "w-12")}>{format ? format(value) : fmt(value, digits)}</output>
     </label>
   );
 }
@@ -98,6 +101,32 @@ export function Select<T extends string>({
         ))}
       </select>
     </label>
+  );
+}
+
+/** A labelled row of buttons of which exactly one is pressed (a segmented choice). */
+export function Seg<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+  labelWidth = "w-14",
+}: {
+  label: string;
+  value: T;
+  options: readonly { id: T; label: string }[];
+  onChange: (v: T) => void;
+  labelWidth?: string;
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={label}>
+      <span className={cn("shrink-0 text-[13px] text-ink-soft", labelWidth)}>{label}</span>
+      {options.map((o) => (
+        <FigButton key={o.id} pressed={value === o.id} onClick={() => onChange(o.id)}>
+          {o.label}
+        </FigButton>
+      ))}
+    </div>
   );
 }
 

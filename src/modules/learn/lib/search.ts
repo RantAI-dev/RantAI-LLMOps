@@ -13,6 +13,9 @@ export type SearchHit = {
   score: number;
 };
 
+/** Results a search returns. The list scrolls, so this is generous: a broad word like "attention" appears in a dozen lessons once the course is large. */
+export const SEARCH_LIMIT = 40;
+
 const tokens = (q: string) => q.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
 
 function snippetAround(text: string, terms: string[]): string {
@@ -32,7 +35,7 @@ function snippetAround(text: string, terms: string[]): string {
  * Ranks lessons for a query. Every word must appear somewhere in the lesson; a word in the title counts most, then
  * in a heading, then keywords and the blurb, then the body. Empty query returns nothing.
  */
-export function searchLessons(index: IndexedLesson[], query: string, limit = 8): SearchHit[] {
+export function searchLessons(index: IndexedLesson[], query: string, limit = SEARCH_LIMIT): SearchHit[] {
   const terms = tokens(query);
   if (terms.length === 0) return [];
   const hits: SearchHit[] = [];
