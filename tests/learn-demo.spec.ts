@@ -991,3 +991,116 @@ test("L25 track E and F figures respond to their controls", async ({ page }) => 
   await expectNoMathErrors(page);
   expect(w.pageErrors).toEqual([]);
 });
+
+test("L26 track G figures respond to their controls", async ({ page }) => {
+  const w = watch(page);
+  await page.emulateMedia({ colorScheme: "light" });
+
+  await open(page, "/learn/g1");
+  const cat = figure(page, "g1-catalogue");
+  await cat.scrollIntoViewIfNeeded();
+  await expect(cat.getByTestId("catalogue-plot").locator("circle")).toHaveCount(33);
+  await expect(cat.getByTestId("key-count-dense")).toHaveText("19");
+  await cat.getByRole("button", { name: "licence", exact: true }).click();
+  await expect(cat.getByTestId("key-count-open")).toHaveText("22");
+  await cat.getByRole("checkbox", { name: /datacentre/ }).check();
+  await expect(cat.getByTestId("catalogue-plot").locator("circle")).toHaveCount(29);
+  await cat.getByRole("combobox", { name: "inspect" }).selectOption("qwen3-4b");
+  await expect(cat.getByTestId("catalogue-detail")).toContainText("4.02 B total");
+  await shot(page, "learn-26-g1-catalogue");
+  await expect(page.getByRole("link", { name: "Open Models" })).toHaveAttribute("href", "/models");
+
+  await open(page, "/learn/g2", false);
+  const shared = figure(page, "g2-shared");
+  await shared.scrollIntoViewIfNeeded();
+  await shared.getByRole("slider", { name: /^Time/ }).fill("4.5");
+  await expect(shared.getByTestId("shared-stage")).toHaveCount(6);
+  const recipe = figure(page, "g2-recipe");
+  await recipe.scrollIntoViewIfNeeded();
+  await expect(recipe).toContainText("Qwen3 4B");
+  await recipe.getByRole("combobox", { name: "left" }).selectOption("kimi-k3");
+  await expect(recipe).toContainText("Kimi K3 License");
+  await shot(page, "learn-26-g2-recipe");
+
+  await open(page, "/learn/g3", false);
+  const sparse = figure(page, "g3-sparse");
+  await sparse.scrollIntoViewIfNeeded();
+  await expect(sparse.getByTestId("sparse-name")).toHaveCount(10);
+  await sparse.getByRole("button", { name: "by sparsity", exact: true }).click();
+  await expect(sparse.getByTestId("sparse-name").first()).toHaveText("DeepSeek-V4.1-Flash");
+  const routing = figure(page, "g3-routing");
+  await routing.scrollIntoViewIfNeeded();
+  await expect(routing.getByTestId("router-softmax").getByTestId("router-pct").first()).toHaveText("67%");
+  await routing.getByRole("slider", { name: /top-k/ }).fill("4");
+  await expect(routing.getByTestId("router-sigmoid")).toContainText("all eight add to 3.70");
+  await shot(page, "learn-26-g3-routing");
+
+  await open(page, "/learn/g4", false);
+  const cache = figure(page, "g4-cache");
+  await cache.scrollIntoViewIfNeeded();
+  await expect(cache.getByTestId("cache-nums").filter({ hasText: "144 KiB/token · 2.25 GiB" })).toHaveCount(1);
+  await cache.getByRole("slider", { name: /conversation length/ }).fill("131072");
+  await expect(cache.getByTestId("cache-nums").filter({ hasText: "144 KiB/token · 18.00 GiB" })).toHaveCount(1);
+  await shot(page, "learn-26-g4-cache");
+
+  await open(page, "/learn/g5", false);
+  const hybrid = figure(page, "g5-hybrid");
+  await hybrid.scrollIntoViewIfNeeded();
+  await expect(hybrid.getByTestId("hybrid-gb").first()).toHaveText("9.00 GiB of cache");
+  await hybrid.getByRole("slider", { name: /conversation length/ }).fill("262144");
+  await expect(hybrid.getByTestId("hybrid-gb").first()).toHaveText("36.00 GiB of cache");
+  await shot(page, "learn-26-g5-hybrid");
+
+  await open(page, "/learn/g6", false);
+  const loop = figure(page, "g6-loop");
+  await loop.scrollIntoViewIfNeeded();
+  await expect(loop.getByTestId("loop-rows")).toContainText("5.4 B");
+  await loop.getByRole("slider", { name: /times round the loop/ }).fill("5");
+  await expect(loop.getByTestId("loop-rows")).toContainText("7.4 B");
+  await loop.getByRole("button", { name: "Play", exact: true }).click();
+  await loop.getByRole("button", { name: "Pause", exact: true }).click();
+  await shot(page, "learn-26-g6-loop");
+
+  await open(page, "/learn/g7", false);
+  const tern = figure(page, "g7-ternary");
+  await tern.scrollIntoViewIfNeeded();
+  await expect(tern).toContainText("press Train");
+  await tern.getByRole("button", { name: "Train", exact: true }).click();
+  await expect(tern.getByTestId("ternary-epoch")).not.toHaveText("epoch 0", { timeout: 20_000 });
+  await expect(tern.getByTestId("acc-rounded")).toContainText("50.0 %", { timeout: 20_000 });
+  await tern.getByRole("button", { name: "Pause", exact: true }).click();
+  await shot(page, "learn-26-g7-ternary");
+  await tern.getByRole("button", { name: "Reset", exact: true }).click();
+  await expect(tern.getByTestId("ternary-epoch")).toHaveText("epoch 0");
+
+  await open(page, "/learn/g8", false);
+  const modes = figure(page, "g8-modes");
+  await modes.scrollIntoViewIfNeeded();
+  await expect(modes.getByTestId("mode-card")).toHaveCount(4);
+  await shot(page, "learn-26-g8-modes");
+
+  await open(page, "/learn/g9", false);
+  const draft = figure(page, "g9-draft");
+  await draft.scrollIntoViewIfNeeded();
+  await expect(draft.getByTestId("draft-committed")).toContainText("4 tokens committed");
+  await draft.getByRole("slider", { name: /acceptance rate/ }).fill("1");
+  await expect(draft.getByTestId("draft-committed")).toContainText("8 tokens committed");
+  await shot(page, "learn-26-g9-draft");
+
+  await open(page, "/learn/g10", false);
+  const sea = figure(page, "g10-sealion");
+  await sea.scrollIntoViewIfNeeded();
+  await expect(sea.getByTestId("lineage").locator("tbody tr")).toHaveCount(6);
+  await expect(sea).not.toContainText("probes");
+  await shot(page, "learn-26-g10-sealion");
+
+  await open(page, "/learn/g11", false);
+  const lic = figure(page, "g1-catalogue");
+  await lic.scrollIntoViewIfNeeded();
+  await expect(lic.getByRole("button", { name: "licence", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(lic.getByTestId("key-count-community")).toHaveText("5");
+  await shot(page, "learn-26-g11-licence");
+  await expect(page.getByRole("link", { name: "Open Models" })).toHaveAttribute("href", "/models");
+  await expectNoMathErrors(page);
+  expect(w.pageErrors).toEqual([]);
+});

@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import { LESSON_LOADERS } from "@/modules/learn/content/load";
+import modelsJson from "@/modules/learn/figures/data/models.json";
 import { encodeTrace, trainBpe, wordCounts } from "@/modules/learn/lib/bpe";
+import { activeFraction, bitsPerWeight, effectiveB, expectedTokens, loopWalk, parseCatalog, slidingKeep } from "@/modules/learn/lib/catalog";
 import { buildNgram, continuations } from "@/modules/learn/lib/ngram";
 import { sigmoid, sigmoidSlope } from "@/modules/learn/lib/activations";
 import { judge } from "@/modules/learn/lib/judge";
@@ -9,6 +11,9 @@ import { passAtK } from "@/modules/learn/lib/rlvr";
 import { Net } from "@/modules/learn/lib/nn";
 import { lrAt } from "@/modules/learn/lib/schedule";
 import { crossEntropy, softmax } from "@/modules/learn/lib/softmax";
+
+const snapshot = parseCatalog(modelsJson);
+const model = (id: string) => snapshot.models.find((m) => m.id === id)!;
 
 const dot = (a: number[], b: number[]) => a.reduce((s, v, i) => s + v * b[i], 0);
 const matmul = (A: number[][], B: number[][]) => A.map((row) => B[0].map((_, j) => dot(row, B.map((r) => r[j]))));
@@ -319,6 +324,52 @@ const FORMULAS: Record<string, () => number> = {
   "f4/e1": () => 0.2 * 0.05 + 0.3 * 0.05 + 0.5 * 0.12,
   "f4/e2": () => Math.exp(2.4),
   "f4/e3": () => 3 / 4,
+  // g1: active share of Kimi K3 (from the snapshot); bits per weight of the Qwen3 Coder file; bytes read per token at that rate
+  "g1/e1": () => (100 * (model("kimi-k3").active_b as number)) / model("kimi-k3").params_b,
+  "g1/e2": () => bitsPerWeight(model("qwen3-coder-30b-a3b-instruct")),
+  "g1/e3": () => (3.3e9 * bitsPerWeight(model("qwen3-coder-30b-a3b-instruct"))) / 8 / 1e9,
+  // g2: Qwen3 4B attention projections (W_Q 2560 x 4096), all four across 36 layers, SwiGLU against squared-ReLU width
+  "g2/e1": () => 2560 * (32 * 128),
+  "g2/e2": () => 36 * (2 * 2560 * 4096 + 2 * 2560 * 1024),
+  "g2/e3": () => (3 * 2560 * 9728) / (2 * 2560),
+  // g3: top-k over routed (percent); C(64, 8); tokens per expert for a batch of 4,096 with 22 of 512
+  "g3/e1": () => (100 * 8) / 128,
+  "g3/e2": () => {
+    let c = 1;
+    for (let i = 1; i <= 8; i++) c = (c * (64 - 8 + i)) / i;
+    return Math.round(c);
+  },
+  "g3/e3": () => (4096 * 22) / 512,
+  // g4: KiB per token of Qwen3 4B; DeepSeek-V4.1-Flash's single 512-wide latent per layer; Kolibri-1's share of an all-full cache at 131,072 tokens
+  "g4/e1": () => (2 * 36 * 8 * 128 * 2) / 1024,
+  "g4/e2": () => (40 * 512 * 2) / 1024,
+  "g4/e3": () => 100 * slidingKeep(50, 4, 512, 131072),
+  // g5: attention layers kept by Ornith (8 of 32) and Nemotron-H 8B (4 of 52); break-even length of a 128 x 128 state against a 2 x 128 per-position cache
+  "g5/e1": () => (100 * 8) / 32,
+  "g5/e2": () => 52 / 4,
+  "g5/e3": () => (128 * 128) / (2 * 128),
+  // g6: layer passes with the middle twelve three times; the looped block's active parameters; effective size at five trips
+  "g6/e1": () => loopWalk(3).length,
+  "g6/e2": () => (5.4 - 3.4) / (3 - 1),
+  "g6/e3": () => effectiveB(5),
+  // g7: log2 3; MB of 2.4 B weights at that rate; bits per weight of BitNet's file
+  "g7/e1": () => Math.log2(3),
+  "g7/e2": () => (2.4e9 * Math.log2(3)) / 8 / 1e6,
+  "g7/e3": () => bitsPerWeight(model("bitnet-b1.58-2b-4t")),
+  // g8: whole 4,800-token turns in a 40,960 window; with only the current turn's 4,000 thinking tokens kept, turn k needs (k-1) x 800 + 4,800
+  "g8/e1": () => Math.floor(40960 / 4800),
+  "g8/e2": () => Math.floor((40960 - 4800) / 800) + 1,
+  // g9: expected tokens per pass at a = 0.9, gamma = 7; passes for 1,000 tokens at 3.64 per pass; MTP head at a = 0.8, gamma = 1
+  "g9/e1": () => expectedTokens(0.9, 7),
+  "g9/e2": () => 1000 / 3.64,
+  "g9/e3": () => expectedTokens(0.8, 1),
+  // g10: active share of Nemotron-SEA-LION v4.8 30B-A3B; embedding share of Gemma-SEA-LION v4.5 E2B; tokens saved by a regional tokeniser
+  "g10/e1": () => 100 * (activeFraction(model("nemotron-sea-lion-v4.8-30b-a3b")) as number),
+  "g10/e2": () => 100 * (1 - (model("gemma-sea-lion-v4.5-e2b-it").active_b as number) / model("gemma-sea-lion-v4.5-e2b-it").params_b),
+  "g10/e3": () => 100 * (1 - 58 / 92),
+  // g11: share of the snapshot's models whose licence class is not open; the Llama monthly-active-user threshold
+  "g11/e1": () => (100 * snapshot.models.filter((m) => m.licence_class !== "open").length) / snapshot.models.length,
+  "g11/e2": () => 700e6,
 };
 
 describe("exercise answers", () => {

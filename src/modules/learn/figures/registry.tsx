@@ -250,4 +250,52 @@ export const FIGURES: Record<FigureId, ComponentType<FigureProps>> = {
     ssr: false,
     loading: () => <Skeleton id="f4-calib" />,
   }),
+  "g1-catalogue": dynamic(() => import("@/modules/learn/figures/g1-catalogue"), {
+    ssr: false,
+    loading: () => <Skeleton id="g1-catalogue" />,
+  }),
+  "g2-shared": dynamic(() => import("@/modules/learn/figures/g2-shared"), {
+    ssr: false,
+    loading: () => <Skeleton id="g2-shared" />,
+  }),
+  "g2-recipe": dynamic(() => import("@/modules/learn/figures/g2-recipe"), {
+    ssr: false,
+    loading: () => <Skeleton id="g2-recipe" />,
+  }),
+  "g3-sparse": dynamic(() => import("@/modules/learn/figures/g3-sparse"), {
+    ssr: false,
+    loading: () => <Skeleton id="g3-sparse" />,
+  }),
+  "g3-routing": dynamic(() => import("@/modules/learn/figures/g3-routing"), {
+    ssr: false,
+    loading: () => <Skeleton id="g3-routing" />,
+  }),
+  "g4-cache": dynamic(() => import("@/modules/learn/figures/g4-cache"), {
+    ssr: false,
+    loading: () => <Skeleton id="g4-cache" />,
+  }),
+  "g5-hybrid": dynamic(() => import("@/modules/learn/figures/g5-hybrid"), {
+    ssr: false,
+    loading: () => <Skeleton id="g5-hybrid" />,
+  }),
+  "g6-loop": dynamic(() => import("@/modules/learn/figures/g6-loop"), {
+    ssr: false,
+    loading: () => <Skeleton id="g6-loop" />,
+  }),
+  "g7-ternary": dynamic(() => import("@/modules/learn/figures/g7-ternary"), {
+    ssr: false,
+    loading: () => <Skeleton id="g7-ternary" />,
+  }),
+  "g8-modes": dynamic(() => import("@/modules/learn/figures/g8-modes"), {
+    ssr: false,
+    loading: () => <Skeleton id="g8-modes" />,
+  }),
+  "g9-draft": dynamic(() => import("@/modules/learn/figures/g9-draft"), {
+    ssr: false,
+    loading: () => <Skeleton id="g9-draft" />,
+  }),
+  "g10-sealion": dynamic(() => import("@/modules/learn/figures/g10-sealion"), {
+    ssr: false,
+    loading: () => <Skeleton id="g10-sealion" />,
+  }),
 };

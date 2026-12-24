@@ -249,12 +249,54 @@ async function s2(): Promise<Table[]> {
   return tables;
 }
 
+/** S3 (track G): the numbers lessons g1 to g11 quote from the catalogue snapshot and their figures. */
+async function s3(): Promise<Table[]> {
+  const cat = await import(lib("catalog.ts"));
+  const tern = await import(lib("ternary.ts"));
+  const data = cat.parseCatalog(JSON.parse(readFileSync(new URL("../../src/modules/learn/figures/data/models.json", here), "utf8")));
+  const by = (id: string) => data.models.find((m: { id: string }) => m.id === id);
+  const tables: Table[] = [];
+  const f2 = (x: number, d = 2) => x.toFixed(d);
+  const non = data.models.filter((m: { licence_class: string }) => m.licence_class !== "open").length;
+  const sparse = cat.sparseRows(data.models);
+  tables.push({ title: "snapshot counts", head: ["what", "value"], rows: [
+    ["models", data.models.length], ["architectures", new Set(data.models.map((m: { arch: string }) => m.arch)).size],
+    ["sparse rows (g3)", sparse.length], ["licence_class not open (g11)", `${non} of ${data.models.length} = ${f2((100 * non) / data.models.length)} %`],
+    ["unplaced in g1 (no active count)", cat.placeModels(data.models, false).unplaced.length],
+    ["dense models off the diagonal", data.models.filter((m: { family: string; active_b: number; params_b: number }) => m.family === "dense" && m.active_b !== m.params_b).map((m: { id: string }) => m.id).join(", ") || "none"],
+  ] });
+  const k3 = by("kimi-k3"), q3c = by("qwen3-coder-30b-a3b-instruct"), bit = by("bitnet-b1.58-2b-4t"), gem = by("gemma-sea-lion-v4.5-e2b-it"), nsl = by("nemotron-sea-lion-v4.8-30b-a3b");
+  tables.push({ title: "exercise inputs read from the data (g1, g3, g7, g10)", head: ["quantity", "value"], rows: [
+    ["g1 e1 Kimi K3 active share %", f2(100 * cat.activeFraction(k3), 3)], ["g1 e2 Qwen3 Coder bits per weight", f2(cat.bitsPerWeight(q3c), 3)],
+    ["g1 e3 GB read per token", f2((3.3e9 * cat.bitsPerWeight(q3c)) / 8 / 1e9, 3)], ["g3 e1 top-k / routed %", f2((100 * 8) / 128, 2)],
+    ["g3 e1 active share %", f2(100 * cat.activeFraction(q3c), 1)], ["g7 e3 BitNet file bits per weight", f2(cat.bitsPerWeight(bit), 3)],
+    ["g10 e1 Nemotron-SEA-LION active %", f2(100 * cat.activeFraction(nsl), 2)], ["g10 e2 Gemma E2B embedding share %", f2(100 * (1 - gem.active_b / gem.params_b), 1)],
+  ] });
+  const kv = data.models.map((m: unknown) => ({ m: m as { id: string; name: string }, k: cat.kvKiBPerToken(m) })).filter((x: { k: unknown }) => x.k).sort((a: { k: { kb: number } }, b: { k: { kb: number } }) => a.k.kb - b.k.kb);
+  tables.push({ title: "g4: cache per token, and GiB at 16k and 128k", head: ["model", "KiB/token", "how", "GiB at 16,384", "GiB at 131,072"], rows: kv.map((x: { m: { name: string }; k: { kb: number; how: string } }) => [x.m.name, f2(x.k.kb, 1), x.k.how, f2(cat.cacheGiB(x.k.kb, 16384), 2), f2(cat.cacheGiB(x.k.kb, 131072), 2)]) });
+  tables.push({ title: "g4 e3: Kolibri-1 sliding keep at 131,072", head: ["share kept %"], rows: [[f2(100 * cat.slidingKeep(50, 4, 512, 131072), 4)]] });
+  tables.push({ title: "g5: hybrids, attention layers and cache at 65,536", head: ["stack", "attention layers", "GiB at 65,536", "GiB at 262,144"], rows: cat.STACKS.map((st: { name: string; layers: number; pattern: (i: number) => string }) => [st.name, cat.attentionLayers(st), f2(cat.stackCacheGiB(st, 65536), 2), f2(cat.stackCacheGiB(st, 262144), 2)]) });
+  tables.push({ title: "g6: looped layers", head: ["times", "layers a token runs", "effective B"], rows: [1, 2, 3, 4, 5].map((t) => [t, cat.loopWalk(t).length, f2(cat.effectiveB(t), 1)]) });
+  tables.push({ title: "g3-routing: share of the chosen total, default spread 1, top-k 2", head: ["router", "e1", "e2", "sum of all eight"], rows: cat.ROUTERS.map((r: { label: string; fn: (z: number[]) => number[] }) => { const w = r.fn(cat.ROUTER_BASE); const t = cat.routeTopK(w, 2); return [r.label, f2(t.pct[0], 0) + " %", f2(t.pct[1], 0) + " %", f2(w.reduce((a, b) => a + b, 0), 2)]; }) });
+  tables.push({ title: "g9: expected tokens per pass (a = 0.9, gamma 7), and the figure's seeded draw", head: ["k", "acc", "accepted", "committed"], rows: [[7, 0.9, cat.acceptedPrefix(7, 0.9), cat.acceptedPrefix(7, 0.9) + 1], [7, 0.5, cat.acceptedPrefix(7, 0.5), cat.acceptedPrefix(7, 0.5) + 1], [4, 1, cat.acceptedPrefix(4, 1), cat.acceptedPrefix(4, 1) + 1], [2, 0.3, cat.acceptedPrefix(2, 0.3), cat.acceptedPrefix(2, 0.3) + 1]] });
+  tables.push({ title: "g9 e1/e3", head: ["quantity", "value"], rows: [["(1-0.9^8)/(1-0.9)", f2(cat.expectedTokens(0.9, 7), 3)], ["MTP a=0.8 gamma=1", f2(cat.expectedTokens(0.8, 1), 2)], ["1000 / 3.64", f2(1000 / 3.64, 1)]] });
+  const trows: Row[] = [];
+  for (const d of ["circle", "xor", "gauss", "spiral"] as const) {
+    const t = new tern.TernarySession(d);
+    for (const target of [20, 100, 300]) { while (t.epoch < target) t.train(10); const h = t.hist; const last = (a: number[][]) => f2(100 * a[a.length - 1][1], 1); trows.push([d, t.epoch, last(h.full), last(h.rounded), last(h.tern)]); }
+    const sh = tern.ternaryShare(t.tern.shadow[1]);
+    trows.push([d, "weights -1/0/+1 %", f2(100 * sh.minus, 0), f2(100 * sh.zero, 0), f2(100 * sh.plus, 0)]);
+  }
+  tables.push({ title: "g7: accuracy % (full / rounded after / trained ternary) after n epochs, and the middle layer's ternary shares", head: ["data", "epoch", "full", "rounded after", "trained ternary"], rows: trows });
+  return tables;
+}
+
 /** Stage-specific probes, added by each stage before it adapts the text that quotes them. */
 const probes: Record<string, () => Table[] | Promise<Table[]>> = {
   S0: () => [model()],
   S1: () => s1(),
   S2: () => s2(),
-  // S3: () => [ ...catalogue spot checks ],
+  S3: () => s3(),
   // S4: () => [ ...s1 6ND days, r1 values after 1 and 5 sweeps, r4 regret, s3 bf16 of 0.1 ],
   // S5: () => [ ...m5 alpha-bar at step 500, p2 vote curve, p5 verdict flips ],
   // S6: () => [ ...w1 neuron count, w3 patch matrix, w4 blocks kept at Q4 vs Q8 ],

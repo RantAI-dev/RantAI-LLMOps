@@ -47,6 +47,7 @@ const PAGES = [
   "/learn/d1",
   "/learn/e1",
   "/learn/f1",
+  "/learn/g1",
   "/settings",
 ];
 

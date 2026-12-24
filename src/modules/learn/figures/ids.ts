@@ -62,6 +62,18 @@ export const FIGURE_HEIGHTS = {
   "f2-lens": 603,
   "f3-steer": 842,
   "f4-calib": 606,
+  "g1-catalogue": 1033,
+  "g2-shared": 511,
+  "g2-recipe": 710,
+  "g3-sparse": 824,
+  "g3-routing": 628,
+  "g4-cache": 632,
+  "g5-hybrid": 648,
+  "g6-loop": 725,
+  "g7-ternary": 851,
+  "g8-modes": 668,
+  "g9-draft": 670,
+  "g10-sealion": 687,
 } as const;
 
 export type FigureId = keyof typeof FIGURE_HEIGHTS;
@@ -76,4 +88,4 @@ export function isFigureId(id: string): id is FigureId {
 export type FigureProps = { variant?: string };
 
 /** The views a figure can be opened on (`{ kind: "figure", id, variant }` in a lesson); an id missing here accepts none. */
-export const FIGURE_VARIANTS: Partial<Record<FigureId, readonly string[]>> = {};
+export const FIGURE_VARIANTS: Partial<Record<FigureId, readonly string[]>> = { "g1-catalogue": ["licence"] };

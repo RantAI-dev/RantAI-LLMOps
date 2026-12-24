@@ -50,6 +50,17 @@ export const LESSON_LOADERS: Record<string, () => Promise<{ default: Lesson }>> 
   f2: () => import("@/modules/learn/content/en/lessons/f2"),
   f3: () => import("@/modules/learn/content/en/lessons/f3"),
   f4: () => import("@/modules/learn/content/en/lessons/f4"),
+  g1: () => import("@/modules/learn/content/en/lessons/g1"),
+  g2: () => import("@/modules/learn/content/en/lessons/g2"),
+  g3: () => import("@/modules/learn/content/en/lessons/g3"),
+  g4: () => import("@/modules/learn/content/en/lessons/g4"),
+  g5: () => import("@/modules/learn/content/en/lessons/g5"),
+  g6: () => import("@/modules/learn/content/en/lessons/g6"),
+  g7: () => import("@/modules/learn/content/en/lessons/g7"),
+  g8: () => import("@/modules/learn/content/en/lessons/g8"),
+  g9: () => import("@/modules/learn/content/en/lessons/g9"),
+  g10: () => import("@/modules/learn/content/en/lessons/g10"),
+  g11: () => import("@/modules/learn/content/en/lessons/g11"),
 };
 
 export async function getLesson(id: string): Promise<Lesson | null> {

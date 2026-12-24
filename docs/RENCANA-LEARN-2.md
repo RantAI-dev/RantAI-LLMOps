@@ -351,3 +351,42 @@ What the next stage must know:
 - Citations: the 24 arXiv readings were checked (title, first author, year) via the arXiv API before the scope change; the Roofline CACM DOI,
   safetensors and transformer-circuits.pub pages and the year of the Horace He page were not. Further citation checking: deferred to one batch after S6.
 - Figure heights at 1440 px are in `ids.ts` (e1 616, e2 560, e3 706, e4 710, e5 586, e6 734, e7 516, f1 474, f2 603, f3 842, f4 606; d7 794).
+
+## 10. S3 result (track G, g1 to g11)
+
+Done and committed: eleven lessons (g1 to g11) converted from the original text and adapted (each `EDITS:` header lists what changed), twelve figures
+(g1-catalogue, g2-shared, g2-recipe, g3-sparse, g3-routing, g4-cache, g5-hybrid, g6-loop, g7-ternary, g8-modes, g9-draft, g10-sealion; g11 reuses
+g1-catalogue with `variant: "licence"`), two libs (`lib/catalog.ts`, `lib/ternary.ts`), the data file `figures/data/models.json`, `track-g.test.ts`
+(15 tests), 31 new exercise formulas, learn-demo L26, `/learn/g1` in demo-smoke, and an `S3` probe in `scripts/learn/probe-stage2.mts`.
+Gates: tsc clean (also without `.next/types`), eslint 0 errors / 8 old warnings, vitest 233 files / 2895 tests (S2: 232 / 2759), `check:vercel` OK,
+default and demo builds OK (demo last), Playwright demo-smoke + learn-demo 70 passed. First-load gzip of `/learn`, `/learn/[lessonId]` 343.2 KiB
+(module scripts; dashboard 332.8; limit 345; noModule 38.5 extra). `DOCKER_BUILD=1` not run (scope change). **The online citation check of the
+g readings was not run; it is deferred to the one batch after S6.**
+
+What the next stage must know:
+- **The catalogue data.** `figures/data/models.json` is a trimmed snapshot ("catalogue snapshot, Dec 2026"): 33 models, 22 architectures, 10 sparse
+  rows, 11 of 33 with a licence that is not open. It was produced by reading the original JSON as data (fs + `JSON.parse`); no original code was
+  used. Dropped: the fixture model, tags, formats, bpw, sparsity, null fields and every product claim in the notes. Kept per model: `source`,
+  `smallest_bytes`, `smallest_quant`, `unverified[]` and `verified` strings. `figures/data/index.ts` exports `CATALOG`, `MODELS`, `modelById`;
+  `lib/catalog.ts` holds the types, `parseCatalog`, family/licence colour classes and all formulas (placement, routing, cache, hybrids, loop,
+  drafting). The file is bundled into each figure chunk that imports it (about 4.7 KB gzip each, six lazy chunks); it is not in the shared chunk.
+- **F1 model-fact check** (online, lean). Verified from the primary card and updated: Kimi K3 (context 1,048,576; licence "Kimi K3 License"),
+  DeepSeek-V4.1-Flash (active 16 B at decode, 8 B prefill, MIT; `active_note` in the data; g4 carries a caveat that its card describes a different
+  cache scheme), Gemma-SEA-LION v4.5 E2B (logit distillation from the 31 B teacher, merged; MIT; 128k). Partly verified by search summaries only
+  (kept): Kolibri-1, Nemotron-3-Ultra (licence name conflicting between sources), Muse Spark Open, Inkling 2 Mini, DSpark Qwen3-4B (block 7,
+  5 draft layers confirmed from its README), Nemotron-SEA-LION v4.8. Unverified, kept and flagged in `unverified[]`: Ornith 1.0 9B (hybrid pattern,
+  licence, context), Muse Glimmer 30B (kept "Llama 4 Community License"; a source said Apache-2.0), Kolibri sigmoid router and 4:1 window,
+  Nemotron-3-Ultra expert counts and context, Inkling 5.4 B "effective".
+- **Decisions.** No probe scores or tokens/s anywhere (g10 shows base, method and size only; e1 asks for the Nemotron-SEA-LION active share, 9.12 %).
+  g5's fourth stack is "Nemotron-H 8B" (52 layers, 4 attention; placement and shape assumed, said on the panel). g7 drops the BitNet-engine claims
+  and trains a ternary net by straight-through estimator in the browser (`TernaryNet`, seed 4; circle data: full 100 %, rounded after 50.0 %,
+  trained ternary 100 % from 100 epochs). g3 expert-streaming and g6/g9 numbers are phrased as illustrative where the source only illustrates.
+  tryIt of g1 and g11 points at `/models` (License column and Custom licence flag verified in `model-table.tsx` / `model-detail-view.tsx`).
+- **Search test changed.** `search-index.test.ts` "attention" now asserts that the title-matching lessons (c1, c3) are found; with 56 lessons the
+  top-8 limit pushed c2 out. Expect the same when a later stage adds lessons that mention a common word.
+- **Figure heights** (1440 px, measured): g1 1033, g2-shared 511, g2-recipe 710, g3-sparse 824, g3-routing 628, g4 632, g5 648, g6 725, g7 851,
+  g8 668, g9 670, g10 687. Probe numbers (S3 probe): g1 e1 3.741 %, e2 4.867 bits, e3 2.008 GB; g3 e1 6.25 % / 10.8 %; g7 e3 3.959 bits;
+  g9 expected tokens 5.695; g5 at 65,536 tokens 9.00 / 2.00 / 2.50 / 1.00 GiB.
+- Pitfalls hit: JSX line breaks swallow a space before an inline element (use a template string, g9); a range input with a fractional step
+  needs a value on a step (`fill("4.5")`); accessible names of sliders include the output value (match with a regex in tests); libs imported
+  by probe scripts must avoid TS-only syntax (enums, parameter properties).

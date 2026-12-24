@@ -750,6 +750,104 @@ describe("f4-calib", () => {
   });
 });
 
+describe("track G figures", () => {
+  it("g1-catalogue counts the models by family or licence, opens on licence for the G11 variant, and hides the datacentre ones", async () => {
+    const Fig = (await load("g1-catalogue")) as ComponentType<{ variant?: string }>;
+    const a = render(<Fig />);
+    expect(screen.getByTestId("key-count-dense")).toHaveTextContent("19");
+    expect(screen.getByTestId("key-count-moe")).toHaveTextContent("7");
+    expect(a.container.querySelectorAll("circle").length).toBe(33);
+    fireEvent.click(screen.getByRole("button", { name: "licence" }));
+    expect(screen.getByTestId("key-count-open")).toHaveTextContent("22");
+    expect(screen.getByTestId("key-count-non-commercial")).toHaveTextContent("1");
+    fireEvent.click(screen.getByRole("checkbox", { name: /datacentre/ }));
+    expect(a.container.querySelectorAll("circle").length).toBeLessThan(33);
+    a.unmount();
+    render(<Fig variant="licence" />);
+    expect(screen.getByRole("button", { name: "licence" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByTestId("key-count-community")).toHaveTextContent("5");
+  });
+  it("g2-recipe shows two columns and changes with the selects", async () => {
+    const Fig = await load("g2-recipe");
+    const { container } = render(<Fig />);
+    expect(container.querySelectorAll("[data-testid='recipe-col']").length).toBe(2);
+    fireEvent.change(screen.getByRole("combobox", { name: /left/ }), { target: { value: "kimi-k3" } });
+    expect(container.textContent).toContain("Kimi K3 License");
+  });
+  it("g3-sparse lists ten models, and g3-routing keeps 67 % / 33 % of the softmax at top-2", async () => {
+    const Sparse = await load("g3-sparse");
+    const a = render(<Sparse />);
+    expect(screen.getAllByTestId("sparse-name")).toHaveLength(10);
+    expect(a.container.querySelector("h3")!.textContent).toBe("Ten ways to be sparse");
+    fireEvent.click(screen.getByRole("button", { name: "by sparsity" }));
+    expect(screen.getAllByTestId("sparse-name")[0].textContent).toBe("DeepSeek-V4.1-Flash");
+    a.unmount();
+    const Routing = await load("g3-routing");
+    render(<Routing />);
+    const soft = within(screen.getByTestId("router-softmax")).getAllByTestId("router-pct").map((e) => e.textContent);
+    expect(soft.slice(0, 3)).toEqual(["67%", "33%", ""]);
+    fireEvent.change(screen.getByRole("slider", { name: /top-k/ }), { target: { value: "4" } });
+    expect(within(screen.getByTestId("router-softmax")).getAllByTestId("router-pct").filter((e) => e.textContent).length).toBe(4);
+  });
+  it("g4-cache shows Qwen3 4B at 144 KiB per token and 2.25 GiB at 16k tokens, then 18.00 GiB at 128k", async () => {
+    const Fig = await load("g4-cache");
+    render(<Fig />);
+    const rows = screen.getAllByTestId("cache-nums").map((e) => e.textContent);
+    expect(rows.some((r) => r === "144 KiB/token · 2.25 GiB")).toBe(true);
+    fireEvent.change(screen.getByRole("slider", { name: /conversation length/ }), { target: { value: "131072" } });
+    expect(screen.getAllByTestId("cache-nums").some((e) => e.textContent === "144 KiB/token · 18.00 GiB")).toBe(true);
+  });
+  it("g5-hybrid prices the four stacks at 9.00, 2.00, 2.50 and 1.00 GiB at 65,536 tokens", async () => {
+    const Fig = await load("g5-hybrid");
+    render(<Fig />);
+    expect(screen.getAllByTestId("hybrid-gb").map((e) => e.textContent)).toEqual(["9.00 GiB of cache", "2.00 GiB of cache", "2.50 GiB of cache", "1.00 GiB of cache"]);
+  });
+  it("g6-loop runs 48 layers and 5.4 B at three trips, 72 and 7.4 B at five", async () => {
+    const Fig = await load("g6-loop");
+    render(<Fig />);
+    expect(screen.getByTestId("loop-rows")).toHaveTextContent("layers a token runs48");
+    expect(screen.getByTestId("loop-rows")).toHaveTextContent("effective computation5.4 B");
+    fireEvent.change(screen.getByRole("slider", { name: /times round the loop/ }), { target: { value: "5" } });
+    expect(screen.getByTestId("loop-rows")).toHaveTextContent("layers a token runs72");
+    expect(screen.getByTestId("loop-rows")).toHaveTextContent("effective computation7.4 B");
+  });
+  it("g7-ternary waits for Train, and Reset puts it back", async () => {
+    const Fig = await load("g7-ternary");
+    render(<Fig />);
+    expect(screen.getByText("press Train")).toBeInTheDocument();
+    expect(screen.getByTestId("ternary-epoch")).toHaveTextContent("epoch 0");
+    expect(screen.getByRole("button", { name: "Train" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Reset" }));
+    expect(screen.getByTestId("ternary-epoch")).toHaveTextContent("epoch 0");
+  });
+  it("g8-modes shows four cards, and g10-sealion six rows without a score", async () => {
+    const Modes = await load("g8-modes");
+    const a = render(<Modes />);
+    expect(screen.getAllByTestId("mode-card")).toHaveLength(4);
+    a.unmount();
+    const Sea = await load("g10-sealion");
+    const { container } = render(<Sea />);
+    expect(container.querySelectorAll("tbody tr")).toHaveLength(6);
+    expect(container.textContent).not.toMatch(/probe|\/ 34|tok\/s/);
+  });
+  it("g9-draft commits 4 tokens at the defaults (block 7, 90 %), 8 at 100 %, and 2 at a block of 2 at 30 %", async () => {
+    const Fig = await load("g9-draft");
+    render(<Fig />);
+    expect(screen.getByTestId("draft-committed")).toHaveTextContent("4 tokens committed");
+    fireEvent.change(screen.getByRole("slider", { name: /acceptance rate/ }), { target: { value: "1" } });
+    expect(screen.getByTestId("draft-committed")).toHaveTextContent("8 tokens committed");
+    fireEvent.change(screen.getByRole("slider", { name: /block length/ }), { target: { value: "2" } });
+    fireEvent.change(screen.getByRole("slider", { name: /acceptance rate/ }), { target: { value: "0.3" } });
+    expect(screen.getByTestId("draft-committed")).toHaveTextContent("2 tokens committed");
+  });
+  it("g2-shared stays a finished block in the test (timeline at its end) and has a Play button", async () => {
+    const Fig = await load("g2-shared");
+    render(<Fig />);
+    expect(screen.getAllByTestId("shared-stage")).toHaveLength(6);
+    expect(screen.getByRole("button", { name: "Play" })).toBeInTheDocument();
+  });
+});
+
 describe("a caption set by the lesson", () => {
   it("replaces the figure's own caption, and the own caption stays when there is none", async () => {
     const Fig = await load("a1-dot");

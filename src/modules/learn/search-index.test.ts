@@ -20,7 +20,11 @@ describe("the generated search index", () => {
     const index = await loadSearchIndex();
     expect(index.map((l) => l.id)).toEqual([...AVAILABLE_IDS]);
     const hits = searchLessons(index, "attention").map((h) => h.id);
-    expect(hits).toEqual(expect.arrayContaining(["c1", "c2", "c3"]));
+    // the lessons with the word in their title come first (there are more than the 8 results a search returns once the course grows)
+    const titled = index.filter((l) => /attention/i.test(l.title)).map((l) => l.id);
+    expect(titled.length).toBeGreaterThanOrEqual(3);
+    expect(hits).toEqual(expect.arrayContaining(titled.slice(0, 8)));
+    expect(hits.slice(0, Math.min(8, titled.length))).toEqual(expect.arrayContaining(["c1", "c3"]));
     expect(searchLessons(index, "")).toEqual([]);
   });
   it("is slim: one sentence per section, not the paragraphs", async () => {
