@@ -208,7 +208,9 @@ describe("checked sampling (lessons D7, D9)", () => {
     const hot = summarise(drawAll(PARAMS, 0.9), 8);
     for (let k = 1; k < RLVR.draws; k++) expect(hot.curve[k][1]).toBeGreaterThanOrEqual(hot.curve[k - 1][1]);
     expect(hot.curve[15][1]).toBeGreaterThanOrEqual(hot.curve[0][1]);
-    expect(hot.rate).toBeCloseTo(0.38, 1);
+    // pass@1 of the unbiased curve IS the share of all 16 x 24 draws that pass (probe S1: 40.9 % at temperature 0.9)
+    expect(hot.rate).toBeCloseTo(0.409, 3);
+    expect(hot.curve[0][1]).toBeCloseTo(hot.rate, 10);
     expect(hot.curve[7][1]).toBeGreaterThan(0.95);
     // at a very low temperature the model starts a ledger every time and nothing passes
     expect(summarise(drawAll(PARAMS, 0.2), 8).rate).toBeLessThan(0.02);

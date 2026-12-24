@@ -34,9 +34,9 @@ export type Attempt = { prompt: number; draw: number; words: string[]; ok: boole
 export type RlvrResult = {
   /** The first draws of the first six prompts, draw 1 of every prompt before draw 2, for display. */
   rows: Attempt[];
-  /** Share of all individual draws (among the first k per prompt) that pass. */
+  /** Share of ALL the draws (every prompt, all `RLVR.draws` of them) that pass. Equals `curve[0][1]`. */
   rate: number;
-  /** pass@k for k = 1..16: the share of prompts with at least one passing answer among their first k draws. */
+  /** pass@k for k = 1..16: the unbiased estimator from the n = 16 draws of each prompt, averaged over the prompts. */
   curve: [number, number][];
 };
 
@@ -56,7 +56,10 @@ export function drawAll(params: MicroParams, temperature: number): Attempt[][] {
   return all;
 }
 
-/** What the figure shows for `k` samples per prompt, from the draws at this temperature. */
+/**
+ * What the figure shows. The curve is the unbiased estimator (n = 16 draws, c correct, 1 - C(n-c, k) / C(n, k)) averaged over the
+ * prompts, so its first point is exactly the share of all draws that pass. `k` only decides how many draws per prompt are listed.
+ */
 export function summarise(all: Attempt[][], k: number): RlvrResult {
   let pass = 0;
   let tot = 0;
@@ -64,16 +67,11 @@ export function summarise(all: Attempt[][], k: number): RlvrResult {
   for (let kk = 1; kk <= RLVR.draws; kk++) curve.push([kk, 0]);
   const rows: Attempt[] = [];
   for (const row of all) {
-    let first = RLVR.draws + 1;
-    row.forEach((a, i) => {
-      if (i < k) {
-        tot++;
-        if (a.ok) pass++;
-      }
-      if (a.ok && i + 1 < first) first = i + 1;
-      if (a.prompt < 6 && i < k) rows.push(a);
-    });
-    for (let kk = 1; kk <= RLVR.draws; kk++) if (first <= kk) curve[kk - 1][1] += 1 / all.length;
+    const c = row.filter((a) => a.ok).length;
+    pass += c;
+    tot += row.length;
+    for (let kk = 1; kk <= RLVR.draws; kk++) curve[kk - 1][1] += passAtK(row.length, c, kk) / all.length;
+    for (const a of row) if (a.prompt < 6 && a.draw < k) rows.push(a);
   }
   rows.sort((x, y) => x.draw - y.draw || x.prompt - y.prompt);
   return { rows, rate: tot ? pass / tot : 0, curve };

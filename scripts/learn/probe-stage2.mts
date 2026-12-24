@@ -21,7 +21,7 @@ const lib = (name: string) => new URL(`../../src/modules/learn/lib/${name}`, her
 const micro = await import(lib("micro.ts"));
 const corpus = await import(lib("corpus.ts"));
 const { MICRO_CONFIG, deserializeParams, microParamCount, loss } = micro;
-const { makeMicroStream, MICRO_CORPORA, MICRO_VOCAB, microWindows } = corpus;
+const { makeMicroStream, MICRO_CORPORA, MICRO_VOCAB, microWindows, microEncode } = corpus;
 
 type Row = (string | number)[];
 type Table = { title: string; head: string[]; rows: Row[] };
@@ -124,7 +124,7 @@ async function s1(): Promise<Table[]> {
     const s8 = summarise(all, 8);
     rl.push([temp, `${(100 * s8.rate).toFixed(1)} %`, ...[1, 2, 4, 8, 16].map((k) => (100 * s8.curve[k - 1][1]).toFixed(1) + " %")]);
   }
-  tables.push({ title: `d7: ${RLVR.prompts} prompts x ${RLVR.draws} draws checked by the grammar (rate at k = 8)`, head: ["temperature", "share of draws passing", "pass@1", "pass@2", "pass@4", "pass@8", "pass@16"], rows: rl });
+  tables.push({ title: `d7: ${RLVR.prompts} prompts x ${RLVR.draws} draws checked by the grammar (share = all 16 draws of all prompts; pass@k = unbiased estimator averaged over prompts, so pass@1 equals the share)`, head: ["temperature", "share of draws passing", "pass@1", "pass@2", "pass@4", "pass@8", "pass@16"], rows: rl });
   tables.push({ title: "d7: unbiased pass@k, n = 16, c = 2 (exercise 2)", head: ["k", "pass@k"], rows: [[4, passAtK(16, 2, 4).toFixed(4)]] });
 
   const ev: Row[] = [];
@@ -152,11 +152,108 @@ async function s1(): Promise<Table[]> {
   return tables;
 }
 
+/** S2 (tracks E and F): the numbers lessons e1 to f4 quote from their figures, measured with the figures' own libraries. */
+async function s2(): Promise<Table[]> {
+  const L = (n: string) => import(lib(n));
+  const { quantSweep, quantBlock } = await L("quant.ts");
+  const { KV_MODELS, kvPerToken, serveGain, serveTotal, ridgePoint, roofOps, attainable, scoreMatrixMB, tiledMB, weightBytesQ4 } = await L("serving.ts");
+  const { simulateMoe, loadSpread, MOE } = await L("moe.ts");
+  const { specRuns, speculateGreedy, greedyContinue, SPEC_PROMPTS } = await L("speculative.ts");
+  const { logitLens, contrastDirection, steerProbs, STEER_PROMPT, STEER_SETS, heldOutPredictions, calibrationBins } = await L("interp.ts");
+  const tables: Table[] = [];
+  const word = (id: number) => MICRO_VOCAB[id];
+  const pct = (v: number, d = 1) => (100 * v).toFixed(d) + " %";
+
+  // e1: four consecutive rows of layer 1's gate matrix (the figure's 256 weights), quantised at every width
+  const gate = params.layers[0].wGate;
+  const seg = (row: number) => Float32Array.from({ length: 256 }, (_, i) => gate[((row * 64 + i) % 2048)]);
+  tables.push({
+    title: "e1: relative error and bits per weight, row 7 (256 real weights of layer 1's gate matrix), block 32",
+    head: ["bits", "relative error", "bits per weight"],
+    rows: quantSweep(seg(7), 32).map((r: { bits: number; relative: number; bpw: number }) => [r.bits, pct(r.relative, 2), r.bpw.toFixed(2)]),
+  });
+  tables.push({
+    title: "e1: 4 bits at other block sizes (row 7)",
+    head: ["block", "relative error", "bits per weight"],
+    rows: [8, 16, 32, 64, 128].map((b) => { const q = quantBlock(seg(7), 4, b); return [b, pct(q.relative, 2), q.bpw.toFixed(2)]; }),
+  });
+  // e2
+  tables.push({
+    title: "e2: KV cache per token and at 8k context (16-bit), against weights at 4.5 bits",
+    head: ["model", "per token (KiB)", "8,192 tokens (GB)", "weights Q4 (GB)"],
+    rows: KV_MODELS.map((m: { label: string; layers: number; kvHeads: number; headDim: number; params: number }) => {
+      const per = kvPerToken(m, 2);
+      return [m.label, (per / 1024).toFixed(2), ((per * 8192) / 1e9).toFixed(4), (weightBytesQ4(m.params) / 1e9).toFixed(4)];
+    }),
+  });
+  // e3
+  const moe: Row[] = [];
+  for (const [k, b, bal] of [[2, 3, true], [2, 3, false], [2, 8, true], [2, 1, true], [1, 3, true], [4, 3, true]] as [number, number, boolean][]) {
+    const st = simulateMoe(k, b, bal);
+    const last = st[MOE.tokens - 1];
+    moe.push([k, b, bal ? "on" : "off", last.hits, last.loads, last.evictions, pct(last.hits / (last.hits + last.loads), 0), loadSpread(last.load).toFixed(1) + "x"]);
+  }
+  tables.push({ title: "e3: 22 tokens, 8 experts", head: ["top-k", "resident", "balancing", "hits", "loads", "evictions", "hit rate", "busiest / quietest"], rows: moe });
+  // e4
+  const e4: Row[] = [];
+  for (const mode of ["greedy", "sampled"]) for (const k of [1, 2, 4, 8]) e4.push([mode, k, specRuns(params, k, mode, 5).perPass.toFixed(2)]);
+  tables.push({ title: "e4: tokens committed per target pass (14 runs, run #5)", head: ["acceptance", "tokens drafted", "tokens per pass"], rows: e4 });
+  const same: Row[] = SPEC_PROMPTS.map((pr: string) => {
+    const ids = MICRO_VOCAB ? pr.split(" ").map((w) => MICRO_VOCAB.indexOf(w)) : [];
+    const a = speculateGreedy(params, ids, 24, 4, 9);
+    const b = greedyContinue(params, ids, 24);
+    return [pr, a.words.join(" ") === b.join(" ") ? "identical" : "DIFFERENT", `${a.passes} passes for 24 words`];
+  });
+  tables.push({ title: "e4: greedy speculative output against plain greedy decoding (k = 4, 24 words)", head: ["prompt", "result", "target passes"], rows: same });
+  // e5
+  tables.push({
+    title: "e5: work done in the same time against one at a time (default: batched + shared prompt)",
+    head: ["conversations", "gain, batched and shared", "gain, batched only", "total time batched+shared"],
+    rows: [1, 2, 5, 8].map((u) => [u, serveGain(u, true, true).toFixed(2) + "x", serveGain(u, true, false).toFixed(2) + "x", serveTotal(u, true, true).toFixed(2)]),
+  });
+  // e6
+  const roof: Row[] = [];
+  for (const [peak, bw, batch, bits] of [[460.8, 38.4, 1, 4], [460.8, 38.4, 4, 4], [460.8, 38.4, 1, 16]] as number[][]) {
+    const ops = roofOps(batch, bits);
+    roof.push([`${peak} GFLOP/s, ${bw} GB/s, batch ${batch}, ${bits}-bit`, "ridge " + ridgePoint(peak, bw).toFixed(2), ...ops.map((o: { intensity: number }) => `${o.intensity.toFixed(2)} -> ${attainable(peak, bw, o.intensity).toFixed(1)}`)]);
+  }
+  tables.push({ title: "e6: roofline (intensity -> attainable GFLOP/s of decode, prefill, attention, matmul)", head: ["machine", "ridge", "decode", "prefill", "attention", "matmul"], rows: roof });
+  tables.push({ title: "e7: MB held for one head", head: ["context", "tile", "full matrix (MB)", "tiled (MB)"], rows: [[8192, 128, scoreMatrixMB(8192).toFixed(1), tiledMB(8192, 128).toFixed(3)], [65536, 128, scoreMatrixMB(65536).toFixed(0), tiledMB(65536, 128).toFixed(3)], [8000, 128, scoreMatrixMB(8000).toFixed(1), tiledMB(8000, 128).toFixed(3)]] });
+  // f2
+  const sentence = "ledger : iron tin gold ; iron tin gold";
+  const ids = sentence.split(" ").map((w) => MICRO_VOCAB.indexOf(w));
+  const lens = logitLens(params, ids, 3);
+  tables.push({
+    title: `f2: logit lens on "${sentence}" (top word and p, bottom stage = embeddings)`,
+    head: ["position word", "embedding", "after block 1", "final"],
+    rows: ids.map((id: number, t: number) => [word(id), ...[0, 1, 2].map((s) => `${word(lens[s][t][0].id)} ${pct(lens[s][t][0].p, 0)}`)]),
+  });
+  // f3
+  const f3: Row[] = [];
+  for (const dirName of ["map", "verb"] as const) for (const stage of [0, 1, 2]) {
+    const dir = contrastDirection(params, STEER_SETS[dirName].plus, STEER_SETS[dirName].minus, stage);
+    const base = steerProbs(params, microEncode(STEER_PROMPT), dir, stage, 0);
+    const topId = (p: ArrayLike<number>) => Array.from(p).map((v, i) => [v, i]).sort((a, b) => b[0] - a[0])[0][1];
+    const row: Row = [dirName, stage, `${word(topId(base))} ${pct(base[topId(base)], 0)}`];
+    for (const a of [0.25, 0.5, 1, 2, -1]) { const p = steerProbs(params, microEncode(STEER_PROMPT), dir, stage, a); row.push(`${word(topId(p))} ${pct(p[topId(p)], 0)} (map ${pct(p[MICRO_VOCAB.indexOf("map")], 0)})`); }
+    f3.push(row);
+  }
+  tables.push({ title: `f3: steering "${STEER_PROMPT}"`, head: ["direction", "stage", "untouched top", "alpha 0.25", "alpha 0.5", "alpha 1", "alpha 2", "alpha -1"], rows: f3 });
+  // f4
+  const preds = heldOutPredictions(params);
+  const f4: Row[] = [];
+  for (const b of [5, 10, 20]) { const c = calibrationBins(preds, b); const top = c.rows.filter((r: { n: number }) => r.n).slice(-1)[0]; f4.push([b, c.total, pct(c.ece, 2), `${pct(top.confidence, 0)} said, ${pct(top.accuracy, 0)} right (n ${top.n})`]); }
+  tables.push({ title: "f4: reliability of the model's top choice on held-out text", head: ["bins", "predictions", "ECE", "highest bin"], rows: f4 });
+  const c10 = calibrationBins(preds, 10);
+  tables.push({ title: "f4: ten bins", head: ["bin", "n", "mean confidence", "accuracy"], rows: c10.rows.map((r: { lo: number; n: number; confidence: number; accuracy: number }) => [r.lo.toFixed(1), r.n, pct(r.confidence, 0), pct(r.accuracy, 0)]) });
+  return tables;
+}
+
 /** Stage-specific probes, added by each stage before it adapts the text that quotes them. */
 const probes: Record<string, () => Table[] | Promise<Table[]>> = {
   S0: () => [model()],
   S1: () => s1(),
-  // S2: () => [ ...e1 quantisation error per bit width, e4 drafter acceptance, f2 lens rows, f3 steering, f4 reliability ],
+  S2: () => s2(),
   // S3: () => [ ...catalogue spot checks ],
   // S4: () => [ ...s1 6ND days, r1 values after 1 and 5 sweeps, r4 regret, s3 bf16 of 0.1 ],
   // S5: () => [ ...m5 alpha-bar at step 500, p2 vote curve, p5 verdict flips ],

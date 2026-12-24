@@ -19,7 +19,7 @@ const barClass: Record<RuleId, string> = { pg: "bg-ink-faint", ppo: "bg-info", t
 
 const SIDE = 250;
 const CX = 150;
-const CY = 140;
+const CY = 158;
 const corners: [number, number][] = [0, 1, 2].map((i) => {
   const ang = -Math.PI / 2 + (i * 2 * Math.PI) / 3;
   return [CX + (SIDE / 2) * Math.cos(ang), CY + (SIDE / 2) * Math.sin(ang)];
@@ -58,13 +58,8 @@ export default function D6Bench() {
           <Slider label="TRPO δ" value={delta} min={0.002} max={0.08} step={0.002} digits={3} onChange={setDelta} labelWidth="w-24" />
         </div>
         <div className="grid gap-5 lg:grid-cols-[300px_minmax(0,1fr)]">
-          <svg viewBox="0 0 300 290" role="img" aria-label="The simplex of policies over three answers, with the path each rule takes" className="mx-auto w-full max-w-[300px]">
+          <svg viewBox="0 0 300 300" role="img" aria-label="The simplex of policies over three answers, with the path each rule takes" className="mx-auto w-full max-w-[300px]">
             <polygon points={corners.map((c) => c.join(",")).join(" ")} fill="none" strokeWidth="1.2" className="stroke-border" />
-            {["A", "B", "C"].map((nm, i) => (
-              <text key={nm} x={corners[i][0]} y={corners[i][1] + (i === 0 ? -10 : 16)} textAnchor="middle" className={`text-[12px] font-bold ${i === 0 ? "fill-info" : "fill-ink-soft"}`}>
-                {nm}
-              </text>
-            ))}
             <circle cx={start[0]} cy={start[1]} r="3.6" className="fill-ink" />
             <text x={start[0] + 7} y={start[1] + 12} className="fill-ink-soft text-[10px]">
               start
@@ -76,6 +71,15 @@ export default function D6Bench() {
                   <polyline fill="none" strokeWidth="1.8" className={r.m.stroke} points={r.path.map((p) => toXY(p).map((v) => v.toFixed(1)).join(",")).join(" ")} />
                   <circle cx={f[0]} cy={f[1]} r="4.2" className={r.m.fill} />
                 </g>
+              );
+            })}
+            {["A", "B", "C"].map((nm, i) => {
+              // pushed outward along the corner's own direction, past the paths' end points, and drawn last
+              const ang = -Math.PI / 2 + (i * 2 * Math.PI) / 3;
+              return (
+                <text key={nm} x={corners[i][0] + 19 * Math.cos(ang)} y={corners[i][1] + 19 * Math.sin(ang)} textAnchor="middle" dominantBaseline="central" className={`text-[13px] font-bold ${i === 0 ? "fill-info" : "fill-ink-soft"}`}>
+                  {nm}
+                </text>
               );
             })}
           </svg>

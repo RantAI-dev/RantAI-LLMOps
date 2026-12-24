@@ -8,7 +8,7 @@ import type { Lesson } from "@/modules/learn/types";
  * EDITS:
  *  (b) warning on shown reasoning: dropped the last sentence ('Smiley shows thinking blocks separately for this reason').
  *  (b) removed the final note ('Smiley supports this family in practice: the Benchmarks view ... docs/HARNESS-PLAN.md'): it described the original app only.
- *  (figure d7-rlvr: the checker is the grammar of this course's model (a name, a verb, 'the', an object); the prompts are finished sentences of its corpus. At a very low temperature the model starts a ledger almost every time, which the checker rejects, so the figure says so under the readout.)
+ *  (figure d7-rlvr: the checker is the grammar of this course's model (a name, a verb, 'the', an object); the prompts are finished sentences of its corpus. At a very low temperature the model starts a ledger almost every time, which the checker rejects, so the figure says so under the readout. The pass@k curve is the unbiased estimator from n = 16 draws per prompt averaged over the 24 prompts, so pass@1 equals the share of all 384 draws that pass.)
  */
 const lesson: Lesson = {
   id: "d7",

@@ -206,4 +206,48 @@ export const FIGURES: Record<FigureId, ComponentType<FigureProps>> = {
     ssr: false,
     loading: () => <Skeleton id="d9-eval" />,
   }),
+  "e1-quant": dynamic(() => import("@/modules/learn/figures/e1-quant"), {
+    ssr: false,
+    loading: () => <Skeleton id="e1-quant" />,
+  }),
+  "e2-kv": dynamic(() => import("@/modules/learn/figures/e2-kv"), {
+    ssr: false,
+    loading: () => <Skeleton id="e2-kv" />,
+  }),
+  "e3-moe": dynamic(() => import("@/modules/learn/figures/e3-moe"), {
+    ssr: false,
+    loading: () => <Skeleton id="e3-moe" />,
+  }),
+  "e4-spec": dynamic(() => import("@/modules/learn/figures/e4-spec"), {
+    ssr: false,
+    loading: () => <Skeleton id="e4-spec" />,
+  }),
+  "e5-serve": dynamic(() => import("@/modules/learn/figures/e5-serve"), {
+    ssr: false,
+    loading: () => <Skeleton id="e5-serve" />,
+  }),
+  "e6-roof": dynamic(() => import("@/modules/learn/figures/e6-roof"), {
+    ssr: false,
+    loading: () => <Skeleton id="e6-roof" />,
+  }),
+  "e7-flash": dynamic(() => import("@/modules/learn/figures/e7-flash"), {
+    ssr: false,
+    loading: () => <Skeleton id="e7-flash" />,
+  }),
+  "f1-gguf": dynamic(() => import("@/modules/learn/figures/f1-gguf"), {
+    ssr: false,
+    loading: () => <Skeleton id="f1-gguf" />,
+  }),
+  "f2-lens": dynamic(() => import("@/modules/learn/figures/f2-lens"), {
+    ssr: false,
+    loading: () => <Skeleton id="f2-lens" />,
+  }),
+  "f3-steer": dynamic(() => import("@/modules/learn/figures/f3-steer"), {
+    ssr: false,
+    loading: () => <Skeleton id="f3-steer" />,
+  }),
+  "f4-calib": dynamic(() => import("@/modules/learn/figures/f4-calib"), {
+    ssr: false,
+    loading: () => <Skeleton id="f4-calib" />,
+  }),
 };

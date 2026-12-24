@@ -25,11 +25,11 @@ export default function D9Eval() {
   const best = Math.max(...res.runs);
   const worst = Math.min(...res.runs);
   const rows: [string, string][] = [
-    [`mean of ${EVAL_RUNS} runs`, `${fmt(100 * res.mean, 1)} %`],
-    ["spread between runs", `± ${fmt(100 * res.sd, 1)} points`],
-    [`one run of ${res.per}`, `± ${fmt(100 * 1.96 * res.se, 1)} points`],
-    ["best run", `${fmt(100 * best, 1)} %`],
-    ["worst run", `${fmt(100 * worst, 1)} %`],
+    [`mean of ${EVAL_RUNS} runs`, `${fmt(100 * res.mean, 1)} %`],
+    ["spread between runs", `± ${fmt(100 * res.sd, 1)} points`],
+    [`one run of ${res.per}`, `± ${fmt(100 * 1.96 * res.se, 1)} points`],
+    ["best run", `${fmt(100 * best, 1)} %`],
+    ["worst run", `${fmt(100 * worst, 1)} %`],
   ];
   return (
     <FigureFrame
@@ -80,7 +80,7 @@ export default function D9Eval() {
               ))}
             </dl>
             <p className="mt-3 text-[11px] leading-5 text-ink-soft">
-              The task: carry on from the end of a sentence and write a well-formed one, person, verb, &ldquo;the&rdquo;, object. The best and worst runs differ by {fmt(100 * (best - worst), 0)} points and nothing changed between them but the seed. More items per run narrow the band, slowly, as the square root of the count. About half the model&apos;s documents are ledgers, so even a perfect model scores well under 100 % here; the spread between runs is the point, not the level.
+              {`The task: carry on from the end of a sentence and write a well-formed one, person, verb, \u201cthe\u201d, object. The best and worst runs differ by ${fmt(100 * (best - worst), 0)}\u00a0points and nothing changed between them but the seed. More items per run narrow the band, slowly, as the square root of the count. About half the model\u2019s documents are ledgers, so even a perfect model scores well under 100\u00a0% here; the spread between runs is the point, not the level.`}
             </p>
           </div>
         </div>

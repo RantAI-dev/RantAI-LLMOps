@@ -264,6 +264,12 @@ export type Trace = {
 export type ForwardOptions = {
   /** Heads whose output is set to zero (for ablation), as [layer, head] pairs. */
   ablate?: readonly (readonly [number, number])[];
+  /**
+   * Called with the residual stream (T x dim, a private copy) on its way into block `stage` (0 = the embeddings, `layers` = what
+   * the final normalisation reads). The hook may change it in place: that is how a vector is added to the stream (lesson F3) or
+   * a state is swapped for another run's (patching). The trace then holds the edited stream as the next block's input.
+   */
+  hook?: (stage: number, x: Float64Array, T: number) => void;
 };
 
 /** Runs the model on `tokens` (at most cfg.ctx of them) and keeps everything computed on the way. */
@@ -280,6 +286,10 @@ export function forward(cfg: MicroConfig, p: MicroParams, tokens: ArrayLike<numb
   let x = x0;
   const layers: LayerTrace[] = [];
   for (let l = 0; l < cfg.layers; l++) {
+    if (opts.hook) {
+      x = Float64Array.from(x);
+      opts.hook(l, x, T);
+    }
     const w = p.layers[l];
     const n1 = new Float64Array(T * D);
     const r1 = new Float64Array(T);
@@ -342,6 +352,10 @@ export function forward(cfg: MicroConfig, p: MicroParams, tokens: ArrayLike<numb
     x = x2;
   }
 
+  if (opts.hook) {
+    x = Float64Array.from(x);
+    opts.hook(cfg.layers, x, T);
+  }
   const nf = new Float64Array(T * D);
   const rf = new Float64Array(T);
   rmsnorm(nf, rf, x, p.finalNorm, T, D, cfg.eps);

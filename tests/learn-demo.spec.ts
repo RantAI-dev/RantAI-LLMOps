@@ -289,7 +289,7 @@ test("L13 unknown and unreleased lessons are a 404", async ({ page }) => {
   }
 });
 
-test("L14 (a1 to a8, b1 to b5, c1 to c12 and d1 to d9) every lesson renders without page errors, maths errors or empty figures", async ({ page }) => {
+test("L14 (a1 to a8, b1 to b5, c1 to c12, d1 to d9 and e1 to f4) every lesson renders without page errors, maths errors or empty figures", async ({ page }) => {
   const w = watch(page);
   await page.emulateMedia({ colorScheme: "light" });
   for (const [id, figs] of [
@@ -327,6 +327,17 @@ test("L14 (a1 to a8, b1 to b5, c1 to c12 and d1 to d9) every lesson renders with
     ["d7", ["d7-rlvr"]],
     ["d8", ["d8-distil"]],
     ["d9", ["d9-eval"]],
+    ["e1", ["e1-quant"]],
+    ["e2", ["e2-kv"]],
+    ["e3", ["e3-moe"]],
+    ["e4", ["e4-spec"]],
+    ["e5", ["e5-serve"]],
+    ["e6", ["e6-roof"]],
+    ["e7", ["e7-flash"]],
+    ["f1", ["f1-gguf"]],
+    ["f2", ["f2-lens"]],
+    ["f3", ["f3-steer"]],
+    ["f4", ["f4-calib"]],
   ] as const) {
     await open(page, `/learn/${id}`, false);
     for (const f of figs) {
@@ -874,9 +885,9 @@ test("L23 track D figures respond to their controls", async ({ page }) => {
   await open(page, "/learn/d7", false);
   const rl = figure(page, "d7-rlvr");
   await rl.scrollIntoViewIfNeeded();
-  await expect(rl.getByTestId("rlvr-readout")).toContainText("38 % of individual draws pass");
+  await expect(rl.getByTestId("rlvr-readout")).toContainText("41 % of all 384 draws pass");
   await rl.getByRole("slider", { name: /samples per prompt/ }).fill("1");
-  await expect(rl.getByTestId("rlvr-readout")).toContainText("correct answer in 1");
+  await expect(rl.getByTestId("rlvr-readout")).toContainText("pass@1 = 41 %");
 
   await open(page, "/learn/d8", false);
   const dist = figure(page, "d8-distil");
@@ -891,6 +902,92 @@ test("L23 track D figures respond to their controls", async ({ page }) => {
   await ev.scrollIntoViewIfNeeded();
   await expect(ev.getByTestId("eval-readout")).toContainText("mean of 20 runs39.0 %");
   await shot(page, "learn-23-d9-eval");
+  await expectNoMathErrors(page);
+  expect(w.pageErrors).toEqual([]);
+});
+
+test("L25 track E and F figures respond to their controls", async ({ page }) => {
+  const w = watch(page);
+  await page.emulateMedia({ colorScheme: "light" });
+
+  await open(page, "/learn/e1");
+  const quant = figure(page, "e1-quant");
+  await quant.scrollIntoViewIfNeeded();
+  await expect(quant.getByTestId("quant-readout")).toContainText("relative error 7.53 % · 5.00 bits per weight");
+  await quant.getByRole("slider", { name: /^bits/ }).fill("8");
+  await expect(quant.getByTestId("quant-readout")).toContainText("relative error 0.44 %");
+  await shot(page, "learn-25-e1-quant");
+
+  await open(page, "/learn/e2", false);
+  const kv = figure(page, "e2-kv");
+  await kv.scrollIntoViewIfNeeded();
+  await expect(kv.getByTestId("kv-rows")).toContainText("144.0 KiB");
+  await kv.getByRole("button", { name: "8-bit", exact: true }).click();
+  await expect(kv.getByTestId("kv-rows")).toContainText("72.0 KiB");
+
+  await open(page, "/learn/e3", false);
+  const moe = figure(page, "e3-moe");
+  await moe.scrollIntoViewIfNeeded();
+  await expect(moe.getByTestId("moe-cache")).toContainText("19 hits, 25 loads from disk, 25 evictions");
+  await moe.getByRole("slider", { name: /resident experts/ }).fill("8");
+  await expect(moe.getByTestId("moe-cache")).toContainText("0 loads from disk");
+
+  await open(page, "/learn/e4", false);
+  const spec = figure(page, "e4-spec");
+  await spec.scrollIntoViewIfNeeded();
+  await expect(spec.getByTestId("spec-readout")).toContainText("1.71 tokens committed per pass");
+  await expect(spec.getByTestId("spec-check")).toContainText("identical to plain greedy decoding");
+  await spec.getByRole("button", { name: "ratio test", exact: true }).click();
+  await expect(spec.getByTestId("spec-readout")).not.toContainText("1.71 tokens");
+
+  await open(page, "/learn/e5", false);
+  const serve = figure(page, "e5-serve");
+  await serve.scrollIntoViewIfNeeded();
+  await expect(serve.getByTestId("serve-readout")).toContainText("3.89× the work done in the same time");
+  await serve.getByRole("button", { name: "Play", exact: true }).click();
+  await expect(serve.getByRole("button", { name: "Pause", exact: true })).toBeVisible();
+  await serve.getByRole("button", { name: "Pause", exact: true }).click();
+
+  await open(page, "/learn/e6", false);
+  const roof = figure(page, "e6-roof");
+  await roof.scrollIntoViewIfNeeded();
+  await expect(roof.getByTestId("roof-readout")).toContainText("= 12.00 FLOP per byte");
+  await roof.getByRole("slider", { name: /batch/ }).fill("4");
+  await expect(roof.getByTestId("roof-table")).toContainText("decode, batch 4");
+  await shot(page, "learn-25-e6-roof");
+
+  await open(page, "/learn/e7", false);
+  const flash = figure(page, "e7-flash");
+  await flash.scrollIntoViewIfNeeded();
+  await expect(flash.getByTestId("flash-readout")).toContainText("the square, 268 MB per head");
+  await flash.getByRole("slider", { name: /context/ }).fill("65536");
+  await expect(flash.getByTestId("flash-readout")).toContainText("17 GB");
+
+  await open(page, "/learn/f1", false);
+  const gguf = figure(page, "f1-gguf");
+  await gguf.scrollIntoViewIfNeeded();
+  await expect(gguf.getByTestId("gguf-part")).toContainText("header");
+  await gguf.getByRole("slider", { name: /^Time/ }).fill("7");
+  await expect(gguf.getByTestId("gguf-part")).toContainText("tensor data");
+
+  await open(page, "/learn/f2", false);
+  const lens = figure(page, "f2-lens");
+  await lens.scrollIntoViewIfNeeded();
+  await expect(lens.getByTestId("lens-grid").locator("tbody tr")).toHaveCount(3);
+  await shot(page, "learn-25-f2-lens");
+
+  await open(page, "/learn/f3", false);
+  const steer = figure(page, "f3-steer");
+  await steer.scrollIntoViewIfNeeded();
+  await steer.getByRole("slider", { name: /strength/ }).fill("1");
+  await expect(steer.getByTestId("steer-verdict")).toContainText("“lamp” → “map”");
+  await shot(page, "learn-25-f3-steer");
+
+  await open(page, "/learn/f4", false);
+  const calib = figure(page, "f4-calib");
+  await calib.scrollIntoViewIfNeeded();
+  await expect(calib.getByTestId("calib-readout")).toContainText("expected calibration error 2.2 points over 3,360 predictions");
+  await shot(page, "learn-25-f4-calib");
   await expectNoMathErrors(page);
   expect(w.pageErrors).toEqual([]);
 });

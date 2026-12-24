@@ -48,9 +48,20 @@ export const FIGURE_HEIGHTS = {
   "d4-template": 536,
   "d5-ppo": 634,
   "d6-bench": 790,
-  "d7-rlvr": 774,
+  "d7-rlvr": 794,
   "d8-distil": 714,
   "d9-eval": 600,
+  "e1-quant": 616,
+  "e2-kv": 560,
+  "e3-moe": 706,
+  "e4-spec": 710,
+  "e5-serve": 586,
+  "e6-roof": 734,
+  "e7-flash": 516,
+  "f1-gguf": 474,
+  "f2-lens": 603,
+  "f3-steer": 842,
+  "f4-calib": 606,
 } as const;
 
 export type FigureId = keyof typeof FIGURE_HEIGHTS;

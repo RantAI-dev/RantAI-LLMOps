@@ -278,6 +278,47 @@ const FORMULAS: Record<string, () => number> = {
   "d9/e1": () => 100 * 1.96 * Math.sqrt((0.5 * 0.5) / 100),
   "d9/e2": () => Math.pow((1.96 * 0.5) / 0.02, 2),
   "d9/e3": () => 100 * 1.96 * Math.sqrt((2 * 0.6 * 0.4) / 400),
+  // e1: bits per weight with two 16-bit block numbers; Q4_K at 4.5 bits for 7 billion weights (GB); worst error = half a step
+  "e1/e1": () => (32 * 4 + 16 + 16) / 32,
+  "e1/e2": () => (7e9 * 4.5) / 8 / 1e9,
+  "e1/e3": () => (0.09 - -0.06) / 15 / 2,
+  // e2: 2 x layers x kv heads x head width x 2 bytes (KiB); times 32,768 tokens (GB); the same with 32 kv heads (GB)
+  "e2/e1": () => (2 * 36 * 8 * 128 * 2) / 1024,
+  "e2/e2": () => (2 * 36 * 8 * 128 * 2 * 32768) / 1e9,
+  "e2/e3": () => (2 * 36 * 32 * 128 * 2 * 32768) / 1e9,
+  // e3: three 2048 x 768 matrices per expert, 128 x 48 experts (billions); top 8 of 128 (billions); seconds to stream the misses at 4.5 bits and 2 GB/s
+  "e3/e1": () => (3 * 2048 * 768 * 128 * 48) / 1e9,
+  "e3/e2": () => (8 * 48 * 3 * 2048 * 768) / 1e9,
+  "e3/e3": () => (8 * (1 - 32 / 128) * 48 * 3 * 2048 * 768 * (4.5 / 8)) / 2e9,
+  // e4: (1 - a^(k+1)) / (1 - a); divided by the pass cost 1 + k c
+  "e4/e1": () => (1 - 0.8 ** 5) / 0.2,
+  "e4/e2": () => (1 - 0.8 ** 5) / 0.2 / (1 + 4 * 0.1),
+  "e4/e3": () => (1 - 0.5 ** 5) / 0.5 / (1 + 4 * 0.25),
+  // e5: tokens/s with the weights read once for 8 users; GB saved by storing a 2,000-token prefix once for 8 conversations
+  "e5/e1": () => (8 * 40) / (2.5 + 8 * 0.3),
+  "e5/e2": () => (7 * 2000 * 147456) / 1e9,
+  // e6: bandwidth / bytes per token; peak / bandwidth with 4 cores x 3.6 GHz x 32 FLOP per cycle; batch at which 2B / bytes reaches the ridge
+  "e6/e1": () => 38.4e9 / ((4e9 * 4.5) / 8),
+  "e6/e2": () => (4 * 3.6 * 32) / 38.4,
+  "e6/e3": () => ((4 * 3.6 * 32) / 38.4) / (2 / (4.5 / 8)),
+  // e7: N^2 x 4 bytes (MB); rescaled running sum; 4 T^2 d FLOPs
+  "e7/e1": () => (8000 ** 2 * 4) / 1e6,
+  "e7/e2": () => 5 * Math.exp(3 - 5) + 2,
+  "e7/e3": () => 4 * 8000 ** 2 * 128,
+  // f1: blocks x 144 bytes; 6.5625 bits per weight (MB); parameters from file size and bits per weight (billions)
+  "f1/e1": () => ((2560 * 9728) / 256) * 144,
+  "f1/e2": () => (151936 * 2560 * 210) / 256 / 1e6,
+  "f1/e3": () => (2.5e9 * 8) / 4.9 / 1e9,
+  // f2: u . h; softmax of (2, 1, 0)
+  "f2/e1": () => 1 * 0.6 + -2 * -0.3 + 0.5 * 2.0,
+  "f2/e2": () => softmax([2, 1, 0])[0],
+  // f3: alpha x u . (mean with - mean without); sigmoid of that shift
+  "f3/e1": () => 1.5 * (1 * (1.0 - 0.2) + 1 * (3.0 - 1.0)),
+  "f3/e2": () => sigmoid(4.2),
+  // f4: expected calibration error; perplexity of a mean log-probability of -2.4; break-even probability p - 3 (1 - p) = 0
+  "f4/e1": () => 0.2 * 0.05 + 0.3 * 0.05 + 0.5 * 0.12,
+  "f4/e2": () => Math.exp(2.4),
+  "f4/e3": () => 3 / 4,
 };
 
 describe("exercise answers", () => {

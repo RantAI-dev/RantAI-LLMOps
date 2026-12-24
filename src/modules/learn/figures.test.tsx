@@ -582,9 +582,9 @@ describe("d7-rlvr", () => {
     const Fig = await load("d7-rlvr");
     render(<Fig />);
     expect(screen.getByTestId("rlvr-rows").querySelectorAll("li").length).toBeGreaterThan(5);
-    expect(screen.getByTestId("rlvr-readout")).toHaveTextContent("38 % of individual draws pass");
+    expect(screen.getByTestId("rlvr-readout")).toHaveTextContent("41 % of all 384 draws pass");
     fireEvent.change(screen.getByRole("slider", { name: /samples per prompt/ }), { target: { value: "1" } });
-    expect(screen.getByTestId("rlvr-readout")).toHaveTextContent("have at least one correct answer in 1");
+    expect(screen.getByTestId("rlvr-readout")).toHaveTextContent("pass@1 = 41 %");
   });
 });
 
@@ -609,6 +609,144 @@ describe("d9-eval", () => {
     const wide = band();
     fireEvent.change(screen.getByRole("slider", { name: /items per run/ }), { target: { value: "60" } });
     expect(band()).toBeLessThan(wide);
+  });
+});
+
+describe("e1-quant", () => {
+  it("shows the error and the header-inclusive bits per weight, and the error shrinks with more bits", async () => {
+    const Fig = await load("e1-quant");
+    render(<Fig />);
+    expect(screen.getByTestId("quant-readout")).toHaveTextContent("relative error 7.53 % · 5.00 bits per weight including the block header");
+    fireEvent.change(screen.getByRole("slider", { name: /^bits/ }), { target: { value: "8" } });
+    expect(screen.getByTestId("quant-readout")).toHaveTextContent("relative error 0.44 %");
+    fireEvent.change(screen.getByRole("slider", { name: /^block/ }), { target: { value: "64" } });
+    expect(screen.getByTestId("quant-readout")).toHaveTextContent("8.50 bits per weight");
+  });
+});
+
+describe("e2-kv", () => {
+  it("computes the cache from the shape: Qwen3 4B is 144 KiB a token and 1.21 GB at 8k, half at 8-bit", async () => {
+    const Fig = await load("e2-kv");
+    render(<Fig />);
+    expect(screen.getByTestId("kv-rows")).toHaveTextContent("per token144.0 KiB");
+    expect(screen.getByTestId("kv-rows")).toHaveTextContent("at 8k tokens1.21 GB");
+    fireEvent.click(screen.getByRole("button", { name: "8-bit" }));
+    expect(screen.getByTestId("kv-rows")).toHaveTextContent("per token72.0 KiB");
+    fireEvent.change(screen.getByRole("combobox", { name: "model" }), { target: { value: "9b" } });
+    expect(screen.getByTestId("kv-rows")).toHaveTextContent("key/value heads8");
+  });
+});
+
+describe("e3-moe", () => {
+  it("counts hits and loads for the resident budget, and a full budget never loads", async () => {
+    const Fig = await load("e3-moe");
+    render(<Fig />);
+    expect(screen.getByTestId("moe-cache")).toHaveTextContent("3 of 8 experts resident · 19 hits, 25 loads from disk, 25 evictions — 43 % of calls served from memory");
+    fireEvent.change(screen.getByRole("slider", { name: /resident experts/ }), { target: { value: "8" } });
+    expect(screen.getByTestId("moe-cache")).toHaveTextContent("44 hits, 0 loads from disk, 0 evictions — 100 %");
+    fireEvent.click(screen.getByRole("checkbox", { name: "load balancing" }));
+    expect(screen.getByTestId("moe-balance")).toHaveTextContent("unbalanced");
+  });
+});
+
+describe("e4-spec", () => {
+  it("lists the drafter's guesses with the target's verdicts, and checks greedy output against plain greedy decoding", async () => {
+    const Fig = await load("e4-spec");
+    render(<Fig />);
+    expect(screen.getByTestId("spec-rows").querySelectorAll("li")).toHaveLength(6);
+    expect(screen.getByTestId("spec-readout")).toHaveTextContent("1.71 tokens committed per pass of the target, against 5 if every guess were right");
+    expect(screen.getByTestId("spec-check")).toHaveTextContent("identical to plain greedy decoding");
+    fireEvent.click(screen.getByRole("button", { name: "ratio test" }));
+    expect(Number.parseFloat(screen.getByTestId("spec-readout").textContent!)).toBeGreaterThan(1.71);
+  });
+});
+
+describe("e5-serve", () => {
+  it("says how much more work batching does, and nothing for one conversation", async () => {
+    const Fig = await load("e5-serve");
+    render(<Fig />);
+    expect(screen.getByTestId("serve-readout")).toHaveTextContent("3.89× the work done in the same time");
+    fireEvent.change(screen.getByRole("slider", { name: /conversations/ }), { target: { value: "1" } });
+    expect(screen.getByTestId("serve-readout")).toHaveTextContent("1.00×");
+    fireEvent.click(screen.getByRole("checkbox", { name: "one batched pass" }));
+    expect(screen.getByTestId("serve-readout")).toHaveTextContent("every conversation reads the whole model");
+  });
+});
+
+describe("e6-roof", () => {
+  it("puts the ridge at peak / bandwidth and moves decode right with the batch", async () => {
+    const Fig = await load("e6-roof");
+    render(<Fig />);
+    expect(screen.getByTestId("roof-readout")).toHaveTextContent("ridge point = 460.8 ÷ 38.4 = 12.00 FLOP per byte");
+    expect(screen.getByTestId("roof-table")).toHaveTextContent("decode, batch 1");
+    expect(screen.getByTestId("roof-table").querySelector("tbody tr")!.textContent).toContain("memory-bound");
+    fireEvent.change(screen.getByRole("slider", { name: /batch/ }), { target: { value: "4" } });
+    expect(screen.getByTestId("roof-table")).toHaveTextContent("decode, batch 4");
+    expect(screen.getByTestId("roof-decode")).toHaveTextContent("2.0 GB per token, so one stream cannot decode faster than 19.2 tokens/s");
+    fireEvent.click(screen.getByRole("button", { name: "16-bit" }));
+    expect(screen.getByTestId("roof-decode")).toHaveTextContent("4.8 tokens/s");
+    fireEvent.change(screen.getByRole("slider", { name: /^GB\/s/ }), { target: { value: "76.8" } });
+    expect(screen.getByTestId("roof-readout")).toHaveTextContent("= 6.00 FLOP per byte");
+  });
+});
+
+describe("e7-flash", () => {
+  it("compares the whole score matrix with one tile", async () => {
+    const Fig = await load("e7-flash");
+    render(<Fig />);
+    expect(screen.getByTestId("flash-readout")).toHaveTextContent("at 8k tokens: the square, 268 MB per head; one tile, 0.13 MB");
+    fireEvent.change(screen.getByRole("slider", { name: /context/ }), { target: { value: "65536" } });
+    expect(screen.getByTestId("flash-readout")).toHaveTextContent("the square, 17 GB per head");
+  });
+});
+
+describe("f1-gguf", () => {
+  it("describes the parts in order as the playhead moves, and waits for Play", async () => {
+    const Fig = await load("f1-gguf");
+    render(<Fig />);
+    expect(screen.getByTestId("gguf-part")).toHaveTextContent("header");
+    fireEvent.change(screen.getByRole("slider", { name: /^Time/ }), { target: { value: "7" } });
+    expect(screen.getByTestId("gguf-part")).toHaveTextContent("tensor data");
+  });
+});
+
+describe("f2-lens", () => {
+  it("shows the word itself at the embedding row and the model's prediction in the last row", async () => {
+    const Fig = await load("f2-lens");
+    render(<Fig />);
+    const rows = screen.getByTestId("lens-grid").querySelectorAll("tbody tr");
+    expect(rows).toHaveLength(3);
+    const first = (row: Element, col: number) => row.querySelectorAll("td")[col].querySelector("span")!.textContent;
+    // ledger : iron tin gold ; iron tin gold .  -> the bottom row repeats each word, the top row is the next word
+    expect(first(rows[2], 2)).toBe("iron");
+    expect(first(rows[0], 5)).toBe("iron");
+    expect(first(rows[0], 8)).toBe(".");
+    fireEvent.change(screen.getByRole("slider", { name: /words shown/ }), { target: { value: "1" } });
+    expect(rows[0].querySelectorAll("td")[0].querySelectorAll("span")).toHaveLength(1);
+  });
+});
+
+describe("f3-steer", () => {
+  it("changes the answer from lamp to map at strength 1 on block 2, and says when there is no direction", async () => {
+    const Fig = await load("f3-steer");
+    render(<Fig />);
+    expect(screen.getByTestId("steer-verdict")).toHaveTextContent("nothing has been added yet");
+    fireEvent.change(screen.getByRole("slider", { name: /strength/ }), { target: { value: "1" } });
+    expect(screen.getByTestId("steer-verdict")).toHaveTextContent("the answer changed: “lamp” → “map”");
+    fireEvent.change(screen.getByRole("slider", { name: /at layer/ }), { target: { value: "0" } });
+    expect(screen.getByTestId("steer-zero")).toBeInTheDocument();
+    expect(screen.getByTestId("steer-verdict")).toHaveTextContent("still leads");
+  });
+});
+
+describe("f4-calib", () => {
+  it("counts 3,360 predictions and reports the calibration error", async () => {
+    const Fig = await load("f4-calib");
+    const { container } = render(<Fig />);
+    expect(screen.getByTestId("calib-readout")).toHaveTextContent("expected calibration error 2.2 points over 3,360 predictions");
+    expect(container.querySelectorAll("[data-bin]").length).toBeGreaterThan(6);
+    fireEvent.change(screen.getByRole("slider", { name: /bins/ }), { target: { value: "20" } });
+    expect(screen.getByTestId("calib-readout")).toHaveTextContent("over 3,360 predictions");
   });
 });
 

@@ -317,3 +317,37 @@ What the next stage must know:
 - Slow figures (d1 pretrain, d7/d9 sampling) run in chunks; mutation lives in classes (`PretrainSession`, `EvalTask`) because
   `react-hooks/immutability` forbids mutating state or ref values during render.
 - Measured figure heights (1440 px) for D are in `ids.ts`; re-measure after layout changes.
+
+## 9. S2 result (tracks E and F, e1 to f4)
+
+Done and committed: eleven lessons (e1 to e7, f1 to f4) verbatim with the edits listed in each `EDITS:` header, eleven figures, `track-ef.test.ts`
+(21 tests), 30 new exercise formulas, learn-demo L25 (and L14 extended), `/learn/e1` and `/learn/f1` in demo-smoke, plus the three track D fixes
+(d7 pass@k = unbiased estimator averaged over the 24 prompts, so `curve(1)` equals the share of draws passing; d9 readout spacing and no-break
+`\u00a0%`; d6 vertex labels moved outward). Gates: tsc clean (also without `.next/types`), eslint 0 errors / 8 old warnings, vitest 232 files /
+2759 tests (baseline 231 / 2617), `check:vercel` OK, default and demo builds OK (demo last), Playwright demo-smoke + learn-demo 68 passed.
+First-load gzip of `/learn` and `/learn/[lessonId]` 343.1 KiB (module scripts; dashboard 333.3; limit 345). The `DOCKER_BUILD=1` build was
+run once earlier in the stage and not repeated after the last edits (scope change: skipped).
+
+What the next stage must know:
+- `lib/micro.ts` `forward` takes `ForwardOptions.hook(stage, x, T)`: called with each residual-stream stage (0 = embeddings, `layers` = input of
+  the final norm) and may return a replacement; it works on a private copy. f3 steers with it; w3 (activation patching) should reuse it.
+- New libs: `quant.ts` (block quantisation, bits per weight; reusable for w4), `serving.ts` (KV bytes per token from real configs, roofline,
+  batching cost model, attention memory), `moe.ts` (synthetic router and LRU expert cache), `speculative.ts` (trigram drafter built with
+  `buildNgram(words, 2)` from `ngram.ts`, greedy and ratio acceptance), `interp.ts` (logit lens, contrast directions, steering, held-out
+  calibration bins). All run under the Node probe (`probe-stage2.mts --stage=S2`).
+- Decisions: e5's cost model had one conversation at 0.93x; both totals now include each conversation's own cache reads (1 conversation = 1.00x),
+  listed as a (c) edit. e3's router scores are synthetic (slow wave plus noise), said on the figure; "spread opens when balancing is off" is only
+  true at one expert per token, reworded. e3 dropped the "18.5 GB in 2.6 GB" claim and the Edge0 note. Qwen3 4B, SmolLM2 360M, Qwen2.5 1.5B and
+  Gemma 2 9B shapes in the e2 figure come from the published `config.json` values (checked from memory, not fetched in this stage).
+- tryIt targets: e1 `/models` (detail page shows Quantization), e2 `/deploy` (Edge tab CPU table "RAM needed (est.)" includes KV cache).
+  e5 has none (no Deploy element shows batching).
+- Numbers the browser test should see (control settings in the lesson/figure defaults): e1 row 7, block 32: error 2/3/4/5/6/8 bit =
+  37.57/15.93/7.53/3.72/1.75/0.44 %; e2 Qwen3 4B 144 KiB per token, 1.21 GB at 8,192 tokens (weights at 4.5 bits 2.26 GB); e3 top-k 2, budget 3,
+  balanced: 19 hits, 25 loads, 43 %, busiest/quietest 2.0x; e4 run 5 greedy 1.71 tokens per pass (k 4), ratio test k 1/2/4/8 = 1.86/2.64/3.86/6.36,
+  greedy output identical to plain greedy; e5 5 conversations batched+shared 3.89x; e6 ridge 12.00 FLOP/B, batch 1 4-bit decode 4.00 FLOP/B
+  (memory-bound), 19.2 tokens/s bound for a 4B model; e7 8,192 tokens, tile 128: 268.4 MB vs 0.131 MB; f2 default sentence: final row all 100 %;
+  f3 map direction, block 2, alpha 1: map 71 % (untouched lamp 60 / door 40); f4 10 bins: ECE 2.16 % ("2.2 points"), 3,360 predictions;
+  d7 T 0.9: 41 % of all 384 draws pass, pass@8 99 %.
+- Citations: the 24 arXiv readings were checked (title, first author, year) via the arXiv API before the scope change; the Roofline CACM DOI,
+  safetensors and transformer-circuits.pub pages and the year of the Horace He page were not. Further citation checking: deferred to one batch after S6.
+- Figure heights at 1440 px are in `ids.ts` (e1 616, e2 560, e3 706, e4 710, e5 586, e6 734, e7 516, f1 474, f2 603, f3 842, f4 606; d7 794).
