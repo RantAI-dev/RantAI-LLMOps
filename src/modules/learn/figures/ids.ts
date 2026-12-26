@@ -87,6 +87,18 @@ export const FIGURE_HEIGHTS = {
   "s4-plan": 980,
   "s5-crawl": 1128,
   "s6-fit": 868,
+  "m1-conv": 728,
+  "m1-stack": 651,
+  "m2-patches": 748,
+  "m3-clip": 676,
+  "m4-vlm": 758,
+  "m5-diffusion": 826,
+  "p1-icl": 872,
+  "p2-vote": 654,
+  "p3-rag": 1105,
+  "p4-agent": 886,
+  "p5-judge": 686,
+  "p6-inject": 922,
 } as const;
 
 export type FigureId = keyof typeof FIGURE_HEIGHTS;

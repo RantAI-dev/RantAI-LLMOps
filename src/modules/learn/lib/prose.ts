@@ -59,9 +59,15 @@ export function indexLesson(lesson: Lesson): IndexedLesson {
   };
 }
 
+/** How much of a lesson the shipped index keeps (the file grows with every lesson, so the same trim applies to all of them). */
+const SECTION_CHARS = 160;
+const TAKEAWAYS_INDEXED = 3;
+const TAKEAWAY_CHARS = 110;
+
 /**
- * The index the Learn search box downloads: title, blurb, keywords, headings, the first sentence under each heading and the
- * takeaways. A word that only occurs deep inside a paragraph is not found, which keeps the file small as lessons are added.
+ * The index the Learn search box downloads: title, blurb, keywords, headings, the first sentence under each heading (at most 160
+ * characters) and the first three takeaways (at most 110). A word that only occurs deep inside a paragraph is not found, which keeps
+ * the file small as lessons are added.
  */
 export function slimIndex(lesson: Lesson): IndexedLesson {
   const full = indexLesson(lesson);
@@ -70,10 +76,10 @@ export function slimIndex(lesson: Lesson): IndexedLesson {
   for (const c of full.chunks) {
     if (seen.has(c.section)) continue;
     seen.add(c.section);
-    chunks.push({ ...(c.section ? { section: c.section } : {}), text: firstSentence(c.text, 220) });
+    chunks.push({ ...(c.section ? { section: c.section } : {}), text: firstSentence(c.text, SECTION_CHARS) });
   }
-  for (const t of lesson.takeaways) {
-    const text = proseOf(t).replace(/\s+/g, " ").trim();
+  for (const t of lesson.takeaways.slice(0, TAKEAWAYS_INDEXED)) {
+    const text = firstSentence(proseOf(t).replace(/\s+/g, " ").trim(), TAKEAWAY_CHARS);
     if (text) chunks.push({ section: "takeaways", text });
   }
   return { ...full, chunks };

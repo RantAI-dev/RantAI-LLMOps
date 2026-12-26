@@ -51,11 +51,11 @@ describe("LessonMarkdown", () => {
 describe("links to lessons that are not published yet", () => {
   const html = (md: string) => renderToStaticMarkup(<LessonMarkdown md={md} />);
   it("render as plain text with a title, never as a link", () => {
-    const out = html("see [lesson M3](/learn/m3) and [that part](/learn/m3#kl-leash)");
+    const out = html("see [lesson W1](/learn/w1) and [that part](/learn/w1#kl-leash)");
     expect(out).not.toContain("<a");
-    expect(out).not.toContain('href="/learn/m3');
+    expect(out).not.toContain('href="/learn/w1');
     expect(out).toContain('title="Coming in a later update"');
-    expect(out).toContain("lesson M3");
+    expect(out).toContain("lesson W1");
     expect(out).toContain("that part");
   });
   it("keep real links for published lessons, the overview and anchors", () => {

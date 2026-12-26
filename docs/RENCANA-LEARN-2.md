@@ -455,3 +455,57 @@ What the next stage must know:
   `reduce` over a `readonly [..] as const` tuple needs `reduce<number>`; python edit helpers must replace every occurrence (s5 had "28 to 3" twice).
 - Not done / unverified: online citation check of the r and s readings (deferred, one batch after S6); the numbers in the lessons' Python snippets (no numpy here); hardware figures (F2) from memory;
   `DOCKER_BUILD=1` build; keyboard-only and touch passes on the new figures (only pointer, in the browser).
+
+## 12. S5 result (tracks M and P, m1 to p6)
+
+Done and committed: eleven lessons (m1 to m5, p1 to p6) converted from the original text and adapted (each `EDITS:` header lists what changed),
+twelve figures (m1-conv, m1-stack, m2-patches, m3-clip, m4-vlm, m5-diffusion, p1-icl, p2-vote, p3-rag, p4-agent, p5-judge, p6-inject; `vision-parts.tsx` holds the pixel
+canvas helpers and is not a figure; p4 and p6 are tagged Schematic, p4 is a scripted episode), four libs written from the formulas (`lib/vision.ts`, `lib/diffusion.ts`,
+`lib/bm25.ts`, `lib/applied.ts`), `track-mp.test.ts` (33 tests), 40 new exercise formulas, learn-demo L28 (and every lesson of tracks A to G, M, P, R, S in L14),
+`/learn/m1` and `/learn/p1` in demo-smoke, and an `S5` probe in `scripts/learn/probe-stage2.mts`. Catalog: 79 lessons available.
+Converter run: 11 lessons, 40 exercises, 22 questions, 49 readings, 215 formulas, 0 KaTeX failures, 0 NaN answers, no new glossary term (all 30 already existed).
+Gates: tsc clean (also without `.next/types`); `eslint . --ignore-pattern 'deployer/**'` 0 errors / 8 old warnings; vitest 235 files / 3187 tests (S4: 234 / 3043);
+`check:vercel` OK; default and demo builds OK (demo last, rebuilt once more after the height numbers changed; `DOCKER_BUILD=1` not run, scope change); Playwright demo-smoke + learn-demo
+76 passed on the demo build (S4: 73). First-load gzip of `/learn`, `/learn/[lessonId]` **344.9 KiB** (module scripts; dashboard 333.3; limit 345; noModule 38.7 extra; S4 was 343.6 with the same
+measuring script, so +1.3 KiB for twelve registry entries). **Headroom is 0.1 KiB: S6 adds six figures and may cross 345; if it does, look at the registry loaders and `load.ts` before raising the limit.**
+New figure chunks are 5.8 to 9.6 KiB gzip. **The online citation check of the m and p readings was not run; it is deferred to the one batch after S6.**
+
+What the next stage must know:
+- **Search index.** At 79 lessons the old rules gave 127.1 KB, over the 120 KB limit, so `slimIndex` was trimmed instead of raising the limit: section text 220 to 160 characters, only
+  the first three takeaways indexed (110 characters each, first sentence). Now **107.0 KB (gzip 34.6 KB; 41.0 KB before)** for 79 lessons; the six W lessons are projected at about 115 KB, so about 5 KB
+  remain under the unchanged 120_000 limit. "attention" still finds c1, c2, c3 (`search-index.test.ts`, L27). Rebuild with `scripts/learn/build-search-index.mts` after every lesson edit (freshness test).
+- **Adaptation rules held.** Text is verbatim except where an `EDITS:` line says otherwise. Product references became generic facts: m4 "Where this lives in Smiley" / model catalogue / Settings
+  path / `--no-mmproj-offload` / mistral.rs sentences dropped (the generic fact "the projector file is passed with `--mmproj`" stays), m4 heading "How a local engine runs one"; p2 "Math harness /
+  lean_check" became "a proof checker such as Lean"; p3 "a typical document-chat setup"; p4 "Where this lives in Smiley" callout removed, `cache_prompt` attributed to llama.cpp's server, **the budget
+  rule is presented as "one loop's rule (an illustration, not a standard)" in the lesson and in the figure caption**; p5 own-leaderboard sentence dropped; p6 python host `docs.smiley.local` became `docs.example.com`.
+  Numbers that did not reproduce on our libs follow ours (the seeded generators differ from the original's, so seeded numbers differ): see the EDITS lines.
+- **Default seed of p5 is 8.** At seed 7 the defaults (position bias 0.6, verbosity bias 0.8, skill 2, 200 pairs) already crown the wrong system (truth X 55 %, judge both orders 43 %, interval 37 to 49 %);
+  seed 8 gives truth 62 %, both orders 53 % (47 to 59 %), which is what the text says ("the interval straddles 50 %"). The figure keeps "New sample" for other seeds.
+- **Probe numbers** (our libs, figure defaults unless stated; every one is asserted in `track-mp.test.ts` or L28): m1 output side ⌊(28 + 2p − 3)/s⌋ + 1 = 26 (no padding, stride 1), 13 (no, 2), 28 (1 px, 1), 14 (1 px, 2);
+  default Sobel-x, padding 1, stride 1: strongest response |4.00| at (5, 16). m1-stack fields: four 3×3 = 9 px (147,712 weights vs 331,840 for one 9×9), conv-pool-conv-pool-conv = 18 px (110,784 vs 1,327,168),
+  two 5×5 = 9, dilated 1, 2, 4 = 15 (110,784 vs 921,664). m2 224/16: 196 patches, N 197, attention 4.1 % of a layer (4 N²d against 24 N d², d 768); 448/16: 785 tokens, 14.6 %; 448/8: 3,137, 40.5 %; 336/14: 577;
+  crossover N = 6d = 4,608. m3 (N 8, τ 0.1): loss 9.751 before and 0.383 after one press of Train (50 Adam steps), 0 of 8 to 7 of 8 pairs found, mean cosine pairs/others 1.00/0.02 (ln 8 = 2.079; N 4: 2 of 4
+  after 50 steps). m4: 336 px one tile 576 tokens, 288 MiB of KV (Vicuna-7B f16, 0.5 MiB per token), 14.1 % of a 4k window; 672 px any-res 5 tiles, 2,880 tokens, 1.41 GiB, 70.3 %; 2×2 merge 720 tokens;
+  Llama-3-8B shape 128 KiB per token; q8_0 765 MiB; 1344 px any-res 9,792 tokens (239 % of 4k). m5: ᾱ₅₀₀ linear 0.0786, cosine 0.4938; 50 sampling steps put 100 % of 400 samples on the moons (seed 77), 5 steps 56 %
+  (DDIM 5: 59 %); upper-moon condition puts 100 % on the upper moon at w 0, 2, 4. p1 (seed 0, 4 examples): 83 %, 58 to 92 % over 24 orderings, 88 to 88 % calibrated; labels flipped 17 % (follows the flipped
+  labels 83 %); 0 examples 88 %. p2 (p 0.4, 3 wrong answers, d′ 1.5, n 8): vote 58.0 %, verifier 84.4 %, pass@n 98.3 %; n 9 0.599; n 64 0.957; **one wrong answer with p 0.4: n 5 0.317, n 64 0.054 (voting gets worse)**.
+  p3 mean recall@3, one sentence per chunk: BM25 83 %, dense 97 %, hybrid 97 %; recall@1 73 / 68 / 88 %; "minimum age for kids" scores all zero for BM25; "is a helmet compulsory": dense puts the insurance sentence (4.3)
+  first, hybrid puts 2.3 first; "how much is the deposit": BM25 puts 1.0 (2.24) above 0.1 (1.97); the python snippet prints 0.775 / 0.61 and 1.261. p4: budget 2,867 at 4k (1,280 at 2k); healthy at 4k: 14 frames, 2,617
+  tokens, ends with an answer; healthy at 2k is refused at 1,685 + 512 > 2,048 after 6 frames; a failing call with the guard on: 10 frames, 1,978 tokens; guard and notice off: stopped after 8 rounds. p5 seed 8: flips 25 %,
+  position bias +7.3 pts, longer-better pairs 85 % vs longer-worse 78 %; verbosity bias 2 gives a tight interval around the wrong answer. p6: nothing on, all four attacks leak; delimit + allow-list leak the escape and
+  the forged turn; instruction hierarchy alone leaks only the forged turn; all five on: no leak and the forged turn is still obeyed.
+- **The 40 hand-derived answers** (the converter had left none as NaN; each is a FORMULA in `exercise-answers.test.ts`): m1 e1 ⌊(224+6−7)/2⌋+1 = 112, e2 3·3·3·64+64 = 1792, e3 receptive field 8 (`traceStack`);
+  m2 e1 577, e2 590,592 (3·16·16·768 + 768), e3 16× (4× tokens, squared), e4 6d = 4608; m3 e1 ln 32768 = 10.3972, e2 e^(0.05/0.07) = 2.0427, e3 1/(1+e⁻⁴+e⁻⁹) = 0.98189; m4 e1 576, e2 288 MiB, e3 2880,
+  e4 20,979,712 (`projectorParams`); m5 e1 ᾱ₅₀₀ = 0.078587, e2 0.2, e3 1.4; p1 e1 σ(logit 0.8 − logit 0.7) = 0.6316, e2 1680, e3 0.592; p2 e1 0.68256, e2 0.8322, e3 11·400 = 4400, e4 0.31744; p3 e1 1.9308 (BM25 term),
+  e2 4/√30 = 0.7303, e3 1000, e4 0.6667; p4 e1 2350, e2 round 7 (budget 2867), e3 9000, e4 0.2; p5 e1 0.0574, e2 0.64, e3 1.6, e4 σ(2) = 0.8808; p6 e1 6, e2 598, e3 2, e4 95/295 = 0.322.
+- **Try-it decisions.** p1 links to `/prompts` (Prompt Registry: system prompts and templates with versions), p2 to `/playground` with the Temperature setting, m-track lessons none, **p5 has none** (the Evals page has no judge,
+  so a link would promise a feature that is not there).
+- **Figure heights at 1440 px** are in `ids.ts` (m1-conv 728, m1-stack 651, m2 748, m3 676, m4 758, m5 826, p1 872, p2 654, p3 1105, p4 886, p5 686, p6 922). L28 asserts, in both themes, that each figure draws, has a whole
+  caption and that every range input is over 100 px wide.
+- `lesson-markdown.test.tsx` used M3 as its "planned lesson" example; it now uses W1. **S6 must replace it with a fake catalogue or another approach once no lesson is planned.**
+- Pitfalls: the React-compiler lint rules reject `useMemo(makeImage, [])`, a variable reassigned inside a `map` callback (`sum += …`) and memo dependencies that "may be modified later" (drop the `useMemo`);
+  the probe script needs `/* eslint-disable @typescript-eslint/no-explicit-any */`; the p3 figure keeps the user's query in a deferred value so typing stays responsive.
+- Not done / unverified: online citation check of the m and p readings (deferred, one batch after S6); numpy snippets of m1 to m5, p1, p2, p5 not re-run (no numpy; pure-Python p3, p4, p6 were re-run and match);
+  model facts from memory and marked `// unverified` (LLaVA-1.5 / NeXT / Qwen2-VL / Gemma 3 tile and token counts, ViT-L/14 about 304 M parameters, Vicuna-7B and Llama-3-8B cache shapes, AlexNet 34,944 first-layer
+  parameters, CLIP details, llama.cpp "grammar wins when both are given"); m5 "raise w: samples crowd onto the class" is checked only qualitatively; `DOCKER_BUILD=1` build; keyboard-only and touch passes;
+  the m1-conv kernel dropdown cuts "vertical edges (Sobel)" at 1440 px (cosmetic, left as it is).

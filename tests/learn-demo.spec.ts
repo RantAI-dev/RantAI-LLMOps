@@ -4,6 +4,7 @@ import path from "node:path";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import { TRACKS } from "../src/modules/learn/content/course";
+import { SCHEDULES } from "../src/modules/learn/lib/diffusion";
 
 /**
  * Demo check of the Learn menu (docs/RENCANA-LEARN.md section 7.2): overview, lesson page, progress, search,
@@ -289,7 +290,7 @@ test("L13 unknown and unreleased lessons are a 404", async ({ page }) => {
   }
 });
 
-test("L14 (every lesson of tracks A to G, R and S) every lesson renders without page errors, maths errors or empty figures", async ({ page }) => {
+test("L14 (every lesson of tracks A to G, M, P, R and S) every lesson renders without page errors, maths errors or empty figures", async ({ page }) => {
   const w = watch(page);
   await page.emulateMedia({ colorScheme: "light" });
   for (const [id, figs] of [
@@ -349,6 +350,17 @@ test("L14 (every lesson of tracks A to G, R and S) every lesson renders without 
     ["g9", ["g9-draft"]],
     ["g10", ["g10-sealion"]],
     ["g11", ["g1-catalogue"]],
+    ["m1", ["m1-conv", "m1-stack"]],
+    ["m2", ["m2-patches"]],
+    ["m3", ["m3-clip"]],
+    ["m4", ["m4-vlm"]],
+    ["m5", ["m5-diffusion"]],
+    ["p1", ["p1-icl"]],
+    ["p2", ["p2-vote"]],
+    ["p3", ["p3-rag"]],
+    ["p4", ["p4-agent"]],
+    ["p5", ["p5-judge"]],
+    ["p6", ["p6-inject"]],
     ["r1", ["r1-grid"]],
     ["r2", ["r2-qlearn"]],
     ["r3", ["r3-pg"]],
@@ -1313,6 +1325,197 @@ test("L27 track R and S figures respond to their controls, and the E-G fixes hol
   for (const code of ["C1", "C2", "C3"]) await expect(page.getByRole("listbox").getByText(code, { exact: true })).toHaveCount(1);
 
   await expectNoMathErrors(page);
+  expect(w.pageErrors).toEqual([]);
+  expect(w.badResponses).toEqual([]);
+});
+
+test("L28 track M and P figures respond to their controls, in both themes", async ({ page }) => {
+  const w = watch(page);
+  await page.emulateMedia({ colorScheme: "light" });
+  const text = async (fig: Locator, id: string) => ((await fig.getByTestId(id).first().innerText()) ?? "").replace(/\s+/g, " ");
+
+  // M1: the output side is floor((n + 2p - k) / s) + 1 for every padding and stride the figure offers
+  await open(page, "/learn/m1");
+  const conv = figure(page, "m1-conv");
+  await conv.scrollIntoViewIfNeeded();
+  await expect(conv.getByTestId("m1-sum")).toContainText("sum = 4.00");
+  for (const [pad, stride, side] of [["none", "1", 26], ["none", "2", 13], ["1 px of zeros", "1", 28], ["1 px of zeros", "2", 14]] as const) {
+    await conv.getByRole("button", { name: pad, exact: true }).click();
+    await conv.getByRole("button", { name: stride, exact: true }).click();
+    await expect(conv.getByTestId("m1-account")).toContainText(`= ${side}. The same 9 weights`);
+  }
+  await shot(page, "learn-28-m1-conv");
+  const stack = figure(page, "m1-stack");
+  await stack.scrollIntoViewIfNeeded();
+  await expect(stack.getByTestId("m1-stack-note")).toContainText("Top unit sees 18 px");
+  await expect(stack.getByTestId("m1-stack-note")).toContainText("110,784 weights");
+  await stack.getByRole("combobox", { name: "stack" }).selectOption({ label: "four 3×3 convolutions" });
+  await expect(stack.getByTestId("m1-stack-note")).toContainText("Top unit sees 9 px");
+  await expect(stack.getByTestId("m1-stack-note")).toContainText("147,712 weights");
+  await shot(page, "learn-28-m1-stack");
+
+  // M2: 224 / 16 is 196 patches and 197 tokens; the attention share grows with the token count
+  await open(page, "/learn/m2", false);
+  const vit = figure(page, "m2-patches");
+  await vit.scrollIntoViewIfNeeded();
+  await expect(vit.getByTestId("m2-head")).toContainText("14×14 patches of 16×16");
+  await expect(vit.getByTestId("m2-rows")).toContainText("197");
+  await expect(vit.getByTestId("m2-note")).toContainText("Attention is 4 %");
+  await vit.getByRole("button", { name: "448", exact: true }).click();
+  await expect(vit.getByTestId("m2-rows")).toContainText("785");
+  await expect(vit.getByTestId("m2-note")).toContainText("Attention is 15 %");
+  await vit.getByRole("button", { name: "8", exact: true }).click();
+  await expect(vit.getByTestId("m2-rows")).toContainText("3,137");
+  await expect(vit.getByTestId("m2-note")).toContainText("Attention is 41 %");
+  await shot(page, "learn-28-m2-patches");
+
+  // M3: one press of Train takes the loss from 9.751 to 0.383 and finds 7 of the 8 pairs
+  await open(page, "/learn/m3", false);
+  const clip = figure(page, "m3-clip");
+  await clip.scrollIntoViewIfNeeded();
+  await expect(clip.getByTestId("m3-readout")).toContainText("9.751");
+  await expect(clip.getByTestId("m3-readout")).toContainText("0 of 8");
+  await clip.getByRole("button", { name: "Train 50 steps" }).click();
+  await expect(clip.getByTestId("m3-readout")).toContainText("0.383");
+  await expect(clip.getByTestId("m3-readout")).toContainText("7 of 8");
+  await shot(page, "learn-28-m3-clip");
+
+  // M4: one 336-pixel tile is 576 tokens and 288 MiB of cache; any-resolution at 672 px is 2,880 tokens
+  await open(page, "/learn/m4", false);
+  const vlm = figure(page, "m4-vlm");
+  await vlm.scrollIntoViewIfNeeded();
+  await expect(vlm.getByTestId("m4-rows")).toContainText("288.0 MiB");
+  await expect(vlm.getByTestId("m4-box-2")).toContainText("576");
+  await expect(vlm.getByTestId("m4-ctx")).toContainText("14.1 %");
+  await vlm.getByRole("button", { name: "any-res tiles" }).click();
+  await expect(vlm.getByTestId("m4-rows")).toContainText("1.41 GiB");
+  await expect(vlm.getByTestId("m4-ctx")).toContainText("70.3 %");
+  await shot(page, "learn-28-m4-vlm");
+
+  // M5: alpha-bar at a step of the forward process is the closed form; 50 sampling steps land on the moons, 5 do not
+  await open(page, "/learn/m5", false);
+  const dif = figure(page, "m5-diffusion");
+  await dif.scrollIntoViewIfNeeded();
+  await expect(dif.getByTestId("m5-phase")).toContainText("sampling");
+  await expect(dif.getByTestId("m5-rows")).toContainText("100 %");
+  await dif.getByRole("slider", { name: /^Time/ }).fill("3");
+  await expect(dif.getByTestId("m5-phase")).toContainText("forward");
+  await expect(dif.getByTestId("m5-rows")).toContainText(SCHEDULES.linear[500].toFixed(4));
+  await dif.getByRole("button", { name: "5", exact: true }).click();
+  await dif.getByRole("slider", { name: /^Time/ }).fill("12");
+  const onMoons = async () => Number(/on the moons\s*(\d+) %/.exec(await text(dif, "m5-rows"))?.[1]);
+  expect(await onMoons()).toBeLessThan(80);
+  await dif.getByRole("button", { name: "50", exact: true }).click();
+  await dif.getByRole("slider", { name: /^Time/ }).fill("12");
+  expect(await onMoons()).toBeGreaterThan(95);
+  await shot(page, "learn-28-m5-diffusion");
+
+  // P1: the accuracy depends on the order of the examples; calibration removes that
+  await open(page, "/learn/p1", false);
+  const icl = figure(page, "p1-icl");
+  await icl.scrollIntoViewIfNeeded();
+  await expect(icl.getByTestId("p1-acc")).toHaveText("83 %");
+  await expect(icl.getByTestId("p1-strip-head")).toContainText("58–92 %");
+  await icl.getByRole("checkbox", { name: "contextual calibration" }).check();
+  await expect(icl.getByTestId("p1-strip-head")).toContainText("88–88 %");
+  await icl.getByRole("checkbox", { name: "contextual calibration" }).uncheck();
+  await icl.getByRole("button", { name: "flipped", exact: true }).click();
+  await expect(icl.getByTestId("p1-acc")).toHaveText("17 %");
+  await shot(page, "learn-28-p1-icl");
+
+  // P2: with one wrong answer and p below a half, more votes make it worse
+  await open(page, "/learn/p2", false);
+  const vote = figure(page, "p2-vote");
+  await vote.scrollIntoViewIfNeeded();
+  await expect(vote.getByTestId("p2-readout")).toContainText("58.0 %");
+  await expect(vote.getByTestId("p2-readout")).toContainText("84.4 %");
+  await vote.getByRole("button", { name: "1", exact: true }).click();
+  await vote.getByRole("slider", { name: /samples n/ }).fill("64");
+  await expect(vote.getByTestId("p2-readout")).toContainText(/majority of n\s*5\.4 %/);
+  await expect(vote.getByTestId("p2-msg")).toContainText("voting converges on it");
+  await shot(page, "learn-28-p2-vote");
+
+  // P3: editing the query changes the ranking; BM25 finds the identifier, hybrid finds what dense and BM25 each miss
+  await open(page, "/learn/p3", false);
+  const rag = figure(page, "p3-rag");
+  await rag.scrollIntoViewIfNeeded();
+  const first = async () => text(rag, "p3-list");
+  const before = await first();
+  const top = rag.getByTestId("p3-list").locator("li").first();
+  await rag.getByRole("button", { name: "BM25", exact: true }).click();
+  await rag.getByTestId("p3-query").fill("E-217 when I try to pay");
+  await expect(rag.getByTestId("p3-title")).toContainText("E-217");
+  await expect(top).toHaveAttribute("data-chunk", "0.2");
+  expect(await first()).not.toBe(before);
+  await rag.getByTestId("p3-query").fill("minimum age for kids");
+  await expect(top).toContainText("0.000");
+  await expect(top).not.toContainText("holds the answer");
+  await rag.getByRole("button", { name: "hybrid", exact: true }).click();
+  await expect(top).toContainText("holds the answer");
+  await rag.getByTestId("p3-query").fill("is a helmet compulsory");
+  await expect(top).toHaveAttribute("data-chunk", "2.3");
+  await rag.getByRole("button", { name: "dense", exact: true }).click();
+  await expect(top).toHaveAttribute("data-chunk", "4.3");
+  await shot(page, "learn-28-p3-rag");
+
+  // P4: a healthy episode ends with an answer; at 2k the request is refused; with the guard and the notice off a failing call runs to the limit
+  await open(page, "/learn/p4", false);
+  const agent = figure(page, "p4-agent");
+  await agent.scrollIntoViewIfNeeded();
+  await expect(agent.getByTestId("p4-event")).toContainText("the model answers");
+  await expect(agent.getByTestId("p4-readout")).toContainText(/2,?617/);
+  await agent.getByRole("button", { name: "2k", exact: true }).click();
+  await expect(agent.getByTestId("p4-event")).toContainText("refused");
+  await agent.getByRole("button", { name: "4k", exact: true }).click();
+  await agent.getByRole("button", { name: "a failing call", exact: true }).click();
+  await expect(agent.getByTestId("p4-readout")).toContainText(/1,?978/);
+  await agent.getByRole("checkbox", { name: "loop guard" }).uncheck();
+  await agent.getByRole("checkbox", { name: "last-call notice" }).uncheck();
+  await expect(agent.getByTestId("p4-event")).toContainText("stopped after 8");
+  await shot(page, "learn-28-p4-agent");
+
+  // P5: verbosity bias turns the verdict into a confident wrong answer; position bias flips more verdicts when the order is swapped
+  await open(page, "/learn/p5", false);
+  const judge = figure(page, "p5-judge");
+  await judge.scrollIntoViewIfNeeded();
+  await expect(judge.getByTestId("p5-verdict")).toContainText("straddles 50 %");
+  await expect(judge.getByTestId("p5-flips")).toHaveText("25 %");
+  await judge.getByRole("slider", { name: /γ_pos/ }).fill("2");
+  const flips = Number((await text(judge, "p5-flips")).replace(/\D/g, ""));
+  expect(flips).toBeGreaterThan(25);
+  await judge.getByRole("slider", { name: /γ_pos/ }).fill("0.6");
+  await judge.getByRole("slider", { name: /γ_len/ }).fill("2");
+  await expect(judge.getByTestId("p5-verdict")).toContainText("A tight interval around the wrong answer");
+  await shot(page, "learn-28-p5-judge");
+
+  // P6: with nothing on, every attack leaks; the four defences leave the forged turn leaking, all five do not
+  await open(page, "/learn/p6", false);
+  const inj = figure(page, "p6-inject");
+  await inj.scrollIntoViewIfNeeded();
+  await expect(inj.getByTestId("p6-table").getByText("LEAKS", { exact: true })).toHaveCount(4);
+  for (const name of ["delimit the data", "tool allow-list"]) await inj.getByRole("checkbox", { name }).check();
+  await expect(inj.getByTestId("p6-table").getByText("LEAKS", { exact: true })).toHaveCount(2);
+  for (const name of ["input filter", "instruction hierarchy", "output link filter"]) await inj.getByRole("checkbox", { name }).check();
+  await expect(inj.getByTestId("p6-table").getByText("LEAKS", { exact: true })).toHaveCount(0);
+  await shot(page, "learn-28-p6-inject");
+
+  // both themes: every figure of the two tracks draws, with no error box and a caption, and its controls are wide enough to use
+  for (const scheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+    for (const [lesson, figs] of [["m1", ["m1-conv", "m1-stack"]], ["m2", ["m2-patches"]], ["m3", ["m3-clip"]], ["m4", ["m4-vlm"]], ["m5", ["m5-diffusion"]], ["p1", ["p1-icl"]], ["p2", ["p2-vote"]], ["p3", ["p3-rag"]], ["p4", ["p4-agent"]], ["p5", ["p5-judge"]], ["p6", ["p6-inject"]]] as const) {
+      await open(page, `/learn/${lesson}`, false);
+      for (const id of figs) {
+        const fig = figure(page, id);
+        await fig.scrollIntoViewIfNeeded();
+        await expect(fig.locator("svg, canvas, table, [data-testid]").first()).toBeVisible();
+        await expectCaptionWhole(fig);
+        const widths = await fig.locator('input[type="range"]').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().width));
+        if (widths.length) expect(Math.min(...widths), `slider track widths in ${id} (${scheme})`).toBeGreaterThan(100);
+        if (scheme === "dark") await shot(page, `learn-28-${id}-dark`);
+      }
+      await expectNoMathErrors(page);
+    }
+  }
   expect(w.pageErrors).toEqual([]);
   expect(w.badResponses).toEqual([]);
 });

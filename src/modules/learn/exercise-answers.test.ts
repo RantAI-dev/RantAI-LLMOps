@@ -7,6 +7,8 @@ import { activeFraction, bitsPerWeight, effectiveB, expectedTokens, loopWalk, pa
 import { buildNgram, continuations } from "@/modules/learn/lib/ngram";
 import { sigmoid, sigmoidSlope } from "@/modules/learn/lib/activations";
 import { FORMATS, limits, maxFinite } from "@/modules/learn/lib/floatfmt";
+import { ATTACKS, NO_DEFENCES, agentBudget, iclPredict, injectSteps, majorityAcc, passAt } from "@/modules/learn/lib/applied";
+import { SCHEDULES, noise } from "@/modules/learn/lib/diffusion";
 import { judge } from "@/modules/learn/lib/judge";
 import { candidateProbability } from "@/modules/learn/lib/minhash";
 import { passAtK } from "@/modules/learn/lib/rlvr";
@@ -14,6 +16,7 @@ import { Net } from "@/modules/learn/lib/nn";
 import { TRUE_LAW, bubbleFormula, optimum } from "@/modules/learn/lib/systems";
 import { lrAt } from "@/modules/learn/lib/schedule";
 import { crossEntropy, softmax } from "@/modules/learn/lib/softmax";
+import { LMS, kvBytesPerToken, projectorParams, traceStack, vitCosts, vlmTokens } from "@/modules/learn/lib/vision";
 
 const snapshot = parseCatalog(modelsJson);
 const model = (id: string) => snapshot.models.find((m) => m.id === id)!;
@@ -465,6 +468,60 @@ const FORMULAS: Record<string, () => number> = {
   "s6/e2": () => optimum(TRUE_LAW, 1e23).D / optimum(TRUE_LAW, 1e23).N,
   "s6/e3": () => Math.sqrt(5.76e23 / 120),
   "s6/e4": () => 0.9 * 100 + 0.1 * (10 + 20 + 50 + 100),
+  // m1 e1: floor((n + 2p - k) / s) + 1; e2: k^2 C_in C_out + C_out; e3: the receptive field r = 1, then r += (k - 1) j per layer, j *= stride
+  "m1/e1": () => Math.floor((224 + 6 - 7) / 2) + 1,
+  "m1/e2": () => 3 * 3 * 3 * 64 + 64,
+  "m1/e3": () => {
+    const rows = traceStack([["conv 3", 3, 1, 1], ["pool 2", 2, 2, 1], ["conv 3", 3, 1, 1]]).rows;
+    return rows[rows.length - 1].rf;
+  },
+  // m2 e1: (R / P)^2 + 1; e2: 16 * 16 * 3 * 768 + 768; e3: N grows 4x, attention 4 N^2 d grows 16x; e4: 4 N^2 d = 24 N d^2 gives N = 6 d
+  "m2/e1": () => vitCosts(336, 14).N,
+  "m2/e2": () => vitCosts(224, 16).embedWeights,
+  "m2/e3": () => ((448 / 16) ** 2 / (224 / 16) ** 2) ** 2,
+  "m2/e4": () => 6 * 768,
+  // m3 e1: ln N at chance; e2: exp((0.30 - 0.25) / 0.07); e3: softmax of cosines / 0.01
+  "m3/e1": () => Math.log(32768),
+  "m3/e2": () => Math.exp((0.3 - 0.25) / 0.07),
+  "m3/e3": () => 1 / (1 + Math.exp(-4) + Math.exp(-9)),
+  // m4 e1: (336 / 14)^2; e2: 576 tokens x 2 * 32 * 32 * 128 * 2 bytes, in MiB; e3: 2^2 + 1 tiles x 576; e4: 1024 * 4096 + 4096 + 4096^2 + 4096
+  "m4/e1": () => vlmTokens(336, false, 1).tokens,
+  "m4/e2": () => (576 * kvBytesPerToken(LMS.vic7, "f16")) / 2 ** 20,
+  "m4/e3": () => vlmTokens(672, true, 1).tokens,
+  "m4/e4": () => projectorParams(1024, 4096),
+  // m5 e1: the product of (1 - beta_s) over 500 steps of the linear schedule; e2: sqrt(0.36) * 1 + sqrt(0.64) * (-0.5); e3: (1 + w) 0.8 - w 0.5
+  "m5/e1": () => SCHEDULES.linear[499],
+  "m5/e2": () => noise(1, -0.5, 0.36),
+  "m5/e3": () => (1 + 2) * 0.8 - 2 * 0.5,
+  // p1 e1: sigma(logit 0.8 - logit 0.7); e2: 8 x 7 x 6 x 5; e3: exact Bayes on three examples labelled "negative" for a review at p(x) 0.961
+  "p1/e1": () => 1 / (1 + Math.exp(-(Math.log(0.8 / 0.2) - Math.log(0.7 / 0.3)))),
+  "p1/e2": () => 8 * 7 * 6 * 5,
+  "p1/e3": () => iclPredict(Array.from({ length: 3 }, () => ({ text: "delicious friendly", truth: 1 as const, w: 0 as const, ix: 0 })), 0.5).post[1],
+  // p2 e1: plurality vote of 5 at p 0.6 with one wrong answer; e2: 1 - 0.8^8; e3: ceil(ln 0.1 / ln 0.8) samples x 400; e4: the same vote at p 0.4
+  "p2/e1": () => majorityAcc(0.6, 5, 1),
+  "p2/e2": () => passAt(0.2, 8),
+  "p2/e3": () => Math.ceil(Math.log(0.1) / Math.log(0.8)) * 400,
+  "p2/e4": () => majorityAcc(0.4, 5, 1),
+  // p3 e1: ln(1 + 18.5 / 2.5) x 2.2 / (1 + 1.2 (0.25 + 0.75 x 10 / 8)); e2: 4 / sqrt(30); e3: 4 x 1000 characters / 4; e4: 4 / 6
+  "p3/e1": () => Math.log(1 + 18.5 / 2.5) * (2.2 / (1 + 1.2 * (0.25 + (0.75 * 10) / 8))),
+  "p3/e2": () => 4 / Math.sqrt(30),
+  "p3/e3": () => (4 * 1000) / 4,
+  "p3/e4": () => 4 / 6,
+  // p4 e1: 600 + 50 + 5 (40 + 300); e2: the first round k with 650 + 340 k above the budget; e3: the six prompts 650 + 340 k for k = 0..5; e4: 0.06 / 0.30
+  "p4/e1": () => 600 + 50 + 5 * (40 + 300),
+  "p4/e2": () => Math.floor((agentBudget(4096) - 650) / 340) + 1,
+  "p4/e3": () => Array.from({ length: 6 }, (_, k) => 650 + 340 * k).reduce((a, b) => a + b, 0),
+  "p4/e4": () => 0.06 / 0.3,
+  // p5 e1: 1.96 sqrt(0.78 x 0.22 / 200); e2: 1 / (1 + 10^(-100 / 400)); e3: (58 - 50) / sqrt(100 x 0.25); e4: sigma(1 x 200 / 100)
+  "p5/e1": () => 1.96 * Math.sqrt((0.78 * 0.22) / 200),
+  "p5/e2": () => 1 / (1 + 10 ** (-100 / 400)),
+  "p5/e3": () => (58 - 50) / Math.sqrt(100 * 0.25),
+  "p5/e4": () => 1 / (1 + Math.exp(-2)),
+  // p6 e1: 1000 x 0.1 x 0.2 x 0.3; e2: ceil(ln 0.05 / ln 0.995); e3: attacks that leak with the delimiter and the allow-list on; e4: 95 / (95 + 0.02 x 10 000)
+  "p6/e1": () => 1000 * 0.1 * 0.2 * 0.3,
+  "p6/e2": () => Math.ceil(Math.log(0.05) / Math.log(0.995)),
+  "p6/e3": () => ATTACKS.filter((a) => injectSteps(a, { ...NO_DEFENCES, delimit: true, allow: true }).leak).length,
+  "p6/e4": () => 95 / (95 + 0.02 * 10000),
 };
 
 describe("exercise answers", () => {

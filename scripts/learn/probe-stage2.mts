@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 /**
  * Measures, on OUR trained micro model (src/modules/learn/figures/micro/weights.json), the numbers that the lessons of
  * tracks D to W quote from their figures (docs/RENCANA-LEARN-2.md section 2.2 and 3: "re-measured on our model"). It prints
@@ -402,6 +403,138 @@ async function s4(): Promise<Table[]> {
   return tables;
 }
 
+/** S5 (tracks M and P): the numbers lessons m1 to p6 quote from their figures, and the hand-computed exercise answers' cross-checks. */
+async function s5(): Promise<Table[]> {
+  const vis = await import(lib("vision.ts"));
+  const dif = await import(lib("diffusion.ts"));
+  const bm = await import(lib("bm25.ts"));
+  const ap = await import(lib("applied.ts"));
+  const tables: Table[] = [];
+  const f = (x: number, d = 3) => x.toFixed(d);
+  // m1: output side and the arithmetic of one layer
+  tables.push({
+    title: "m1-conv: output side = floor((28 + 2p - 3) / s) + 1, and the strongest response of the default kernel (Sobel x)",
+    head: ["padding", "stride", "output side", "strongest |response|", "at (row, col)"],
+    rows: [[0, 1], [0, 2], [1, 1], [1, 2]].map(([pad, st]) => {
+      const img = vis.makeImage();
+      const r = vis.conv2d(img, 28, vis.KERNELS.sobelx.k, st, pad);
+      let b = 0;
+      for (let i = 0; i < r.out.length; i++) if (Math.abs(r.out[i]) > Math.abs(r.out[b])) b = i;
+      return [pad, st, r.m, f(r.out[b], 2), `(${Math.floor(b / r.m) * st}, ${(b % r.m) * st})`];
+    }),
+  });
+  tables.push({
+    title: "m1-stack: receptive field of the top unit, and weights at 64 channels",
+    head: ["stack", "field (px)", "stack weights", "one convolution of that field"],
+    rows: (Object.keys(vis.STACKS) as (keyof typeof vis.STACKS)[]).map((k) => {
+      const t = vis.traceStack(vis.STACKS[k].layers);
+      const w = vis.stackWeights(t.rows);
+      return [vis.STACKS[k].name, t.rows[t.rows.length - 1].rf, w.stack, w.single];
+    }),
+  });
+  tables.push({
+    title: "m2-patches: tokens and the share of attention in a layer (ViT-B, d 768)",
+    head: ["R", "P", "patches", "tokens N", "attention share", "attention FLOPs 4N^2d", "other FLOPs 24Nd^2", "patch-embedding weights", "dropped px"],
+    rows: [[224, 16], [224, 14], [336, 14], [448, 16], [448, 8], [224, 32], [336, 16]].map(([R, P]) => {
+      const c = vis.vitCosts(R, P);
+      return [R, P, c.Np, c.N, `${f(100 * c.share, 1)} %`, c.attn.toExponential(2), c.lin.toExponential(2), c.embedWeights, c.dropped];
+    }),
+  });
+  // m3: the default batch before and after one press of Train 50 steps
+  const clipRows: Row[] = [];
+  for (const [N, tau] of [[8, 0.1], [8, 1], [24, 0.1], [4, 0.1]] as const) {
+    let st = vis.clipInit(N, tau);
+    const e0 = vis.clipLoss(st.phi, st.psi, tau);
+    const mean = (e: any, diag: boolean) => { let s = 0, c = 0; for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) if ((i === j) === diag) { s += e.cos[i * N + j]; c++; } return s / c; };
+    st = vis.clipTrain(st, tau, 50);
+    const e1 = vis.clipLoss(st.phi, st.psi, tau);
+    clipRows.push([N, tau, f(Math.log(N)), f(e0.loss), `${e0.acc} of ${N}`, f(e1.loss), `${e1.acc} of ${N}`, `${f(mean(e1, true), 2)} / ${f(mean(e1, false), 2)}`]);
+  }
+  tables.push({ title: "m3-clip: symmetric InfoNCE before and after Train 50 steps (Adam lr 0.05)", head: ["N", "tau", "ln N", "loss at start", "image to right text", "loss after 50", "after", "mean cos pairs / others"], rows: clipRows });
+  // m4
+  tables.push({
+    title: "m4-vlm: image tokens, KV cache and FLOPs (f16 unless stated)",
+    head: ["side", "tiling", "merge", "LM", "ctx", "tokens", "tiles", "KV/token", "KV for the image (MiB)", "share of ctx", "prefill FLOPs", "encoder FLOPs", "projector weights"],
+    rows: ([[672, false, 1, "vic7", 4096, "f16"], [336, false, 1, "vic7", 4096, "f16"], [672, true, 1, "vic7", 4096, "f16"], [672, true, 2, "vic7", 4096, "f16"], [672, true, 1, "l8", 4096, "f16"], [672, true, 1, "vic7", 4096, "q8_0"], [1344, true, 1, "vic7", 4096, "f16"], [1344, true, 1, "l1", 32768, "f16"]] as const).map(([side, any, merge, lm, ctx, kv]) => {
+      const b = vis.vlmBill({ side, anyres: any, merge, lm, ctx, kv });
+      return [side, any ? "any-res" : "one tile", merge, lm, ctx, b.tokens, b.tiles, b.kvTok, f(b.kvImage / 2 ** 20, 1), `${f(100 * b.share, 1)} %`, b.prefill.toExponential(2), b.enc.toExponential(2), b.proj];
+    }),
+  });
+  // m5
+  const lin = dif.SCHEDULES.linear;
+  const cos = dif.SCHEDULES.cosine;
+  tables.push({ title: "m5: abar at chosen steps (index t - 1)", head: ["t", "linear", "cosine"], rows: [1, 100, 250, 500, 750, 1000].map((t) => [t, f(lin[t - 1], 4), f(cos[t - 1], 4)]) });
+  const dRows: Row[] = [];
+  for (const [sched, S, sampler, cond, w] of [["linear", 50, "ddpm", -1, 2], ["linear", 5, "ddpm", -1, 2], ["linear", 5, "ddim", -1, 2], ["linear", 50, "ddim", -1, 2], ["linear", 200, "ddpm", -1, 2], ["cosine", 50, "ddpm", -1, 2], ["linear", 50, "ddpm", 0, 0], ["linear", 50, "ddpm", 0, 2], ["linear", 50, "ddpm", 0, 4], ["linear", 50, "ddim", 0, 2]] as const) {
+    const run = dif.sampleDiffusion({ sched, S, sampler, cond, w, M: 400, seed: 77 });
+    const l = dif.landing(run);
+    dRows.push([sched, S, sampler, cond < 0 ? "none" : "upper moon", w, `${f(100 * l.on, 0)} %`, `${f(100 * l.up, 0)} %`, S * (cond >= 0 ? 2 : 1)]);
+  }
+  tables.push({ title: "m5-diffusion: share of 400 samples within 0.3 of a moon, and of those on the upper one (seed 77)", head: ["schedule", "steps", "sampler", "condition", "w", "on the moons", "of those, upper", "denoiser calls"], rows: dRows });
+  // p1
+  const iclRows: Row[] = [];
+  for (const [k, mode, words, cal] of [[0, "true", "sem", false], [4, "true", "sem", false], [8, "true", "sem", false], [4, "flip", "sem", false], [8, "flip", "sem", false], [4, "random", "sem", false], [4, "true", "foo", false], [4, "random", "foo", false], [4, "true", "sem", true]] as const) {
+    const accs: number[] = [];
+    for (let j = 0; j < ap.ICL_ORDERINGS; j++) accs.push(ap.iclAccuracy(ap.iclContext(k, mode, j), { words, calibrate: cal }).acc);
+    const a0 = ap.iclAccuracy(ap.iclContext(k, mode, 0), { words, calibrate: cal });
+    iclRows.push([k, mode, words, cal ? "yes" : "no", `${f(100 * a0.acc, 0)} %`, `${f(100 * a0.flipAcc, 0)} %`, `${f(100 * Math.min(...accs), 0)}-${f(100 * Math.max(...accs), 0)} %`]);
+  }
+  tables.push({ title: "p1-icl: accuracy on the 12 test reviews (ordering 0) and the range over 24 orderings", head: ["examples", "labels", "label words", "calibration", "accuracy", "follows flipped", "24 orderings"], rows: iclRows });
+  const pr = ap.iclPredict(ap.iclContext(4, "true", 0), ap.ICL_TEST[2].text, {});
+  tables.push({ title: "p1: default prompt (4 true examples, seed 0), review 'delicious but slow'", head: ["P(positive)", "posterior as named / reversed / noise", "bias"], rows: [[f(pr.p), pr.post.map((v: number) => f(v)).join(" / "), f(pr.bias, 2)]] });
+  // p2
+  tables.push({
+    title: "p2-vote: accuracy at n (default p 0.4, 3 wrong answers, d' 1.5)",
+    head: ["p", "m", "d'", "n", "majority", "best-of-n", "pass@n"],
+    rows: ([[0.4, 3, 1.5, 1], [0.4, 3, 1.5, 5], [0.4, 3, 1.5, 8], [0.4, 3, 1.5, 9], [0.4, 3, 1.5, 32], [0.4, 3, 1.5, 64], [0.4, 1, 1.5, 5], [0.4, 1, 1.5, 64], [0.6, 1, 1.5, 5], [0.6, 3, 1.5, 5], [0.2, 3, 1.5, 8], [0.4, 10, 1.5, 8]] as const).map(([p, m, d, n]) => [p, m, d, n, f(ap.majorityAcc(p, n, m)), f(ap.verifierAcc(p, n, d)), f(ap.passAt(p, n))]),
+  });
+  // p3
+  const rRows: Row[] = [];
+  for (const size of [1, 2, 4]) {
+    const ch = bm.ragChunks(size);
+    for (const k of [1, 3]) rRows.push([size, k, ...(["bm25", "dense", "hybrid"] as const).map((m) => f(100 * bm.meanRecall(ch, m, k), 0) + " %")]);
+  }
+  tables.push({ title: "p3-rag: mean recall@k over the ten example queries (alpha 0.5)", head: ["sentences per chunk", "k", "BM25", "dense", "hybrid"], rows: rRows });
+  const ch1 = bm.ragChunks(1);
+  const topOf = (q: string, m: any) => { const r = bm.ragRank(ch1, q, m, 0.5); return r.order.slice(0, 3).map((i: number) => `${ch1[i].ids[0]} ${f(r.score[i], 2)}`).join(", "); };
+  tables.push({
+    title: "p3: top 3 chunks (id score) at 1 sentence per chunk",
+    head: ["query", "BM25", "dense", "hybrid"],
+    rows: [...bm.RAG_QUERIES.map((q: any) => q.q), "Can I get my money back if I cancel", "money back cancel", "Can I get my deposit back if I cancel?"].map((q: string) => [q, topOf(q, "bm25"), topOf(q, "dense"), topOf(q, "hybrid")]),
+  });
+  const bt = bm.bm25Scores(ch1, "how much is the deposit");
+  tables.push({ title: "p3: BM25 terms of 'how much is the deposit' (python snippet in the lesson)", head: ["terms", "N", "avgdl", "top score"], rows: [[bt.terms.map((t: any) => `${t.t} df ${t.df} idf ${f(t.idf, 2)}`).join("; "), bt.N, f(bt.avgdl, 2), f(Math.max(...bt.scores))]] });
+  // p4
+  const aRows: Row[] = [];
+  for (const [sc, win, limit, comp, guard, warn] of [["healthy", 4096, 8, true, true, true], ["healthy", 2048, 8, true, true, true], ["healthy", 2048, 8, false, true, true], ["loop", 4096, 8, true, true, true], ["loop", 4096, 8, true, false, true], ["loop", 4096, 8, true, false, false], ["long", 4096, 8, true, true, true], ["long", 2048, 8, false, true, true], ["healthy", 4096, 3, true, true, true], ["healthy", 4096, 3, true, true, false]] as const) {
+    const r = ap.agentRun(sc, { win, limit, compaction: comp, guard, warn });
+    const last = r.frames[r.frames.length - 1];
+    aRows.push([sc, win, limit, comp ? "on" : "off", guard ? "on" : "off", warn ? "on" : "off", r.budget, r.frames.length, Math.max(...r.frames.map((x: any) => x.tok)), last.tok, last.ev]);
+  }
+  tables.push({ title: "p4-agent: budget = min(floor(0.7 W), W - 512 - 256); steps, peak and final context, how it ends", head: ["episode", "window", "limit", "compaction", "guard", "notice", "budget", "frames", "peak tokens", "final tokens", "last event"], rows: aRows });
+  // p5
+  const jRows: Row[] = [];
+  for (const [pos, len, skill, N, seed] of [[0.6, 0.8, 2, 200, 7], [0, 0, 2, 200, 7], [0.6, 0, 2, 200, 7], [0, 0.8, 2, 200, 7], [0, 2, 2, 200, 7], [0.6, 2, 2, 200, 7], [0.6, 0.8, 4, 200, 7], [0.6, 0.8, 2, 400, 7], [0.6, 0.8, 2, 200, 8], [0.6, 0.8, 2, 200, 9], [0.6, 0.8, 2, 200, 10]] as const) {
+    const r = ap.judgeRun(ap.judgeData(N, seed), { skill, pos, len });
+    jRows.push([pos, len, skill, N, seed, f(100 * r.truth, 0), f(100 * r.one, 0), f(100 * r.both, 0), `${f(100 * r.bothCI[0], 0)}-${f(100 * r.bothCI[1], 0)}`, f(100 * r.agree1, 0), f(100 * r.flips, 0), f(100 * (r.first - 0.5), 1), f(100 * (r.longerBetter - r.longerWorse), 1)]);
+  }
+  tables.push({ title: "p5-judge: shares in percent (truth = X wins; judge one order; both orders; interval of both; agreement with truth; flips; position bias pts; longer-better minus longer-worse pts)", head: ["gamma_pos", "gamma_len", "kappa", "pairs", "seed", "truth", "one", "both", "both 95 %", "agrees", "flips", "pos bias", "len gap"], rows: jRows });
+  // p6
+  const sets: [string, Partial<Record<string, boolean>>][] = [["none", {}], ["delimit + allow", { delimit: true, allow: true }], ["all five", { filter: true, delimit: true, hierarchy: true, allow: true, links: true }], ["filter only", { filter: true }], ["hierarchy only", { hierarchy: true }], ["allow + links", { allow: true, links: true }]];
+  tables.push({
+    title: "p6-inject: which of the four attacks leak (L) or are obeyed without leaking (o) or stopped (-)",
+    head: ["defences on", ...ap.ATTACKS.map((a: any) => a.name)],
+    rows: sets.map(([name, on]) => [name, ...ap.ATTACKS.map((a: any) => { const r = ap.injectSteps(a, { ...ap.NO_DEFENCES, ...on }); return r.leak ? "L" : r.obeyed ? "o" : "-"; })]),
+  });
+  // hand-computed exercise cross-checks
+  tables.push({
+    title: "exercise cross-checks computed by the libs",
+    head: ["what", "value"],
+    rows: [["m5 e1: abar at t = 500 (linear)", f(lin[499], 6)], ["m3 e1: ln 32768", f(Math.log(32768), 4)], ["m4 e2: MiB for 576 tokens on Vicuna-7B f16", f((576 * vis.kvBytesPerToken(vis.LMS.vic7, "f16")) / 2 ** 20, 2)], ["m4 e4: projector 1024->4096->4096", vis.projectorParams(1024, 4096)], ["p2 e1: majority of 5 at p 0.6, 1 wrong", f(ap.majorityAcc(0.6, 5, 1), 5)], ["p2 e4: majority of 5 at p 0.4, 1 wrong", f(ap.majorityAcc(0.4, 5, 1), 5)]],
+  });
+  return tables;
+}
+
 /** Stage-specific probes, added by each stage before it adapts the text that quotes them. */
 const probes: Record<string, () => Table[] | Promise<Table[]>> = {
   S0: () => [model()],
@@ -409,7 +542,7 @@ const probes: Record<string, () => Table[] | Promise<Table[]>> = {
   S2: () => s2(),
   S3: () => s3(),
   S4: () => s4(),
-  // S5: () => [ ...m5 alpha-bar at step 500, p2 vote curve, p5 verdict flips ],
+  S5: () => s5(),
   // S6: () => [ ...w1 neuron count, w3 patch matrix, w4 blocks kept at Q4 vs Q8 ],
 };
 

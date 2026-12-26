@@ -350,4 +350,52 @@ export const FIGURES: Record<FigureId, ComponentType<FigureProps>> = {
     ssr: false,
     loading: () => <Skeleton id="s6-fit" />,
   }),
+  "m1-conv": dynamic(() => import("@/modules/learn/figures/m1-conv"), {
+    ssr: false,
+    loading: () => <Skeleton id="m1-conv" />,
+  }),
+  "m1-stack": dynamic(() => import("@/modules/learn/figures/m1-stack"), {
+    ssr: false,
+    loading: () => <Skeleton id="m1-stack" />,
+  }),
+  "m2-patches": dynamic(() => import("@/modules/learn/figures/m2-patches"), {
+    ssr: false,
+    loading: () => <Skeleton id="m2-patches" />,
+  }),
+  "m3-clip": dynamic(() => import("@/modules/learn/figures/m3-clip"), {
+    ssr: false,
+    loading: () => <Skeleton id="m3-clip" />,
+  }),
+  "m4-vlm": dynamic(() => import("@/modules/learn/figures/m4-vlm"), {
+    ssr: false,
+    loading: () => <Skeleton id="m4-vlm" />,
+  }),
+  "m5-diffusion": dynamic(() => import("@/modules/learn/figures/m5-diffusion"), {
+    ssr: false,
+    loading: () => <Skeleton id="m5-diffusion" />,
+  }),
+  "p1-icl": dynamic(() => import("@/modules/learn/figures/p1-icl"), {
+    ssr: false,
+    loading: () => <Skeleton id="p1-icl" />,
+  }),
+  "p2-vote": dynamic(() => import("@/modules/learn/figures/p2-vote"), {
+    ssr: false,
+    loading: () => <Skeleton id="p2-vote" />,
+  }),
+  "p3-rag": dynamic(() => import("@/modules/learn/figures/p3-rag"), {
+    ssr: false,
+    loading: () => <Skeleton id="p3-rag" />,
+  }),
+  "p4-agent": dynamic(() => import("@/modules/learn/figures/p4-agent"), {
+    ssr: false,
+    loading: () => <Skeleton id="p4-agent" />,
+  }),
+  "p5-judge": dynamic(() => import("@/modules/learn/figures/p5-judge"), {
+    ssr: false,
+    loading: () => <Skeleton id="p5-judge" />,
+  }),
+  "p6-inject": dynamic(() => import("@/modules/learn/figures/p6-inject"), {
+    ssr: false,
+    loading: () => <Skeleton id="p6-inject" />,
+  }),
 };
