@@ -189,7 +189,7 @@ export default function W1Map() {
                           width: `${len}%`,
                         }}
                       />
-                      <span className="absolute top-0.5 font-mono text-[9.5px] text-ink-soft" style={w.z > 0 ? { left: `calc(${50 + len}% + 4px)` } : { left: "calc(50% + 4px)" }}>
+                      <span className="absolute top-0.5 font-mono text-[9.5px] text-ink-soft" style={w.z > 0 ? { right: "calc(50% + 4px)" } : { left: "calc(50% + 4px)" }}>
                         {(w.z > 0 ? "+" : "") + w.z.toFixed(1)}
                       </span>
                     </div>

@@ -96,7 +96,7 @@ export default function S2Fuse() {
               {led.map(([k, v], i) => (
                 <div key={k} className="flex justify-between gap-2">
                   <span className="text-ink-soft">{k}</span>
-                  <span className={`font-mono ${i === 5 ? "font-bold text-primary" : "text-ink"}`}>{v}</span>
+                  <span className={`shrink-0 whitespace-nowrap text-right font-mono ${i === 5 ? "font-bold text-primary" : "text-ink"}`}>{v}</span>
                 </div>
               ))}
             </div>
