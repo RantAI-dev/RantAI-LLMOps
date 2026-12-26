@@ -79,58 +79,37 @@ export async function LearnHome() {
       </section>
 
       <div className="grid gap-4 xl:grid-cols-2">
-        {TRACKS.map((t) => {
-          const ready = t.lessons.filter((l) => l.status === "available");
-          const planned = ready.length === 0;
-          return (
-            <section
-              key={t.id}
-              aria-label={`${t.code} · ${t.name}`}
-              data-track={t.id}
-              data-status={planned ? "planned" : "available"}
-              className={cn("rounded-lg border border-border bg-card p-4", planned && "bg-surface/60")}
-            >
-              <div className={cn("flex items-start gap-3", planned && "opacity-70")}>
-                <span className={cn("grid size-9 shrink-0 place-items-center rounded-md text-sm font-bold", TONE[t.tone])}>{t.code}</span>
-                <div className="min-w-0 flex-1">
-                  <h2 className="text-[15px] leading-5 font-semibold text-ink">{t.name}</h2>
-                  <p className="mt-0.5 text-xs leading-5 text-ink-soft">{t.subtitle}</p>
-                </div>
-                {planned ? <span className="shrink-0 rounded-full bg-surface-2 px-2 py-0.5 text-[11px] font-medium text-ink-soft">{STR.comingLater}</span> : null}
+        {TRACKS.map((t) => (
+          <section key={t.id} aria-label={`${t.code} · ${t.name}`} data-track={t.id} className="rounded-lg border border-border bg-card p-4">
+            <div className="flex items-start gap-3">
+              <span className={cn("grid size-9 shrink-0 place-items-center rounded-md text-sm font-bold", TONE[t.tone])}>{t.code}</span>
+              <div className="min-w-0 flex-1">
+                <h2 className="text-[15px] leading-5 font-semibold text-ink">{t.name}</h2>
+                <p className="mt-0.5 text-xs leading-5 text-ink-soft">{t.subtitle}</p>
               </div>
-              <p className={cn("mt-3 text-[13px] leading-5 text-ink-soft", planned && "opacity-70")}>{t.blurb}</p>
-              {!planned ? (
-                <div className="mt-3">
-                  <TrackProgress ids={ready.map((l) => l.id)} />
-                </div>
-              ) : null}
-              <ol className={cn("mt-3 space-y-0.5 text-[13px]", planned && "opacity-70")}>
-                {t.lessons.map((l) => {
-                  const lesson = byId.get(l.id);
-                  const code = l.id.toUpperCase();
-                  if (l.status !== "available" || !lesson) {
-                    return (
-                      <li key={l.id} className="flex items-baseline gap-2 px-2 py-1 text-ink-faint">
-                        <span className="w-7 shrink-0 font-medium">{code}</span>
-                        <span className="min-w-0 flex-1">{l.title}</span>
-                      </li>
-                    );
-                  }
-                  return (
-                    <li key={l.id}>
-                      <Link href={`/learn/${l.id}`} className="flex items-baseline gap-2 rounded-md px-2 py-1 text-ink hover:bg-surface-2">
-                        <span className="w-7 shrink-0 font-medium">{code}</span>
-                        <span className="min-w-0 flex-1">{l.title}</span>
-                        <LessonStatusMark id={l.id} />
-                        <span className="shrink-0 text-xs text-ink-soft">{readingMinutes(lesson)} min</span>
-                      </Link>
-                    </li>
-                  );
-                })}
-              </ol>
-            </section>
-          );
-        })}
+            </div>
+            <p className="mt-3 text-[13px] leading-5 text-ink-soft">{t.blurb}</p>
+            <div className="mt-3">
+              <TrackProgress ids={t.lessons.map((l) => l.id)} />
+            </div>
+            <ol className="mt-3 space-y-0.5 text-[13px]">
+              {t.lessons.map((l) => {
+                const lesson = byId.get(l.id);
+                const code = l.id.toUpperCase();
+                return (
+                  <li key={l.id}>
+                    <Link href={`/learn/${l.id}`} className="flex items-baseline gap-2 rounded-md px-2 py-1 text-ink hover:bg-surface-2">
+                      <span className="w-7 shrink-0 font-medium">{code}</span>
+                      <span className="min-w-0 flex-1">{l.title}</span>
+                      <LessonStatusMark id={l.id} />
+                      <span className="shrink-0 text-xs text-ink-soft">{lesson ? readingMinutes(lesson) : 0} min</span>
+                    </Link>
+                  </li>
+                );
+              })}
+            </ol>
+          </section>
+        ))}
       </div>
     </div>
   );

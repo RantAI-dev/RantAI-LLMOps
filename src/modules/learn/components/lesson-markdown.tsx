@@ -9,7 +9,6 @@ import { CodeBlock } from "@/modules/learn/components/code-block";
 import { GlossaryTerm } from "@/modules/learn/components/glossary-term";
 import { STUB_BY_ID } from "@/modules/learn/content/course";
 import { GLOSSARY } from "@/modules/learn/content/glossary";
-import { STR } from "@/modules/learn/strings";
 import { cn } from "@/lib/utils";
 
 const GLOSSARY_LINK = /\[\[([a-z0-9-]+)\|([^\]]+)\]\]/g;
@@ -53,10 +52,10 @@ function components(inline: boolean): Components {
         );
       }
       if (href.startsWith("/learn")) {
-        // A link to a lesson that is not published yet (or not in the syllabus) is shown as plain text, never as a link.
+        // A link to a lesson id that is not in the syllabus is shown as plain text, never as a dead link.
         const target = /^\/learn\/([a-z]\d{1,2})(?:#.*)?$/.exec(href);
-        if (target && STUB_BY_ID.get(target[1])?.status !== "available") {
-          return <span title={STR.comingLater}>{children}</span>;
+        if (target && !STUB_BY_ID.has(target[1])) {
+          return <span>{children}</span>;
         }
         return (
           <Link href={href} className="text-ink underline decoration-ink-faint underline-offset-2 hover:decoration-ink">

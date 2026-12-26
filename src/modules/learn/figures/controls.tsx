@@ -78,15 +78,18 @@ export function Select<T extends string>({
   options,
   onChange,
   labelWidth = "w-16",
+  className,
 }: {
   label: string;
   value: T;
   options: { id: T; label: string }[];
   onChange: (v: T) => void;
   labelWidth?: string;
+  /** For a select whose longest option needs a whole row of the control grid (e.g. `md:col-span-3`). */
+  className?: string;
 }) {
   return (
-    <label className="flex items-center gap-2 text-[13px]">
+    <label className={cn("flex items-center gap-2 text-[13px]", className)}>
       <span className={cn("shrink-0 text-ink-soft", labelWidth)}>{label}</span>
       <select
         value={value}

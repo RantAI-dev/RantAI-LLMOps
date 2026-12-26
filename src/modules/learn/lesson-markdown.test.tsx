@@ -48,23 +48,34 @@ describe("LessonMarkdown", () => {
   });
 });
 
-describe("links to lessons that are not published yet", () => {
+describe("links to lessons", () => {
   const html = (md: string) => renderToStaticMarkup(<LessonMarkdown md={md} />);
-  it("render as plain text with a title, never as a link", () => {
-    const out = html("see [lesson W1](/learn/w1) and [that part](/learn/w1#kl-leash)");
-    expect(out).not.toContain("<a");
-    expect(out).not.toContain('href="/learn/w1');
-    expect(out).toContain('title="Coming in a later update"');
-    expect(out).toContain("lesson W1");
-    expect(out).toContain("that part");
-  });
   it("keep real links for published lessons, the overview and anchors", () => {
-    const out = html("[a](/learn/a2) [b](/learn/c3#the-causal-mask) [c](/learn)");
+    const out = html("[a](/learn/a2) [b](/learn/c3#the-causal-mask) [c](/learn) [d](/learn/w1) [e](/learn/w6#x)");
     expect(out).toContain('href="/learn/a2"');
     expect(out).toContain('href="/learn/c3#the-causal-mask"');
     expect(out).toContain('href="/learn"');
+    expect(out).toContain('href="/learn/w1"');
+    expect(out).toContain('href="/learn/w6#x"');
   });
-  it("treat an id that is not in the syllabus like a planned one", () => {
-    expect(html("[x](/learn/z9)")).not.toContain("<a");
+  it("render an id that is not in the syllabus as plain text, never as a dead link", () => {
+    const out = html("see [that lesson](/learn/z9) and [this part](/learn/z9#x)");
+    expect(out).not.toContain("<a");
+    expect(out).not.toContain('href="/learn/z9');
+    expect(out).toContain("that lesson");
+    expect(out).not.toContain("Coming in a later update");
+  });
+  it("turn every lesson link in the course into a link (nothing is left as plain text)", async () => {
+    let seen = 0;
+    for (const lesson of await getAllLessons()) {
+      for (const b of lesson.body) {
+        if (b.kind !== "p" && b.kind !== "callout") continue;
+        for (const m of b.md.matchAll(/\]\((\/learn\/[a-z]\d{1,2}(?:#[^)]*)?)\)/g)) {
+          seen++;
+          expect(html(`[x${m[0]}`), `${lesson.id} ${m[1]}`).toContain(`href="${m[1]}"`);
+        }
+      }
+    }
+    expect(seen).toBeGreaterThan(30);
   });
 });

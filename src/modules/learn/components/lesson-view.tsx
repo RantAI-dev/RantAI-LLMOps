@@ -13,6 +13,7 @@ import { LessonTracker } from "@/modules/learn/components/lesson-tracker";
 import { TrackRail } from "@/modules/learn/components/track-rail";
 import { neighbours, STUB_BY_ID, TRACK_BY_ID } from "@/modules/learn/content/course";
 import { FigureSlot } from "@/modules/learn/figures/figure-slot";
+import { FIGURE_HEIGHTS } from "@/modules/learn/figures/ids";
 import { readingMinutes } from "@/modules/learn/lib/reading-time";
 import { shuffleOrder } from "@/modules/learn/lib/shuffle";
 import { STR } from "@/modules/learn/strings";
@@ -47,7 +48,7 @@ function BodyBlock({ b }: { b: Block }) {
         </aside>
       );
     case "figure":
-      return <FigureSlot id={b.id} variant={b.variant} caption={b.caption ? <LessonMarkdown md={b.caption} inline /> : undefined} />;
+      return <FigureSlot id={b.id} height={FIGURE_HEIGHTS[b.id]} variant={b.variant} caption={b.caption ? <LessonMarkdown md={b.caption} inline /> : undefined} />;
   }
 }
 
@@ -128,20 +129,11 @@ export function LessonView({ lesson }: { lesson: Lesson }) {
         {lesson.prereq.length ? (
           <div className="mt-5 flex flex-wrap items-center gap-2 text-[13px]">
             <span className="text-ink-soft">{STR.before}</span>
-            {lesson.prereq.map((p) => {
-              const stub = STUB_BY_ID.get(p);
-              const label = `${p.toUpperCase()} · ${stub?.title}`;
-              // A lesson that is not published yet is named, but not linked.
-              return stub?.status === "available" ? (
-                <Link key={p} href={`/learn/${p}`} className="rounded-full border border-border bg-card px-2.5 py-0.5 font-medium text-ink hover:bg-surface-2">
-                  {label}
-                </Link>
-              ) : (
-                <span key={p} title={STR.comingLater} className="rounded-full border border-hairline bg-surface-2 px-2.5 py-0.5 font-medium text-ink-soft">
-                  {label}
-                </span>
-              );
-            })}
+            {lesson.prereq.map((p) => (
+              <Link key={p} href={`/learn/${p}`} className="rounded-full border border-border bg-card px-2.5 py-0.5 font-medium text-ink hover:bg-surface-2">
+                {`${p.toUpperCase()} · ${STUB_BY_ID.get(p)?.title}`}
+              </Link>
+            ))}
           </div>
         ) : null}
 

@@ -24,13 +24,6 @@ test.use({ viewport: { width: 1440, height: 900 } });
 /** Lessons that exist in this build; the "finished" state of the Continue card needs all of them completed. */
 const AVAILABLE = TRACKS.flatMap((t) => t.lessons).filter((l) => l.status === "available").map((l) => l.id);
 
-/** The syllabus as the course catalogue states it: a track is available once it has an available lesson. */
-const AVAILABLE_TRACKS = TRACKS.filter((t) => t.lessons.some((l) => l.status === "available"));
-const PLANNED_TRACKS = TRACKS.filter((t) => !t.lessons.some((l) => l.status === "available"));
-const PLANNED_IDS = TRACKS.flatMap((t) => t.lessons).filter((l) => l.status !== "available").map((l) => l.id);
-/** Selector for a link into a lesson that is not published yet: there must never be one. */
-const PLANNED_LINK = PLANNED_IDS.map((id) => `a[href="/learn/${id}"], a[href^="/learn/${id}#"]`).join(", ");
-
 let isDemo = false;
 test.beforeAll(async ({ browser }) => {
   // The login page draws its demo hint in the browser, so look at it in a browser that is not signed in.
@@ -92,29 +85,18 @@ test("L1 Sidebar -> Learn opens the course overview", async ({ page }) => {
   await expect(page.getByText("Based on Smiley Learn (ParagonCorp): tracks A–C adapted, tracks D–W reproduced with permission.").first()).toBeVisible();
 
   const a = page.locator('section[data-track="a"]');
-  await expect(a).toHaveAttribute("data-status", "available");
   await expect(a.getByRole("link", { name: /Numbers in, numbers out/ })).toHaveAttribute("href", "/learn/a1");
   await expect(a.getByRole("link", { name: /The neuron, and the bend/ })).toHaveAttribute("href", "/learn/a2");
-  await expect(a.getByText("Coming in a later update")).toHaveCount(0);
 
-  // Every track that has published lessons links exactly those; every other track is muted, labelled and has no link.
-  for (const t of AVAILABLE_TRACKS) {
+  // The course is finished: every lesson of every track is linked exactly once from its track, and nothing is labelled as coming later.
+  for (const t of TRACKS) {
     const sec = page.locator(`section[data-track="${t.id}"]`);
-    await expect(sec).toHaveAttribute("data-status", "available");
-    for (const l of t.lessons) {
-      if (l.status === "available") await expect(sec.locator(`a[href="/learn/${l.id}"]`)).toHaveCount(1);
-      else await expect(sec.locator(`a[href="/learn/${l.id}"]`)).toHaveCount(0);
-    }
+    for (const l of t.lessons) await expect(sec.locator(`a[href="/learn/${l.id}"]`), l.id).toHaveCount(1);
   }
-  const planned = page.locator('section[data-status="planned"]');
-  await expect(planned).toHaveCount(PLANNED_TRACKS.length);
-  for (const t of PLANNED_TRACKS) {
-    const sec = page.locator(`section[data-track="${t.id}"]`);
-    await expect(sec.getByText("Coming in a later update", { exact: true })).toBeVisible();
-    await expect(sec.getByRole("link")).toHaveCount(0);
-  }
-  if (PLANNED_IDS.length) await expect(page.locator(PLANNED_LINK)).toHaveCount(0);
-  await expect(page.locator("section[data-track]")).toHaveCount(12);
+  await expect(page.getByText("Coming in a later update")).toHaveCount(0);
+  await expect(page.locator("section[data-track]")).toHaveCount(TRACKS.length);
+  await expect(page.getByTestId("course-stats")).toContainText(`${AVAILABLE.length} lessons`);
+  await expect(page.getByTestId("course-stats")).toContainText("85 lessons");
   await shot(page, "learn-01-overview-empty");
   expect(w.pageErrors).toEqual([]);
 });
@@ -281,16 +263,16 @@ test("L9 search the course from the overview", async ({ page }) => {
 
 // ---------- not found, themes, and what leaves the page ----------
 
-test("L13 unknown and unreleased lessons are a 404", async ({ page }) => {
-  // A lesson that is still planned has no page; the first one in the catalogue stands for all of them.
-  for (const id of ["zz", ...PLANNED_IDS.slice(0, 1), "c13"]) {
+test("L13 unknown lessons are a 404", async ({ page }) => {
+  // Every lesson of the catalogue exists now; an id beyond the last of each track and a made-up one are not pages.
+  for (const id of ["zz", "w7", "c13"]) {
     const res = await page.goto(`${BASE}/learn/${id}`, { waitUntil: "domcontentloaded" });
     expect(res?.status(), id).toBe(404);
     await expect(page.getByText("Page not found")).toBeVisible();
   }
 });
 
-test("L14 (every lesson of tracks A to G, M, P, R and S) every lesson renders without page errors, maths errors or empty figures", async ({ page }) => {
+test("L14 (every lesson of all twelve tracks) every lesson renders without page errors, maths errors or empty figures", async ({ page }) => {
   const w = watch(page);
   await page.emulateMedia({ colorScheme: "light" });
   for (const [id, figs] of [
@@ -373,6 +355,12 @@ test("L14 (every lesson of tracks A to G, M, P, R and S) every lesson renders wi
     ["s4", ["s4-plan"]],
     ["s5", ["s5-crawl"]],
     ["s6", ["s6-fit"]],
+    ["w1", ["w1-map"]],
+    ["w2", ["w2-superposition"]],
+    ["w3", ["w3-patching"]],
+    ["w4", ["w4-grid"]],
+    ["w5", ["w5-gate"]],
+    ["w6", ["w6-objective"]],
   ] as const) {
     await open(page, `/learn/${id}`, false);
     for (const f of figs) {
@@ -385,8 +373,6 @@ test("L14 (every lesson of tracks A to G, M, P, R and S) every lesson renders wi
     }
     await expectNoMathErrors(page);
     await expect(page.locator("[data-figure-loading]")).toHaveCount(0);
-    // a lesson that is not published yet is named in the text at most, never linked
-    if (PLANNED_IDS.length) await expect(page.locator(PLANNED_LINK)).toHaveCount(0);
   }
   expect(w.pageErrors).toEqual([]);
   expect(w.badResponses).toEqual([]);
@@ -1513,6 +1499,196 @@ test("L28 track M and P figures respond to their controls, in both themes", asyn
         if (widths.length) expect(Math.min(...widths), `slider track widths in ${id} (${scheme})`).toBeGreaterThan(100);
         if (scheme === "dark") await shot(page, `learn-28-${id}-dark`);
       }
+      await expectNoMathErrors(page);
+    }
+  }
+  expect(w.pageErrors).toEqual([]);
+  expect(w.badResponses).toEqual([]);
+});
+
+test("L29 track W figures respond to their controls, in both themes, and the S4 and S5 fixes hold", async ({ page }) => {
+  const w = watch(page);
+  await page.emulateMedia({ colorScheme: "light" });
+  const text = async (fig: Locator, id: string) => ((await fig.getByTestId(id).first().innerText()) ?? "").replace(/\s+/g, " ");
+
+  // W1: 128 neurons listed, the sharpest lens is layer 1 neuron 14 and beats its null; Next steps down the ranking
+  await open(page, "/learn/w1");
+  const map = figure(page, "w1-map");
+  await map.scrollIntoViewIfNeeded();
+  await expect(map.getByTestId("w1-plot").locator("title")).toHaveCount(128);
+  await expect(map.getByTestId("w1-pick")).toHaveText("L1 · neuron 14");
+  await expect(map.getByTestId("w1-null")).toContainText("Beats its null");
+  await map.getByRole("button", { name: "Next neuron by lens peak" }).click();
+  await expect(map.getByTestId("w1-pick")).toHaveText("L1 · neuron 9");
+  await map.getByRole("combobox", { name: "layout" }).selectOption({ label: "two statistics (Compare)" });
+  await expect(map.getByTestId("w1-plot")).toContainText("Spearman ρ = 0.14");
+  await map.getByRole("combobox", { name: "layout" }).selectOption({ label: "layer × neuron (Heat map)" });
+  await expect(map.getByTestId("w1-plot").locator("title")).toHaveCount(128);
+  await expect(map.getByTestId("w1-plot")).toContainText("neuron index within the layer");
+  await map.getByRole("combobox", { name: "colour by" }).selectOption({ label: "layer" });
+  await expect(map).toContainText("layer 1");
+  await shot(page, "learn-29-w1-map");
+
+  // W2: dense inputs keep two features, moderate sparsity four (two antipodal pairs), sparse five; the scrubber walks back to step 0
+  await open(page, "/learn/w2", false);
+  const sup = figure(page, "w2-superposition");
+  await sup.scrollIntoViewIfNeeded();
+  await expect(sup.getByTestId("w2-kept")).toHaveText("5 of 5 features kept in 2 dimensions");
+  await expect(sup.getByTestId("w2-step")).toContainText("step 600 of 600");
+  await expect(sup.getByTestId("w2-msg")).toContainText("Largest overlap");
+  await sup.getByRole("slider", { name: /^sparsity/ }).fill("0");
+  await expect(sup.getByTestId("w2-kept")).toHaveText("2 of 5 features kept in 2 dimensions");
+  await sup.getByRole("slider", { name: /^sparsity/ }).fill("0.6");
+  await expect(sup.getByTestId("w2-kept")).toHaveText("4 of 5 features kept in 2 dimensions");
+  await expect(sup.getByTestId("w2-msg")).toContainText("2 antipodal pairs");
+  await sup.getByRole("slider", { name: /^sparsity/ }).fill("0.9");
+  await expect(sup.getByTestId("w2-kept")).toHaveText("5 of 5 features kept in 2 dimensions");
+  await sup.getByRole("slider", { name: /^Train/ }).fill("0");
+  await expect(sup.getByTestId("w2-step")).toContainText("step 0 of 600");
+  await shot(page, "learn-29-w2-superposition");
+
+  // W3: the swapped item's position is restored by the embedding and MLP 0, the last position by attention 1 (our model)
+  await open(page, "/learn/w3", false);
+  const pat = figure(page, "w3-patching");
+  await pat.scrollIntoViewIfNeeded();
+  const cell = async (r: number, k: number) => Number(await pat.locator(`[data-cell="${r}-${k}"]`).getAttribute("data-v"));
+  await expect(pat.getByTestId("w3-lead")).toContainText("“opal” leads “iron” by 13.0 · corrupted: -13.8");
+  expect(await cell(0, 3)).toBeCloseTo(1, 2);
+  expect(await cell(2, 3)).toBeGreaterThan(0.9);
+  expect(Math.abs(await cell(1, 3))).toBeLessThan(0.05);
+  expect(Math.abs(await cell(3, 7))).toBeLessThan(0.05);
+  expect(await cell(4, 7)).toBeGreaterThan(0.95);
+  expect(await cell(6, 7)).toBeCloseTo(1, 2);
+  await expect(pat.getByTestId("w3-dla")).toContainText("12.98");
+  await pat.getByRole("button", { name: "probability", exact: true }).click();
+  await expect(pat.getByTestId("w3-lead")).toContainText("p(“opal”) = 1.00 · corrupted: 0.000");
+  await pat.getByRole("button", { name: "Another ledger" }).click();
+  await expect(pat.getByTestId("w3-dla")).toContainText("19.08");
+  expect(await cell(2, 3)).toBeLessThan(0.35); // saturation: MLP 0 gives 0.90 of the logit difference but 0.25 of the probability
+  await pat.getByRole("button", { name: "logit difference", exact: true }).click();
+  expect(await cell(2, 3)).toBeGreaterThan(0.85);
+  await shot(page, "learn-29-w3-patching");
+
+  // W4: a small edit rounds back on Q4_K, lands on Q8_0; a big edit on Q4_K makes the block re-encode whole and move block-mates
+  await open(page, "/learn/w4", false);
+  const grid = figure(page, "w4-grid");
+  await grid.scrollIntoViewIfNeeded();
+  await expect(grid.getByTestId("w4-readout")).toContainText(/weights that moved\s*0/);
+  await expect(grid.getByTestId("w4-readout")).toContainText(/miss \(asked, not landed\)\s*100 %/);
+  await expect(grid.getByTestId("w4-note")).toContainText("smaller than half a step");
+  await grid.getByRole("button", { name: "Q8_0", exact: true }).click();
+  await expect(grid.getByTestId("w4-readout")).toContainText(/weights that moved\s*1/);
+  await expect(grid.getByTestId("w4-readout")).toContainText(/bytes per 256 weights\s*272/);
+  await grid.getByRole("button", { name: "Q4_K", exact: true }).click();
+  await grid.getByRole("slider", { name: /^edit δ/ }).fill("0.3");
+  await grid.getByRole("slider", { name: /^weights edited/ }).fill("8");
+  await expect(grid.getByTestId("w4-readout")).toContainText("re-encoding whole");
+  await expect(grid.getByTestId("w4-note")).toContainText("moved block-mates nobody asked about");
+  await expect(grid.getByTestId("w4-readout")).toContainText(/collateral \(landed, not asked\)\s*48 %/);
+  await shot(page, "learn-29-w4-grid");
+
+  // W5: with a true effect of zero a null edit passes about as often as the tail says; the best of ten, judged where it was chosen, far more often
+  await open(page, "/learn/w5", false);
+  const gate = figure(page, "w5-gate");
+  await gate.scrollIntoViewIfNeeded();
+  await expect(gate.getByTestId("w5-readout")).toContainText(/z = mean \/ SE\s*0\.99/);
+  await expect(gate.getByTestId("w5-ladder").locator('[data-on="true"]')).toContainText("not_significant");
+  const bars = async () => (await text(gate, "w5-fp")).match(/(\d+(?:\.\d)?) %/g)!.map((x) => parseFloat(x));
+  const [one, sel, held] = await bars();
+  expect(one).toBeGreaterThan(1);
+  expect(one).toBeLessThan(4);
+  expect(held).toBeLessThan(4);
+  expect(sel).toBeGreaterThan(15);
+  expect(sel).toBeLessThan(30);
+  await gate.getByRole("slider", { name: /^true effect/ }).fill("0.2");
+  await expect(gate.getByTestId("w5-ladder").locator('[data-on="true"]')).toContainText("confirmed");
+  await gate.getByRole("slider", { name: /^true effect/ }).fill("-0.1");
+  await expect(gate.getByTestId("w5-ladder").locator('[data-on="true"]')).toContainText("regressed");
+  await gate.getByRole("slider", { name: /^candidates tried/ }).fill("1");
+  await expect(gate.getByTestId("w5-fp")).toContainText("best of 1, judged where it was chosen");
+  await shot(page, "learn-29-w5-gate");
+
+  // W6: harm only picks the unedited model, mean gain picks the temperature, first choice picks the capability edit
+  await open(page, "/learn/w6", false);
+  const obj = figure(page, "w6-objective");
+  await obj.scrollIntoViewIfNeeded();
+  const winnerRow = () => obj.locator('[data-winner="true"]').first();
+  await expect(winnerRow()).toContainText("temperature");
+  await expect(obj.getByTestId("w6-board")).toContainText("+0.149");
+  await expect(obj.getByTestId("w6-board")).toContainText("0.688");
+  await expect(obj.getByTestId("w6-why")).toContainText("rewards sharpening");
+  await obj.getByRole("button", { name: "harm only (KL)" }).click();
+  await expect(winnerRow()).toContainText("unedited");
+  await obj.getByRole("button", { name: "first-choice rate" }).click();
+  await expect(winnerRow()).toContainText("capability edit");
+  await expect(obj.getByTestId("w6-board")).toContainText("0.750");
+  await expect(obj.getByTestId("w6-why")).toContainText("No monotone rescaling");
+  await obj.getByRole("button", { name: "Another suite" }).click();
+  await expect(obj.getByTestId("w6-board")).not.toContainText("0.688");
+  await shot(page, "learn-29-w6-objective");
+
+  // the three nits from the S4 + S5 browser test: a select shows its longest option whole, and the s2 labels stay clear of the roofline
+  const selectFits = async (fig: Locator, name: string) => {
+    const r = await fig.getByRole("combobox", { name }).evaluate((el) => {
+      const sel = el as HTMLSelectElement;
+      const cs = getComputedStyle(sel);
+      const c = document.createElement("canvas").getContext("2d")!;
+      c.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+      const widest = Math.max(...Array.from(sel.options, (o) => c.measureText(o.text).width));
+      return { widest, room: sel.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) };
+    });
+    expect(r.room, `${name} must fit its longest option`).toBeGreaterThanOrEqual(r.widest + 20);
+  };
+  for (const scheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await open(page, "/learn/m1", false);
+    const conv = figure(page, "m1-conv");
+    await conv.scrollIntoViewIfNeeded();
+    await selectFits(conv, "kernel");
+    await open(page, "/learn/m4", false);
+    const vlm = figure(page, "m4-vlm");
+    await vlm.scrollIntoViewIfNeeded();
+    await selectFits(vlm, "language model");
+    await open(page, "/learn/s2", false);
+    const fuse = figure(page, "s2-fuse");
+    await fuse.scrollIntoViewIfNeeded();
+    const hit = await fuse.evaluate((el) => {
+      const svg = el.querySelector("[data-roof-svg]") as SVGSVGElement;
+      const box = svg.getBoundingClientRect();
+      const bad: string[] = [];
+      const line = svg.querySelector("[data-roof-line]") as SVGGeometryElement;
+      const ctm = line.getScreenCTM()!;
+      const pts: { x: number; y: number }[] = [];
+      for (let d = 0; d <= line.getTotalLength(); d += 1) {
+        const p = line.getPointAtLength(d);
+        pts.push({ x: ctm.a * p.x + ctm.c * p.y + ctm.e, y: ctm.b * p.x + ctm.d * p.y + ctm.f });
+      }
+      const markers = Array.from(svg.querySelectorAll("[data-roof-marker]")).map((m) => m.getBoundingClientRect());
+      if (svg.querySelectorAll("[data-roof-label]").length < 3 || markers.length < 3 || pts.length < 50) bad.push("the roofline did not draw its key, markers and line");
+      for (const lab of Array.from(svg.querySelectorAll("[data-roof-label]"))) {
+        const name = lab.getAttribute("data-roof-label");
+        const b = lab.getBoundingClientRect();
+        if (b.left < box.left || b.right > box.right || b.top < box.top || b.bottom > box.bottom) bad.push(`${name} leaves the plot`);
+        if (pts.some((p) => p.x > b.left - 1 && p.x < b.right + 1 && p.y > b.top - 1 && p.y < b.bottom + 1)) bad.push(`${name} is crossed by the roof line`);
+        if (markers.some((m) => Math.min(b.right, m.right) - Math.max(b.left, m.left) > 0 && Math.min(b.bottom, m.bottom) - Math.max(b.top, m.top) > 0)) bad.push(`${name} sits on a marker`);
+      }
+      return bad;
+    });
+    expect(hit, `s2 roofline labels (${scheme})`).toEqual([]);
+  }
+
+  // both themes: every W figure draws, with no error box and a caption, and its controls are wide enough to use
+  for (const scheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+    for (const [lesson, id] of [["w1", "w1-map"], ["w2", "w2-superposition"], ["w3", "w3-patching"], ["w4", "w4-grid"], ["w5", "w5-gate"], ["w6", "w6-objective"]] as const) {
+      await open(page, `/learn/${lesson}`, false);
+      const fig = figure(page, id);
+      await fig.scrollIntoViewIfNeeded();
+      await expect(fig.locator("svg, canvas, table, [data-testid]").first()).toBeVisible();
+      await expectCaptionWhole(fig);
+      const widths = await fig.locator('input[type="range"]').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().width));
+      if (widths.length) expect(Math.min(...widths), `slider track widths in ${id} (${scheme})`).toBeGreaterThan(100);
+      if (scheme === "dark") await shot(page, `learn-29-${id}-dark`);
       await expectNoMathErrors(page);
     }
   }

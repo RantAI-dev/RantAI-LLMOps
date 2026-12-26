@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import { FigureCaptionProvider } from "@/modules/learn/figures/figure-context";
 import { FIGURE_HEIGHTS, FIGURE_IDS } from "@/modules/learn/figures/ids";
-import { FIGURES } from "@/modules/learn/figures/registry";
+import { LOADERS } from "@/modules/learn/figures/registry";
 
 const modules = import.meta.glob<{ default: ComponentType }>("./figures/*.tsx");
 
@@ -17,7 +17,7 @@ const load = async (id: string) => (await modules[`./figures/${id}.tsx`]()).defa
 
 describe("figure registry", () => {
   it("lists the same figures in ids.ts, registry.tsx and as files", () => {
-    expect(Object.keys(FIGURES).sort()).toEqual([...FIGURE_IDS].sort());
+    expect(Object.keys(LOADERS).sort()).toEqual([...FIGURE_IDS].sort());
     expect(Object.keys(FIGURE_HEIGHTS).sort()).toEqual([...FIGURE_IDS].sort());
     for (const id of FIGURE_IDS) expect(modules[`./figures/${id}.tsx`], id).toBeDefined();
   });

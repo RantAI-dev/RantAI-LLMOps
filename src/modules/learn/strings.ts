@@ -12,7 +12,6 @@ export const STR = {
   /** Lesson footer credit by `lesson.source.mode`. */
   creditAdapted: "Adapted from Smiley Learn (ParagonCorp)",
   creditVerbatim: "From Smiley Learn (ParagonCorp), with small edits for LLMOps",
-  comingLater: "Coming in a later update",
   searchPlaceholder: "Search lessons…",
   searchLabel: "Search lessons",
   start: "Start with A1",

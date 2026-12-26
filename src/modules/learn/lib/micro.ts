@@ -270,6 +270,11 @@ export type ForwardOptions = {
    * a state is swapped for another run's (patching). The trace then holds the edited stream as the next block's input.
    */
   hook?: (stage: number, x: Float64Array, T: number) => void;
+  /**
+   * Called with what attention or the MLP of block `layer` writes (T x dim, before it is added to the stream); may change it in
+   * place. Together with `hook` this is the place activation patching copies from another run (lesson W3).
+   */
+  sublayer?: (site: "attn" | "mlp", layer: number, out: Float64Array, T: number) => void;
 };
 
 /** Runs the model on `tokens` (at most cfg.ctx of them) and keeps everything computed on the way. */
@@ -331,6 +336,7 @@ export function forward(cfg: MicroConfig, p: MicroParams, tokens: ArrayLike<numb
     }
     const attnOut = new Float64Array(T * D);
     matmul(attnOut, ctx, w.wo, T, D, D);
+    opts.sublayer?.("attn", l, attnOut, T);
     const x1 = new Float64Array(T * D);
     for (let i = 0; i < T * D; i++) x1[i] = x[i] + attnOut[i];
 
@@ -345,6 +351,7 @@ export function forward(cfg: MicroConfig, p: MicroParams, tokens: ArrayLike<numb
     for (let i = 0; i < T * F; i++) act[i] = gate[i] * sigmoid(gate[i]) * up[i];
     const mlpOut = new Float64Array(T * D);
     matmul(mlpOut, act, w.wDown, T, F, D);
+    opts.sublayer?.("mlp", l, mlpOut, T);
     const x2 = new Float64Array(T * D);
     for (let i = 0; i < T * D; i++) x2[i] = x1[i] + mlpOut[i];
 

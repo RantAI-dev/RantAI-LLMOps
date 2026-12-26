@@ -509,3 +509,71 @@ What the next stage must know:
   model facts from memory and marked `// unverified` (LLaVA-1.5 / NeXT / Qwen2-VL / Gemma 3 tile and token counts, ViT-L/14 about 304 M parameters, Vicuna-7B and Llama-3-8B cache shapes, AlexNet 34,944 first-layer
   parameters, CLIP details, llama.cpp "grammar wins when both are given"); m5 "raise w: samples crowd onto the class" is checked only qualitatively; `DOCKER_BUILD=1` build; keyboard-only and touch passes;
   the m1-conv kernel dropdown cuts "vertical edges (Sobel)" at 1440 px (cosmetic, left as it is).
+
+## 13. S6 result (track W, w1 to w6) and the end of "planned" lessons
+
+Done and committed: six lessons (w1 to w6) converted from the original text and adapted (each `EDITS:` header lists what changed), six figures (w1-map, w2-superposition, w3-patching, w4-grid,
+w5-gate, w6-objective, all tagged Computed live), six libs written from the formulas (`lib/pca.ts`, `lib/neuron-map.ts`, `lib/superposition.ts`, `lib/patching.ts`, `lib/gate.ts`, `lib/agent.ts`; the w4 block
+quantisers are a new section of `lib/quant.ts`), a `sublayer` hook in `forward()` of `lib/micro.ts` (called right after the attention and MLP outputs; used by activation patching and direct logit attribution),
+`track-w.test.ts` (30 tests), 20 new exercise formulas, learn-demo L29 and the W lessons in L14, `/learn/w1` in demo-smoke, and an `S6` probe in `scripts/learn/probe-stage2.mts`.
+Catalog: **all 85 lessons available**. Converter run: 6 lessons, 20 exercises, 12 questions, 25 readings (5 pointing at the original's own docs deleted), 133 formulas, 0 KaTeX failures, 0 NaN answers, no new glossary term.
+
+**Finishing the course.** No lesson is "planned" any more, so the planned path is gone: the "Coming in a later update" string, the planned branches of `learn-home`, `track-rail` and `lesson-view` (prerequisite
+chips are always links), `data-status`, and the planned-only test constants. An unknown lesson id in a markdown link (`](/learn/z9)`) renders as plain text and never as a link to a 404;
+`lesson-markdown.test.tsx` covers links to published lessons, the unknown id, and that every `](/learn/xx…)` link in every lesson renders as an `href`. learn-demo L1 now asserts every lesson of every track is a link,
+no "Coming in a later update", one section per track and "85 lessons" in the overview; L13 uses unknown ids (`zz`, `w7`, `c13`) for the 404 check. `LessonStub.status` and the `status` field of `course.ts` stay (harmless data,
+all "available").
+
+Gates: tsc clean (also with `.next/types` moved away); `eslint . --ignore-pattern 'deployer/**'` 0 errors / 8 old warnings; vitest **236 files / 3277 tests** (S5: 235 / 3187); `check:vercel` OK; default build OK, then demo
+build last (both rebuilt once more after the final edits); Playwright demo-smoke + learn-demo **78 passed** on the demo build (S5: 76). The demo server must be started with `NEXT_PUBLIC_DEMO_MODE=true APP_PASSWORD= RANTAI_DATA_DIR=<own dir>`
+at run time too, not only at build time (`src/lib/duo-enabled.ts` reads it per request; without it the sidebar shows "Semantic Duo" and demo-smoke fails on every page).
+
+**Budget.** `/learn` and `/learn/[lessonId]` first-load gzip was 344.9 KiB after S5 and **345.2 KiB with the six W figures (over the limit)**; now **342.5 KiB** (dashboard 333.3; limit 345 unchanged), measured as the sum of the
+route's `entryJSFiles` from `page_client-reference-manifest.js` plus the root main files, gzipped file by file. Cause: `figures/registry.tsx` created one `next/dynamic` wrapper per figure (about 190 bytes of minified code
+each, 101 of them) and the client also carried the whole height table. Now the registry is a table of bare loaders (`LOADERS`, about 35 bytes each), `figure-slot.tsx` builds the `React.lazy` components, the skeleton and the
+error box once, draws a figure only after hydration (`useSyncExternalStore`, so nothing is rendered on the server, as before with `ssr: false`), and the lesson page, a server component, passes `height` from `ids.ts`, so `FIGURE_HEIGHTS`
+is out of the browser bundle. Figures stay lazy (one chunk each), lesson text stays server-only. What still grows per figure is Turbopack's own chunk list in the shared chunk (about 100 bytes raw each, 2.8 KiB gzip for all 101),
+so the headroom of 2.5 KiB is several stages' worth. **Search index**: 85 lessons, 116.5 KB by the builder's count, 119,952 bytes on disk, 119.3 K characters against the test's `< 120_000` characters, so **the limit is untouched but there is only
+about 0.7 K characters of room**; any lesson text added later must trim `slimIndex` first. "attention" still finds c1, c2 and c3.
+
+**The three nits from the S4 + S5 browser test.** (a) m1-conv kernel select and (b) m4 language-model select truncated their longest option because the select is `flex-1` in a three-column (m1) or two-column (m4) control grid: `Select` took a
+`className`, and both now span the full row (`md:col-span-3` and `md:col-span-2`); the figures grew by one row (m1-conv 728 to 768, m4-vlm 758 to 798). (c) s2-fuse roofline: the labels were placed beside their markers, so the roof line crossed
+"a 4096² matmul, for scale" and "each unfused kernel" sat on a neighbouring marker. The three labels are now a key (dot and text) in the empty lower right of the plot, clear of the line and of every marker; the roof is a `<path>` and the
+markers and labels carry `data-roof-*` hooks. L29 checks in both themes: the longest option fits inside its select, and no key label touches a marker, is crossed by the line or leaves the plot.
+
+**Figure heights at 1440 px** (`ids.ts`; figure element height, same in light and dark): w1-map 720, w2-superposition 760, w3-patching 672, w4-grid 1016, w5-gate 850, w6-objective 632. L29 asserts, in both themes, that each W figure
+draws, has a whole caption and that every range input is over 100 px wide.
+
+What was changed in the text (see each `EDITS:` header): product names (GNE, the Explore tabs, Smiley Core, wspedit, Round 42/43, Smiley 1.3/1.4/1.5, llama-server, `.smpatch`, the 303-item suite, the paid Opus run, "34 of 54") became generic
+facts or were dropped; w3 was rewritten for our ledger format ("ledger : a b c d ; a" against the same with the second item swapped for a fifth, 7 sites by 8 positions, 56 patched passes and 2 baselines) and its numbers are re-measured;
+w4's table is our own (below); w5's caption says "a thousand simulated suites"; w6's confound paragraph uses the figure's own numbers. Default seeds chosen so the text's story holds: w2 run seed 105 (S 0.9, decay 0.9; the original's seeds
+did not give five features with 0.33 to 0.41 overlaps), w3 seed 10, w4 block seed 1, w5 seed 1, **w6 seed 5** (at the original's 3 and 4 the capability edit lowered the held-out first-choice rate).
+
+**Probe numbers** (our libs; asserted in `track-w.test.ts` or L29; `scripts/learn/probe-stage2.mts --stage=S6` prints them):
+- w1: 128 neurons listed (64 per layer), 19 beat their null (the strongest of sixteen random directions), leading components 11.4 % and 6.6 %, Spearman between norm and lens peak 0.14; strongest by lens peak L1 n14 (4.57), then L1 n9, L0 n7, L1 n63.
+- w2 (run seed 105, decay 0.9): sparsity 0 keeps 2 of 5 features, 0.6 keeps 4 as 2 antipodal pairs, 0.9 keeps 5 with the largest adjacent overlap 0.41 (pentagon overlaps 0.33 to 0.41, the others about −0.9 to −1.0).
+- w3 (ledger seeds 10 to 15, all ok): seed 10 "lead opal ash gold ; lead", opal swapped for iron, answer "opal", logit difference clean 12.98 / corrupted −13.76; patching the embedding at the swapped position restores 1.00, MLP 0 there 0.98 (0.85 to 0.98 over
+  the seeds), attention 0 there about 0; at the last position attention 1 restores 1.00 and MLP 1 0.86 to 0.95. Direct logit attribution at seed 10: embedding 0.1, attn 0 −0.4, MLP 0 −0.1, attn 1 2.1, MLP 1 11.3, sum 12.98.
+  Saturation: seed 11, MLP 0 at the swapped position brings back 0.90 of the logit difference but only 0.25 of the probability.
+- w4 (48 blocks, one outlier of 4σ, edit +10 %): Q8_0 moved the weight in 46 of 48 blocks (7 % missed), Q6_K 39 (27 %), Q4_K 6 (**93 % missed**); no collateral at ±10 % in any format; collateral appears for Q6_K from about 35 % and for
+  Q4_K at 50 %. Default view (block seed 1, Q4_K, −10 %, one weight, 4σ): moved 0, miss 100 %, "written back by its own grid"; Q4_K with k = 8, δ = +0.3: 36 moved, whole block re-encoded, miss 18.5 %, collateral 48 %.
+  "Q4 keeps fewer" in the original is read as "Q4_K moves the edited weight in fewer blocks".
+- w5 (defaults μ 0.04, σ 0.2, n 120, k 10, seed 1): z 0.99, "not significant", mean +0.0253, SE 0.0255, 34 up / 26 down. False positives with a true effect of 0, 4000 suites: one null edit 2.4 %, best of ten judged where it was chosen 21.8 %
+  (theory 20.6 %), then judged on the held-out half 2.3 % (1000 suites: 2.2 / 22.8 / 2.6 %). The original's 240 suites gave a 0.8 % single-null bar, so the figure runs 400 to 1000 suites (`gateReps`, about 1.2 million draws per redraw).
+- w6 (suite seed 5): unedited first choice 0.688; temperature 1.8 gains +0.149 on held-out items, first choice unchanged 0.688, KL 0.1431; capability edit 0.8 gains +0.112, first choice 0.750, KL 0.0013. Harm only picks the unedited model,
+  mean gain picks the temperature, first-choice rate picks the capability edit.
+
+**The 20 hand-derived answers** (each is a FORMULA in `exercise-answers.test.ts`): w1 e1 one neuron's lens is 151,936 · 2,560 = 388,956,160 multiply-adds; e2 36 · 9,728 = 350,208 map points; e3 nearest rank ⌈0.95 · 16⌉ = 16 (the largest of the sixteen);
+w2 e1 adjacent pentagon features cos 72° = 0.309; e2 1 − 0.9⁵ − 5 · 0.1 · 0.9⁴ = 0.0815; e3 2 · 2,560 · 16 · 2,560 = 209,715,200 dictionary weights; w3 e1 share recovered (4 − (−2))/(6 − (−2)) = 0.75; e2 indirect effect
+(0.40 − 0.05)/(0.62 − 0.05) = 0.614; e3 3 · 24 · 10 + 2 = 722 forward passes; w4 e1 Q4_K super-block 2 · 2 + 12 + 128 = 144 bytes; e2 Q8_0 34 bytes per 32 weights = 8.5 bits; e3 half a step over the weight, 0.002/0.020 = 10 %;
+e4 one block per row, 960 blocks; w5 e1 z = 0.030/0.012 = 2.5; e2 paired z of the eight differences = 2.706; e3 1 − (1 − 0.02275)¹⁰ = 0.2064; e4 Holm, m = 4, second smallest: max(4 · 0.004, 3 · 0.02) = 0.06;
+w6 e1 ln σ(2) − ln σ(1) = 0.1863 nats; e2 KL = 0.0826 nats; e3 layers 0 to 19 are reused, 20/32 = 0.625 of the layer passes skipped.
+
+Rules held: Smiley source read as text only (never run, imported or opened); no web fetches; no AI attribution in the commit; the repo-root junk files (`Screen Recording …m4a`, `main`, `v0.44.0`) were not staged.
+
+Pitfalls: `*/` inside a header comment ends it; backticks in template-literal markdown stay `\``; React-compiler lint rejects a component created in render (`figureComponent(id)` became a module-level `LAZY` table); the figure error boundary
+needs the height as a prop now that the table is server-only; `useDeferredValue` keeps the w5 sliders responsive while 1,000 suites are redrawn; the w2 Timeline slider is labelled "Train".
+
+Not done / unverified: **the online citation check of the m, p, r, s and w readings (deferred, the next separate step)**; `DOCKER_BUILD=1` build (scope change); the full screenshot set and release notes (scope change); keyboard-only and touch passes on the W figures;
+the numbers printed by the w5 Python snippet (needs numpy, not re-run) and w5 "weightspace 50.8 to 30.5 % kept" (from the original, unverified); model facts from memory and marked `// unverified` (Qwen3-4B shape in w1 e1/e2,
+SmolLM2-360M shape in w4 and w6 e3, "comparisons of LLM-driven search leave little margin" in w6); Q8_0 / Q6_K / Q4_K in `lib/quant.ts` are simplified block formats (documented there), not byte-exact GGUF.

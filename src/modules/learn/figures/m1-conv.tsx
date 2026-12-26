@@ -61,7 +61,7 @@ export default function M1Conv() {
     >
       <div ref={root} className="space-y-4">
         <div className="grid gap-x-6 gap-y-2 md:grid-cols-3">
-          <Select label="kernel" value={kern} onChange={setKern} options={(Object.keys(KERNELS) as KernelId[]).map((id) => ({ id, label: KERNELS[id].name }))} labelWidth="w-14" />
+          <Select label="kernel" value={kern} onChange={setKern} options={(Object.keys(KERNELS) as KernelId[]).map((id) => ({ id, label: KERNELS[id].name }))} labelWidth="w-14" className="md:col-span-3" />
           <Seg label="stride" value={stride} onChange={setStride} options={[{ id: "1", label: "1" }, { id: "2", label: "2" }]} labelWidth="w-14" />
           <Seg label="padding" value={padS} onChange={setPadS} options={[{ id: "0", label: "none" }, { id: "1", label: "1 px of zeros" }]} labelWidth="w-14" />
         </div>

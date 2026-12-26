@@ -12,6 +12,9 @@ const LANE = 30;
 const RW = 420;
 const RH = 300;
 const RB = { l: 50, r: 14, t: 24, b: 40 };
+/** Top-left corner of the key inside the roofline plot (lower right, under the flat roof). */
+const KEY_X = 262;
+const KEY_Y = 222;
 const lg = Math.log10;
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
@@ -99,7 +102,7 @@ export default function S2Fuse() {
             </div>
           </div>
           <div>
-            <svg viewBox={`0 0 ${RW} ${RH}`} role="img" aria-label="The roofline of the chosen GPU on log axes, with each unfused kernel, the fused kernel and a large matrix product" className="w-full">
+            <svg data-roof-svg viewBox={`0 0 ${RW} ${RH}`} role="img" aria-label="The roofline of the chosen GPU on log axes, with each unfused kernel, the fused kernel and a large matrix product" className="w-full">
               <text x={RW - RB.r} y={RB.t - 9} textAnchor="end" className="fill-ink-soft text-[9.5px]">{`ridge ${ridge.toFixed(0)} FLOP/B`}</text>
               {[0.1, 1, 10, 100, 1000].map((v) => (
                 <g key={v}>
@@ -116,15 +119,23 @@ export default function S2Fuse() {
               <rect x={RB.l} y={RB.t} width={RW - RB.l - RB.r} height={RH - RB.t - RB.b} fill="none" className="stroke-ink-faint" />
               <text x={(RB.l + RW - RB.r) / 2} y={RH - 6} textAnchor="middle" className="fill-ink-soft text-[10px]">FLOPs per byte moved</text>
               <text x={RB.l} y={RB.t - 9} className="fill-ink-soft text-[10px]">TFLOP/s</text>
-              <polyline fill="none" strokeWidth={2.2} strokeLinejoin="round" className="stroke-primary" points={`${px(0.05)},${py(Math.max(0.1, (0.05 * g.bw) / 1e12))} ${px(ridge)},${py(g.bf16 / 1e12)} ${px(3000)},${py(g.bf16 / 1e12)}`} />
+              <path data-roof-line fill="none" strokeWidth={2.2} strokeLinejoin="round" className="stroke-primary" d={`M${px(0.05)},${py(Math.max(0.1, (0.05 * g.bw) / 1e12))} L${px(ridge)},${py(g.bf16 / 1e12)} L${px(3000)},${py(g.bf16 / 1e12)}`} />
               {F.kernels.map((k, i) => (
-                <circle key={i} cx={px(k.ai)} cy={py(att(k.ai))} r={4} className="fill-info" />
+                <circle key={i} data-roof-marker cx={px(k.ai)} cy={py(att(k.ai))} r={4} className="fill-info" />
               ))}
-              <circle cx={px(F.fusedIntensity)} cy={py(att(F.fusedIntensity))} r={6} className="fill-primary" />
-              <circle cx={px(4096 / 3)} cy={py(att(4096 / 3))} r={5} className="fill-success" />
-              <text x={px(F.kernels[0].ai) + 14} y={py(att(F.kernels[0].ai)) + 24} className="fill-info text-[10px]">each unfused kernel</text>
-              <text x={px(F.fusedIntensity) + 12} y={py(att(F.fusedIntensity)) + 24} className="fill-primary text-[10px]">{`fused: ${F.fusedIntensity.toFixed(2)} FLOP/B`}</text>
-              <text x={px(4096 / 3) - 12} y={py(att(4096 / 3)) + 22} textAnchor="end" className="fill-success text-[10px]">a 4096² matmul, for scale</text>
+              <circle data-roof-marker cx={px(F.fusedIntensity)} cy={py(att(F.fusedIntensity))} r={6} className="fill-primary" />
+              <circle data-roof-marker cx={px(4096 / 3)} cy={py(att(4096 / 3))} r={5} className="fill-success" />
+              {/* The key sits in the empty lower right of the plot: below the flat roof and right of the slope, clear of every marker and of the line */}
+              {[
+                ["fill-info", "each unfused kernel", 4],
+                ["fill-primary", `fused: ${F.fusedIntensity.toFixed(2)} FLOP/B`, 6],
+                ["fill-success", "a 4096² matmul, for scale", 5],
+              ].map(([cls, txt, r], i) => (
+                <g key={cls as string}>
+                  <circle cx={KEY_X + 6} cy={KEY_Y + i * 15 - 3.5} r={r as number} className={cls as string} />
+                  <text data-roof-label={txt as string} x={KEY_X + 16} y={KEY_Y + i * 15} className={`${cls as string} text-[10px]`}>{txt as string}</text>
+                </g>
+              ))}
             </svg>
           </div>
         </div>

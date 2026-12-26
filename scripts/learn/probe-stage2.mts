@@ -535,6 +535,65 @@ async function s5(): Promise<Table[]> {
   return tables;
 }
 
+/** S6 (track W): the numbers lessons w1 to w6 quote from their figures, measured on our model with the figures' own libraries. */
+async function s6(): Promise<Table[]> {
+  const nm = await import(lib("neuron-map.ts"));
+  const sp = await import(lib("superposition.ts"));
+  const pt = await import(lib("patching.ts"));
+  const qt = await import(lib("quant.ts"));
+  const gt = await import(lib("gate.ts"));
+  const ag = await import(lib("agent.ts"));
+  const tables: Table[] = [];
+  const f = (x: number, d = 3) => x.toFixed(d);
+  // w1
+  const nt = nm.neuronTable(params);
+  const ranked = [...nt.neurons].sort((a: any, b: any) => b.peak - a.peak);
+  const beat = nt.neurons.filter((n: any) => n.peak > n.nullMax).length;
+  tables.push({
+    title: "w1-map: neurons listed, how many beat their null, the leading components, and the strongest by lens peak",
+    head: ["neurons", "beat null", "PC1 share", "PC2 share", "Spearman(norm, peak)", "top 4 by peak"],
+    rows: [[nt.neurons.length, beat, f(nt.frac[0]), f(nt.frac[1]), f(nm.spearman(nt.neurons.map((n: any) => n.norm), nt.neurons.map((n: any) => n.peak)), 2), ranked.slice(0, 4).map((n: any) => `L${n.layer} n${n.index} (${f(n.peak, 2)})`).join(", ")]],
+  });
+  // w2
+  const sup = [0, 0.6, 0.9].map((S) => {
+    const r = sp.trainToy(5, 2, S, 0.9, 105);
+    const m = sp.summarise(r.snaps[r.snaps.length - 1].W, 5);
+    return [S, m.kept, m.antipodal, f(m.worst, 2)];
+  });
+  tables.push({ title: "w2-superposition: 5 features in 2 dimensions at run seed 105, decay 0.9", head: ["sparsity", "kept", "antipodal pairs", "largest overlap"], rows: sup });
+  // w3
+  const rows3: Row[] = [];
+  for (const seed of [10, 11, 12, 13, 14, 15]) {
+    const r = pt.traceLedger(params, seed);
+    const row = (name: string) => pt.PATCH_SITES.findIndex((x: any) => x.name === name);
+    const g = (name: string, pos: number) => f(r.grid.ld[row(name)][pos], 2);
+    rows3.push([seed, r.ok ? "ok" : "NOT ok", `${r.answer}/${r.other}`, f(r.ld[0], 2), f(r.ld[1], 2), g("embedding", 3), g("MLP 0", 3), g("attn 0", 3), g("attn 1", r.T - 1), g("MLP 1", r.T - 1), f(r.grid.prob[row("MLP 0")][3], 2)]);
+  }
+  tables.push({ title: "w3-patching: share of the logit gap restored (LD) by a patch, ledger seeds 10 to 15", head: ["seed", "runs", "answer/other", "LD clean", "LD corrupted", "embed@pos3", "MLP0@pos3", "attn0@pos3", "attn1@last", "MLP1@last", "MLP0@pos3 (prob share)"], rows: rows3 });
+  // w4
+  tables.push({
+    title: "w4-grid: 48 blocks, 1 outlier of 4 sigma, an edit of +10 %: blocks where the edit moved the weight, share of edits missed, collateral, blocks that kept their grid",
+    head: ["format", "moved blocks", "miss %", "collateral %", "kept grid"],
+    rows: qt.GRID_FORMATS.map((fm: any) => { const q = qt.gridSurvival(fm, 1, 4, 0.1); return [fm, q.movedBlocks, f(q.miss * 100, 1), f(q.coll * 100, 1), q.keptBlocks]; }),
+  });
+  // w5
+  const fp = gt.falsePositives(120, 10, 0.2, 4000);
+  tables.push({ title: "w5-gate: 4000 suites, true effect 0, sigma 0.2, n 120, best of 10 (theory for a one-sided 2.275 % tail)", head: ["one null %", "best of 10 where chosen %", "then held out %", "theory best of 10 %"], rows: [[f(fp.one * 100, 1), f(fp.sel * 100, 1), f(fp.held * 100, 1), f(fp.theory * 100, 1)]] });
+  // w6
+  const scene = ag.buildScene(5);
+  const base = ag.measure(scene.world, ag.CAND.none());
+  const cands: [string, any][] = [["unedited", base], ["temperature 1.8", ag.measure(scene.world, ag.CAND.temp(1.8))], ["capability 0.8", ag.measure(scene.world, ag.CAND.cap(0.8))]];
+  tables.push({
+    title: "w6-objective: default suite (seed 5): held-out gain, first-choice rate, KL, and the winner of each objective among these three",
+    head: ["candidate", "held gain", "first choice", "KL", "winner of harm / gain / top1"],
+    rows: cands.map(([n, m]) => {
+      const wins = (["harm", "gain", "top1"] as const).map((o) => (cands.reduce((a, b) => (ag.score(o, b[1]) > ag.score(o, a[1]) + 1e-12 ? b : a))[0] === n ? "yes" : "-"));
+      return [n, f(m.gainHeld), f(m.top1After), f(m.kl, 4), wins.join(" / ")];
+    }),
+  });
+  return tables;
+}
+
 /** Stage-specific probes, added by each stage before it adapts the text that quotes them. */
 const probes: Record<string, () => Table[] | Promise<Table[]>> = {
   S0: () => [model()],
@@ -543,7 +602,7 @@ const probes: Record<string, () => Table[] | Promise<Table[]>> = {
   S3: () => s3(),
   S4: () => s4(),
   S5: () => s5(),
-  // S6: () => [ ...w1 neuron count, w3 patch matrix, w4 blocks kept at Q4 vs Q8 ],
+  S6: () => s6(),
 };
 
 const stage = (process.argv.find((a) => a.startsWith("--stage="))?.slice(8) ?? "all").toUpperCase();

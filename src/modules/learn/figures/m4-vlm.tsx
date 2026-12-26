@@ -62,7 +62,7 @@ export default function M4Vlm() {
           <Slider label="image side" value={side} min={224} max={1344} step={112} format={(v) => `${v} px`} onChange={setSide} labelWidth="w-28" />
           <Seg label="tiling" value={mode} onChange={setMode} options={[{ id: "one", label: "resize to one tile" }, { id: "any", label: "any-res tiles" }]} labelWidth="w-28" />
           <Seg label="merge" value={merge} onChange={setMerge} options={[{ id: "1", label: "none" }, { id: "2", label: "2×2" }]} labelWidth="w-28" />
-          <Select label="language model" value={lm} onChange={setLm} options={(Object.keys(LMS) as LmId[]).map((id) => ({ id, label: LMS[id].name }))} labelWidth="w-28" />
+          <Select label="language model" value={lm} onChange={setLm} options={(Object.keys(LMS) as LmId[]).map((id) => ({ id, label: LMS[id].name }))} labelWidth="w-28" className="md:col-span-2" />
           <Seg label="context" value={ctx} onChange={setCtx} options={[{ id: "4096", label: "4k" }, { id: "8192", label: "8k" }, { id: "32768", label: "32k" }]} labelWidth="w-28" />
           <Seg label="KV cache" value={kv} onChange={setKv} options={[{ id: "f16", label: "f16" }, { id: "q8_0", label: "q8_0" }]} labelWidth="w-28" />
         </div>

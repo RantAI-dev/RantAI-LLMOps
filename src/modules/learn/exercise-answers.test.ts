@@ -9,6 +9,7 @@ import { sigmoid, sigmoidSlope } from "@/modules/learn/lib/activations";
 import { FORMATS, limits, maxFinite } from "@/modules/learn/lib/floatfmt";
 import { ATTACKS, NO_DEFENCES, agentBudget, iclPredict, injectSteps, majorityAcc, passAt } from "@/modules/learn/lib/applied";
 import { SCHEDULES, noise } from "@/modules/learn/lib/diffusion";
+import { TAIL_2, paired } from "@/modules/learn/lib/gate";
 import { judge } from "@/modules/learn/lib/judge";
 import { candidateProbability } from "@/modules/learn/lib/minhash";
 import { passAtK } from "@/modules/learn/lib/rlvr";
@@ -522,6 +523,36 @@ const FORMULAS: Record<string, () => number> = {
   "p6/e2": () => Math.ceil(Math.log(0.05) / Math.log(0.995)),
   "p6/e3": () => ATTACKS.filter((a) => injectSteps(a, { ...NO_DEFENCES, delimit: true, allow: true }).leak).length,
   "p6/e4": () => 95 / (95 + 0.02 * 10000),
+  // w1 e1: n_vocab x d_model; e2: 36 layers x 9728 neurons; e3: nearest rank ceil(0.95 n) of sixteen controls
+  "w1/e1": () => 151936 * 2560,
+  "w1/e2": () => 36 * 9728,
+  "w1/e3": () => Math.ceil(0.95 * 16),
+  // w2 e1: cos 72 degrees; e2: 1 - 0.9^5 - 5 x 0.1 x 0.9^4; e3: encoder plus decoder, 2560 x (16 x 2560) each
+  "w2/e1": () => Math.cos((2 * Math.PI) / 5),
+  "w2/e2": () => 1 - 0.9 ** 5 - 5 * 0.1 * 0.9 ** 4,
+  "w2/e3": () => 2 * 2560 * (16 * 2560),
+  // w3 e1: (4 - (-2)) / (6 - (-2)); e2: (0.40 - 0.05) / (0.62 - 0.05); e3: 3 x 24 x 10 + 2
+  "w3/e1": () => (4 - -2) / (6 - -2),
+  "w3/e2": () => (0.4 - 0.05) / (0.62 - 0.05),
+  "w3/e3": () => 3 * 24 * 10 + 2,
+  // w4 e1: 2 + 2 + 12 + 256 x 4 / 8; e2: (2 + 32) x 8 / 32; e3: half a step 0.004 / 2 over 0.020, in per cent; e4: one block per row of 960
+  "w4/e1": () => 2 + 2 + 12 + (256 * 4) / 8,
+  "w4/e2": () => ((2 + 32) * 8) / 32,
+  "w4/e3": () => ((0.004 / 2) / 0.02) * 100,
+  "w4/e4": () => 960,
+  // w5 e1: 0.030 / 0.012; e2: paired z of the eight differences; e3: 1 - (1 - 0.02275)^10; e4: Holm, the second smallest of four: max(4 x 0.004, 3 x 0.02)
+  "w5/e1": () => 0.03 / 0.012,
+  "w5/e2": () => paired([0.12, -0.03, 0.08, 0.05, 0.1, -0.02, 0.07, 0.04]).z,
+  "w5/e3": () => 1 - (1 - TAIL_2) ** 10,
+  "w5/e4": () => Math.max(4 * 0.004, 3 * 0.02),
+  // w6 e1: ln sigma(2) - ln sigma(1); e2: KL((0.7311, 0.2689) || (0.8808, 0.1192)); e3: layers 0 to 19 of 32 are skipped
+  "w6/e1": () => Math.log(sigmoid(2)) - Math.log(sigmoid(1)),
+  "w6/e2": () => {
+    const p = [sigmoid(1), 1 - sigmoid(1)];
+    const q = [sigmoid(2), 1 - sigmoid(2)];
+    return p[0] * Math.log(p[0] / q[0]) + p[1] * Math.log(p[1] / q[1]);
+  },
+  "w6/e3": () => 20 / 32,
 };
 
 describe("exercise answers", () => {

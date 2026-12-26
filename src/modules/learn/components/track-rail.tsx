@@ -15,14 +15,6 @@ export function TrackRail({ track, currentId }: { track: Track; currentId: strin
         {track.lessons.map((l) => {
           const code = l.id.toUpperCase();
           const current = l.id === currentId;
-          if (l.status !== "available") {
-            return (
-              <li key={l.id} className="flex gap-2 rounded-md px-2 py-1.5 text-ink-faint" title="Coming in a later update">
-                <span className="w-6 shrink-0 font-medium">{code}</span>
-                <span className="min-w-0 flex-1 leading-5">{l.title}</span>
-              </li>
-            );
-          }
           return (
             <li key={l.id}>
               <Link
