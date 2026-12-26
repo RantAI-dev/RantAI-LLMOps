@@ -577,3 +577,16 @@ needs the height as a prop now that the table is server-only; `useDeferredValue`
 Not done / unverified: **the online citation check of the m, p, r, s and w readings (deferred, the next separate step)**; `DOCKER_BUILD=1` build (scope change); the full screenshot set and release notes (scope change); keyboard-only and touch passes on the W figures;
 the numbers printed by the w5 Python snippet (needs numpy, not re-run) and w5 "weightspace 50.8 to 30.5 % kept" (from the original, unverified); model facts from memory and marked `// unverified` (Qwen3-4B shape in w1 e1/e2,
 SmolLM2-360M shape in w4 and w6 e3, "comparisons of LLM-driven search leave little margin" in w6); Q8_0 / Q6_K / Q4_K in `lib/quant.ts` are simplified block formats (documented there), not byte-exact GGUF.
+
+## 14. Citation check (27 Dec 2026)
+
+One online pass over the `readings` of the stage-2 lessons (tracks D, E, F, G, R, S, M, P, W: 60 lessons, d1 to w6). Script and raw results are scratch-only; no lesson text was changed.
+
+- **Checked: 223 readings.** 186 arXiv entries (147 distinct ids; arXiv API, title, first author, v1 year), 8 DOI (Crossref), 27 other URLs (HTTP status, page title), 2 without a URL (r1 Howard 1960; r3 Sutton et al. 2000, left as they are).
+- **No wrong id, wrong paper, wrong title or wrong first author.** Every arXiv and DOI entry resolved to the paper the reading names.
+- **Flagged by the script: 37. Fixed: 0. Judged OK: 37.**
+  - 21 year differences of one: our year is the venue year (ICML, ICLR, CVPR, ACL, SC, COLT, AISTATS, NeurIPS, FAT*), the arXiv v1 is one year earlier. Kept; the convention is "year of the venue paper", and for 2 of them the arXiv journal_ref confirms it.
+  - 6 first-author flags: corporate authors (DeepSeek-AI in d7, g3, g4, g8; Qwen Team in g2, g8). Same name is listed first or is the byline on arXiv. Kept.
+  - 10 "other" URLs the script could not read: Springer and Nature (HTTP 503 to a script, 6 links: r2 x3, r3, r6 x2) and Princeton University Press (403 challenge, r1) are bot blocks, not dead links; the Springer/Nature ones were re-checked by DOI on Crossref (title, first author, year all match). IEEE Xplore 726791 (m1; Crossref 10.1109/5.726791 matches), JSTOR 4615733 (w5, Holm 1979; challenge page, not machine-verified, the stable id is the one usually cited) and the ggml GGUF page (title is the file name) answered but gave no usable title.
+- **Dead links: none found.** The Princeton and JSTOR links were not machine-verified for content.
+- **`// unverified` facts settled: none fully.** Abstracts fetched for CLIP, LLaVA, LLaVA-1.5, Qwen2-VL, Gemma 3: LLaVA-1.5's abstract confirms "CLIP-ViT-L-336px with an MLP projection" (so 336 px, patch 14, 24 x 24 = 576 follows by arithmetic, but the number 576 itself is not in the abstract); Qwen2-VL's abstract confirms dynamic resolution into a variable number of visual tokens. The Gemma 3 pooling to 256 tokens, LLaVA-NeXT's 2,880, Qwen2-VL's 2 x 2 merge, the ViT-L/14 parameter count and the model shapes in w1/w4/w6 are not in any abstract and stay marked unverified. Nothing else was hunted.
