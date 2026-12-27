@@ -103,6 +103,57 @@ export async function listLoadedOllamaModels(): Promise<LoadedOllamaModel[]> {
   }
 }
 
+/** How long a `/api/show` answer is kept. The Modelfile of a pulled model only changes when it is re-created. */
+const SHOW_TTL_MS = 10 * 60_000;
+/** A failed lookup is kept briefly, so a down or slow Ollama is not asked again for every model on every poll. */
+const SHOW_FAIL_TTL_MS = 30_000;
+const numCtxCache = new Map<string, { value: number | null; at: number; ttl: number }>();
+
+/** `num_ctx` from the `parameters` text of `/api/show` (lines like `num_ctx    8192`); null when the Modelfile sets none. */
+export function parseNumCtx(parameters: unknown): number | null {
+  if (typeof parameters !== "string") return null;
+  const m = /^\s*num_ctx\s+(\d+)\s*$/m.exec(parameters);
+  const n = m ? Number(m[1]) : NaN;
+  return Number.isInteger(n) && n > 0 ? n : null;
+}
+
+/**
+ * The context window an Ollama model is configured to be served with by ITS OWN Modelfile (`PARAMETER num_ctx`,
+ * from `/api/show`), or null when it sets none or Ollama cannot be asked.
+ *
+ * Deliberately NOT `model_info["<arch>.context_length"]`: that is the largest window the model was TRAINED for
+ * (131072 for many models), not what Ollama serves. Ollama serves with `num_ctx` (the request's `options.num_ctx`,
+ * else the Modelfile's, else the server default `OLLAMA_CONTEXT_LENGTH`) and silently cuts the prompt beyond it.
+ * Our chat goes through the OpenAI-compatible `/v1`, which cannot set `num_ctx` per request, so the trained maximum
+ * would promise a window the server does not give. Cached per model, with a timeout; any failure gives null.
+ */
+export async function ollamaModelNumCtx(model: string): Promise<number | null> {
+  const hit = numCtxCache.get(model);
+  if (hit && Date.now() - hit.at < hit.ttl) return hit.value;
+  let value: number | null = null;
+  let ttl = SHOW_TTL_MS;
+  try {
+    const res = await fetch(`${OLLAMA_BASE_URL}/api/show`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ model }),
+      signal: AbortSignal.timeout(3000),
+      cache: "no-store",
+    });
+    if (res.ok) value = parseNumCtx(((await res.json()) as { parameters?: unknown }).parameters);
+    else ttl = SHOW_FAIL_TTL_MS;
+  } catch {
+    ttl = SHOW_FAIL_TTL_MS;
+  }
+  numCtxCache.set(model, { value, at: Date.now(), ttl });
+  return value;
+}
+
+/** Forget the cached `/api/show` answers (tests, and after a model is re-created). */
+export function clearOllamaShowCache(): void {
+  numCtxCache.clear();
+}
+
 /**
  * Load (warm) an installed model into RAM/VRAM via `/api/generate` with an empty prompt.
  * Embedding models use `/api/embed` instead of `/api/generate`.

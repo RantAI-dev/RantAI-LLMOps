@@ -16,6 +16,8 @@ import {
 import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
 import { Textarea } from "@/components/ui/textarea";
+import { DEMO_MODE } from "@/lib/demo";
+import { notifyDemoWrite } from "@/lib/demo-notice";
 import { MAX_DATASET_BYTES, PREVIEW_BYTES } from "@/lib/dataset-ingest";
 import { DEFAULT_VISION_DATASET_MAX_BYTES } from "@/lib/vision-limits";
 import { DecisionReviewView, SpeechReviewView, TextReviewView, VisionReviewView } from "@/modules/datasets/components/dataset-review";
@@ -37,7 +39,7 @@ import { extractZip, imageDataUrl, listZip, normalizeZipListing, type VisionZipL
 type Kind = "text" | "decision" | "vision" | "speech";
 type Source = "file" | "paste" | "hf";
 type S3Config = { configured: boolean; buckets: string[]; defaultBucket: string; defaultPrefix: string };
-type AddResponse = { id?: string; ref?: string; error?: string; evalSetId?: string; evalSetError?: string };
+type AddResponse = { demo?: boolean; note?: string; id?: string; ref?: string; error?: string; evalSetId?: string; evalSetError?: string };
 
 const MAX_MB = MAX_DATASET_BYTES / 1024 / 1024;
 const VISION_MAX_GB = DEFAULT_VISION_DATASET_MAX_BYTES / 1024 / 1024 / 1024;
@@ -46,7 +48,7 @@ const VISION_MAX_GB = DEFAULT_VISION_DATASET_MAX_BYTES / 1024 / 1024 / 1024;
 type OpenZip = { bytes: Uint8Array; layout: VisionZipLayout; trainText: string; evalText: string | null };
 
 /** POST a form and report the upload progress (fetch cannot), so a 100 MB file does not look frozen. */
-function postForm(url: string, form: FormData, onProgress: (pct: number) => void): Promise<{ status: number; body: AddResponse }> {
+export function postForm(url: string, form: FormData, onProgress: (pct: number) => void): Promise<{ status: number; body: AddResponse }> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open("POST", url);
@@ -60,6 +62,9 @@ function postForm(url: string, form: FormData, onProgress: (pct: number) => void
       } catch {
         /* keep {} */
       }
+      // The online demo answers a write with `demo: true` and stores nothing. The fetch wrapper that says so
+      // (DemoWriteNotice) cannot see an XMLHttpRequest, so the notice is raised here.
+      if (DEMO_MODE && body.demo === true) notifyDemoWrite(body.note);
       resolve({ status: xhr.status, body });
     };
     xhr.onerror = () => reject(new Error("Network error while uploading"));
@@ -516,6 +521,11 @@ function AddDatasetBody({
           form.append("prefix", prefix.trim());
         }
         ({ status, body } = await postForm("/api/datasets/upload", form, setPct));
+      }
+      // Demo: the server kept nothing, and the notice has been shown. Close without pretending a dataset was added.
+      if (DEMO_MODE && body.demo === true) {
+        onClose();
+        return;
       }
       if (status < 200 || status >= 300 || !body.id) throw new Error(body.error || `Could not add the dataset (${status})`);
       toast.success(`Dataset "${body.id}" added${body.evalSetId ? ` (its test file is also the test set "${body.evalSetId}" in Evals)` : ""}.`);

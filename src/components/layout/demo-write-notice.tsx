@@ -1,11 +1,8 @@
 "use client";
 
 import { useEffect } from "react";
-import { toast } from "sonner";
-
-import { DEMO_MODE, DEMO_NOTE } from "@/lib/demo";
-
-const TOAST_ID = "demo-not-saved";
+import { DEMO_MODE } from "@/lib/demo";
+import { notifyDemoWrite } from "@/lib/demo-notice";
 
 /**
  * Online demo only. Every change the demo's API accepts is thrown away, so the screen would otherwise look as if it
@@ -13,13 +10,15 @@ const TOAST_ID = "demo-not-saved";
  * `demo: true`, says so once in a toast. An upload (a request that carries a file) is not even sent: the demo does
  * not store files, and a large one would only be rejected by the host. Reading a chat document is the exception:
  * it keeps nothing, so the demo lets it through.
+ * XMLHttpRequest is not covered here (the dataset dialog uses it for upload progress): that code calls
+ * `notifyDemoWrite` itself when the answer says `demo: true`.
  * Renders nothing, and does nothing at all outside the demo build.
  */
 export function DemoWriteNotice() {
   useEffect(() => {
     if (!DEMO_MODE) return;
     const original = window.fetch;
-    const notify = (note?: string) => toast.info(note || DEMO_NOTE, { id: TOAST_ID });
+    const notify = notifyDemoWrite;
     window.fetch = async (input, init) => {
       const method = (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase();
       const raw = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;

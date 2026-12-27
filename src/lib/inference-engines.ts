@@ -28,7 +28,7 @@
 import { DEFAULT_ENGINE, ENGINE_IDS, ENGINES, isEngineId, type EngineId } from "@/lib/engine-catalog";
 import { INFERENCE_MODEL } from "@/lib/inference";
 import { visionFromModelName, visionFromOllama } from "@/lib/model-capabilities";
-import { OLLAMA_V1, listLoadedOllamaModels, listOllamaModels, loadedOllamaModel, ollamaUp } from "@/lib/ollama";
+import { OLLAMA_V1, listLoadedOllamaModels, listOllamaModels, loadedOllamaModel, ollamaModelNumCtx, ollamaUp } from "@/lib/ollama";
 
 export type { EngineId };
 export { DEFAULT_ENGINE };
@@ -161,7 +161,21 @@ async function ollamaInfo(): Promise<EngineInfo> {
   ]);
   const loaded = inMemory[0]?.name ?? null;
   const bare = (n: string) => n.replace(/:latest$/, "");
-  const ctxOf = (id: string) => inMemory.find((l) => bare(l.name) === bare(id))?.contextLength ?? null;
+  const inMemoryCtx = (id: string) => inMemory.find((l) => bare(l.name) === bare(id))?.contextLength ?? null;
+  // The context length a document attachment may fill (chat-area `fitDocuments`), which must be what Ollama really
+  // serves, because it silently cuts the prompt beyond its `num_ctx`. In order:
+  //  1. `/api/ps` `context_length`: the window the model in memory was loaded with. The truth, whatever set it.
+  //  2. the Modelfile's `PARAMETER num_ctx` (`/api/show`): what Ollama will load it with, ahead of the server default.
+  //  3. nothing: the client then assumes a conservative 4096 (ASSUMED_CONTEXT_TOKENS).
+  // Not used: `/api/show` `model_info.*.context_length`, the TRAINED maximum. Our chat uses the OpenAI-compatible
+  // `/v1`, which cannot send `options.num_ctx`, so Ollama would still serve its default and cut the prompt.
+  const embeddingOnly = (caps: string[]) => caps.includes("embedding") && !caps.includes("completion");
+  const ctxById = new Map<string, number | null>(
+    await Promise.all(
+      models.map(async (m): Promise<[string, number | null]> => [m.id, inMemoryCtx(m.id) ?? (available && !embeddingOnly(m.capabilities) ? await ollamaModelNumCtx(m.id) : null)]),
+    ),
+  );
+  const ctxOf = (id: string) => ctxById.get(id) ?? null;
   return {
     id: "ollama",
     label: ENGINES.ollama.label,
@@ -176,7 +190,7 @@ async function ollamaInfo(): Promise<EngineInfo> {
       isGguf: true,
       // Older Ollama builds report no capabilities at all: unknown, not "text only".
       ...(m.capabilities.length ? { vision: visionFromOllama(m.capabilities) } : {}),
-      // Only a model in memory has a context length to report.
+      // From memory or the Modelfile (see above); none when Ollama says nothing.
       ...(ctxOf(m.id) ? { contextLength: ctxOf(m.id) as number } : {}),
     })),
   };

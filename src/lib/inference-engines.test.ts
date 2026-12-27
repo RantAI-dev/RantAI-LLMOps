@@ -11,6 +11,7 @@ vi.mock("@/lib/ollama", () => ({
   listLoadedOllamaModels: vi.fn(async () => [
     { name: "qwen2.5:0.5b", sizeBytes: 1, sizeVramBytes: 0, expiresAt: null, contextLength: 8192 },
   ]),
+  ollamaModelNumCtx: vi.fn(async (): Promise<number | null> => null),
   ollamaUp: vi.fn(async () => true),
 }));
 
@@ -26,7 +27,7 @@ import {
   type ServedModel,
   withNameVision,
 } from "@/lib/inference-engines";
-import { listOllamaModels } from "@/lib/ollama";
+import { listOllamaModels, ollamaModelNumCtx } from "@/lib/ollama";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -308,5 +309,25 @@ describe("Ollama engine info", () => {
       ["other:latest", undefined],
     ]);
     expect(ollama.models[1]).not.toHaveProperty("contextLength");
+  });
+
+  it("falls back to the Modelfile's num_ctx for a model not in memory; the loaded window wins; embedding models are not asked", async () => {
+    vi.mocked(listOllamaModels).mockResolvedValueOnce([
+      { id: "qwen2.5:0.5b", name: "qwen2.5:0.5b", sizeMb: 400, capabilities: ["completion"] },
+      { id: "tuned:latest", name: "tuned:latest", sizeMb: 400, capabilities: ["completion"] },
+      { id: "plain:latest", name: "plain:latest", sizeMb: 400, capabilities: ["completion"] },
+      { id: "embed:latest", name: "embed:latest", sizeMb: 40, capabilities: ["embedding"] },
+    ]);
+    vi.mocked(ollamaModelNumCtx).mockClear();
+    vi.mocked(ollamaModelNumCtx).mockImplementation(async (m: string) => (m === "tuned:latest" ? 16384 : null));
+    const ollama = (await listEngines()).find((e) => e.id === "ollama")!;
+    expect(ollama.models.map((m) => [m.id, m.contextLength])).toEqual([
+      ["qwen2.5:0.5b", 8192], // in memory: /api/ps wins, /api/show is not asked
+      ["tuned:latest", 16384],
+      ["plain:latest", undefined], // nothing known: the client keeps its conservative default
+      ["embed:latest", undefined],
+    ]);
+    expect(vi.mocked(ollamaModelNumCtx).mock.calls.map((c) => c[0]).sort()).toEqual(["plain:latest", "tuned:latest"]);
+    vi.mocked(ollamaModelNumCtx).mockImplementation(async () => null);
   });
 });
