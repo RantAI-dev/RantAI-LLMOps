@@ -33,6 +33,8 @@ export function engineDeployerConfigured(): boolean {
 }
 
 export type DeployerPath =
+  | "/models/inspect"
+  | "/models/inspect/health"
   | "/capacity"
   | "/engines/start"
   | "/engines/stop"
@@ -73,7 +75,11 @@ export async function engineDeployerCall<T = unknown>(
   }
   let res: Response;
   try {
-    res = await fetch(cfg.url + path, {
+    const url =
+      path === "/models/inspect" || path === "/models/inspect/health"
+        ? process.env.MODEL_INSPECT_DEPLOYER_URL?.trim().replace(/\/+$/, "") || cfg.url
+        : cfg.url;
+    res = await fetch(url + path, {
       method: body === undefined ? "GET" : "POST",
       headers: {
         Authorization: `Bearer ${cfg.token}`,

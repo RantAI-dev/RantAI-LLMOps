@@ -13,6 +13,7 @@ export const DETAIL_TABS = [
   { id: "overview", label: "Overview" },
   { id: "huggingface", label: "Hugging Face Source" },
   { id: "files", label: "Files" },
+  { id: "inspect", label: "Inspect" },
   { id: "compatibility", label: "Compatibility" },
 ] as const;
 

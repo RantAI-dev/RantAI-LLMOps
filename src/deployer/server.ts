@@ -50,6 +50,8 @@ import { getPeregrineDeployStatus, startPeregrineDeploy } from "@/lib/serve-pere
 import { getAsrDeployStatus, startAsrDeploy, stopAsr } from "@/lib/serve-speech-deployer";
 import { getTtsDeployStatus, startTtsDeploy, stopTts } from "@/lib/serve-tts-deployer";
 import { scanTrainedModels } from "@/lib/serve-trained-models";
+import { inspectHealth, inspectRequest, parseInspectQuery, type ArtifactSource } from "@/lib/model-inspector-service";
+import { InspectionError } from "@/lib/model-inspector";
 
 const MAX_BODY = 16 * 1024;
 
@@ -95,6 +97,23 @@ export function createDeployerServer(token: string): http.Server {
     if (req.method === "GET" && path === "/healthz") return send(res, 200, { ok: true });
     if (!tokenMatches(req.headers.authorization, token)) return send(res, 401, { error: "Unauthorized" });
     try {
+      if (req.method === "GET" && path === "/models/inspect/health") {
+        return send(res, 200, await inspectHealth());
+      }
+      if (req.method === "POST" && path === "/models/inspect") {
+        const raw = await readJson(req);
+        if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new InspectionError("INVALID_INPUT", 400);
+        const body = raw as Record<string, unknown>;
+        const validSource = (s: unknown): s is ArtifactSource => {
+          if (!s || typeof s !== "object" || Array.isArray(s)) return false;
+          const v = s as Record<string, unknown>;
+          return (v.kind === "ollama" && typeof v.tag === "string") || (v.kind === "tl" && typeof v.relative === "string") || (v.kind === "hf" && typeof v.repo === "string");
+        };
+        if (!validSource(body.source) || (body.candidate !== undefined && !validSource(body.candidate)) || !body.query || typeof body.query !== "object" || Array.isArray(body.query)) throw new InspectionError("INVALID_INPUT", 400);
+        const params = new URLSearchParams();
+        for (const [k, v] of Object.entries(body.query)) { if (typeof v !== "string" && typeof v !== "number") throw new InspectionError("INVALID_INPUT", 400); params.set(k, String(v)); }
+        return send(res, 200, await inspectRequest(body.source, parseInspectQuery(params), body.candidate as ArtifactSource | undefined));
+      }
       // Unified inference engine + host capacity endpoints
       if (req.method === "GET" && path === "/capacity") {
         return send(res, 200, await getHostCapacity());
@@ -172,6 +191,7 @@ export function createDeployerServer(token: string): http.Server {
 
       return send(res, 404, { error: "Not found" });
     } catch (err) {
+      if (err instanceof InspectionError) return send(res, err.status, { error: err.code });
       if (err instanceof DeployerError) {
         return send(res, err.status, {
           error: err.message,

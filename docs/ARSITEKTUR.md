@@ -941,10 +941,31 @@ Mean menyesatkan bila ada klip yang kena pemanasan: run fine-tune `43ade15f` ber
 
 ---
 
+## 12. Model Viewer, Observability Analytics & Diagnostics
+
+Sejak integrasi Model Viewer dan Fase 1–2 (`feat/model-viewer`):
+
+- **Dedicated Read-Only Model Inspector (`rantai-model-inspector`):**
+  - Menjalankan bundle `deployer/deployer.cjs` yang sama tetapi **tanpa `/var/run/docker.sock`**, root filesystem `read_only`, `no-new-privileges`, batas `768 MiB` RAM / `1 CPU`, dan hanya memasang volume model bernama secara read-only (`tl_data:/inspect/tl:ro`, `ollama_data:/inspect/ollama:ro`, `vllm_hf_cache:/inspect/hf:ro`).
+  - Frontend mengarahkan `/api/models/inspect` dan probe kesehatan `GET /models/inspect/health` ke `MODEL_INSPECT_DEPLOYER_URL` (fallback ke `DEPLOYER_URL` bila belum dipisah), memakai `DEPLOYER_TOKEN` yang sama.
+  - Browser hanya mengirim `modelId` terdaftar & `artifactId` opaque — tidak pernah path filesystem atau URL bebas. Parser independen membaca header GGUF v2/v3 dan SafeTensors (+ shard manifest), memvalidasi descriptor via `/proc/self/fd` + `O_NOFOLLOW`, dan membatasi seluruh operasi baca (histogram ≤2.048 posisi, weight tile ≤64×64 sel, 2D norm profile ≤64×64 strided, opt-in health scan ≤8 MiB). Mendukung decoder `F32`, `F16`, `BF16`, dan GGUF `Q8_0`, `Q6_K`, `Q5_0`, `Q4_K`, `Q4_0`. Aktivasi/attention dinamis tetap eksplisit `unsupported`.
+- **Monitoring (`/monitoring`):** memiliki 3 tab (`Traces`, `Analytics`, `Runtime Console`):
+  - `GET /api/traces/analytics` menghitung `p50/p95/p99` TTFT/total/decode/tok/s, phase split, dan bucket tren waktu dari `inference-log.jsonl` (dengan rotasi atomik otomatis pada batas 10 MiB) + ring-buffer in-memory snapshot Prometheus `/metrics` (`src/lib/engine-metrics-history.ts`). Grafik dirender lewat ECharts Canvas2D modular (`next/dynamic({ ssr: false })`).
+  - `GET /api/serve/console` menampilkan status read-only semua engine, model resident (termasuk VRAM & context Ollama `/api/ps`), KV/prefix cache, dan slot LoRA.
+- **Playground Session Inspector:** pencarian sesi di sidebar + drawer transkrip/telemetri per turn + ekspor JSON/Markdown di sisi client; `inference-log.jsonl` tetap metadata-only tanpa teks percakapan.
+- **Model Fit, Unified Leaderboard & Linux Diagnostics:**
+  - Tab *Compatibility* di `/models/[...id]` memuat kalkulator **estimasi** bobot + KV cache terhadap `/api/serve/capacity` aktual dan tabel kompatibilitas 4 engine.
+  - Tab *Leaderboard* di `/evals` (`GET /api/evals/leaderboard`) menggabungkan LM-Eval, CPU Bench, Grounding, dan kecepatan serving dengan flag kontrak comparability.
+  - `/settings` (`GET /api/settings/diagnostics`) menampilkan arsitektur Linux host, RAM/disk/CPU, peringatan swap `/proc/meminfo`, status mount `:ro` & isolasi *no Docker socket* pada inspector, serta matriks kapabilitas engine.
+
+---
+
 ## Rujukan
 
 | Berkas | Isi |
 |---|---|
+| `docs/MODEL-VIEWER-RUNBOOK.md` | Runbook teknis, keamanan & bukti verifikasi Model Viewer + Fase 1–2 |
+| `docs/RENCANA-INTEGRASI-SMILEY.md` | Peta integrasi bertahap Smiley ke LLMOps |
 | `docs/SETUP.md` | Menyiapkan lingkungan pengembangan |
 | `docs/DEPLOY-PORTAINER.md` | Deployment lewat Portainer |
 | `docs/ROADMAP.md` | Rencana pengembangan |

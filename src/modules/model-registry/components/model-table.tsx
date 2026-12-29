@@ -30,7 +30,7 @@ import {
   ModelProviderBadge,
   ModelStatusBadge,
 } from "@/modules/model-registry/components/model-badges";
-import { isSpeechRegistryId } from "@/modules/model-registry/lib/from-tl";
+import { isReadOnlyRegistryId } from "@/modules/model-registry/lib/from-tl";
 import { formatRelativeTime } from "@/modules/model-registry/lib/utils";
 import type { RegistryModel } from "@/modules/model-registry/types";
 
@@ -107,7 +107,7 @@ export function ModelTable({
                     <Button type="button" variant="ghost" size="sm" onClick={() => onView(model.id)} title="View Detail">
                       <Eye className="size-4" />
                     </Button>
-                    {isSpeechRegistryId(model.id) ? null : (
+                    {isReadOnlyRegistryId(model.id) ? null : (
                     <DropdownMenu>
                       <DropdownMenuTrigger
                         render={

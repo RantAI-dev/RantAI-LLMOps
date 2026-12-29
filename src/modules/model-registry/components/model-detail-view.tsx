@@ -31,6 +31,8 @@ import {
 import { formatDateTime, formatNumber } from "@/modules/model-registry/lib/utils";
 import type { RegistryModel } from "@/modules/model-registry/types";
 import { cn } from "@/lib/utils";
+import { ModelInspect } from "@/modules/model-registry/components/model-inspect";
+import { ModelFitEstimator } from "@/modules/model-registry/components/model-fit-estimator";
 
 type ModelDetailViewProps = {
   model: RegistryModel;
@@ -96,6 +98,10 @@ export function ModelDetailView({
 
         <TabsContent value="files" className="mt-3">
           <FilesTab model={model} />
+        </TabsContent>
+
+        <TabsContent value="inspect" className="mt-3">
+          <ModelInspect key={model.id} modelId={model.id} />
         </TabsContent>
 
         <TabsContent value="compatibility" className="mt-3">
@@ -226,6 +232,7 @@ function CompatibilityTab({ model }: { model: RegistryModel }) {
 
   return (
     <div className="space-y-4">
+      <ModelFitEstimator model={model} />
       <div className={cn(panelClassName, "p-4")}>
         <dl className="grid gap-3 text-[13px] sm:grid-cols-2 lg:grid-cols-3">
           <Meta label="vLLM Compatible" value={model.vllmCompatible} />

@@ -601,6 +601,7 @@ services:
       # Handles host capacity + Start/Stop for the 4 inference engines AND Semantic Duo model swaps.
       # Legacy DUO_DEPLOYER_URL / DUO_DEPLOYER_TOKEN are still honored as fallbacks.
       - DEPLOYER_URL=${DEPLOYER_URL:-}
+      - MODEL_INSPECT_DEPLOYER_URL=${MODEL_INSPECT_DEPLOYER_URL:-}
       - DEPLOYER_TOKEN=${DEPLOYER_TOKEN:-}
       - DUO_DEPLOYER_URL=${DUO_DEPLOYER_URL:-}
       - DUO_DEPLOYER_TOKEN=${DUO_DEPLOYER_TOKEN:-}
@@ -699,6 +700,32 @@ services:
         aliases:
           - deployer
           - duo-deployer
+
+  # Dedicated read-only Model Inspector (`--profile deployer` or `--profile duo`): runs the same internal HTTP
+  # server for POST /models/inspect WITHOUT the Docker socket, GPU devices, or writable model access.
+  # Set MODEL_INSPECT_DEPLOYER_URL=http://model-inspector:8097 on the frontend (reuses DEPLOYER_TOKEN).
+  model-inspector:
+    image: ${FRONTEND_IMAGE:-ghcr.io/rantai-dev/rantai-llmops-fe:latest}
+    container_name: rantai-model-inspector
+    profiles: ["deployer", "duo"]
+    command: ["node", "deployer/deployer.cjs"]
+    user: "0"
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 768m
+    cpus: "1.0"
+    environment:
+      - DEPLOYER_TOKEN=${DEPLOYER_TOKEN:-${DUO_DEPLOYER_TOKEN:-}}
+    volumes:
+      - tl_data:/inspect/tl:ro
+      - ollama_data:/inspect/ollama:ro
+      - vllm_hf_cache:/inspect/hf:ro
+    restart: unless-stopped
+    networks:
+      llmops:
+        aliases:
+          - model-inspector
 
 volumes:
   ollama_data:

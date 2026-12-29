@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { SegmentedTabs, useUrlTab, type SegmentedTab } from "@/components/ui/segmented-tabs";
 import { StatusBadge, type StatusStyle } from "@/components/ui/status-badge";
 import { SummaryCardGrid, type SummaryCard } from "@/components/ui/summary-card-grid";
 import {
@@ -16,9 +17,19 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { EngineLoad } from "@/modules/traces/components/engine-load";
+import { MonitoringAnalytics } from "@/modules/traces/components/monitoring-analytics";
+import { RuntimeConsole } from "@/modules/traces/components/runtime-console";
 import { useTraces } from "@/modules/traces/hooks/use-traces";
 import type { TraceEvent } from "@/modules/traces/services/traces-service";
 import { cn } from "@/lib/utils";
+
+type MonitoringTab = "traces" | "analytics" | "console";
+const MONITORING_TABS: readonly SegmentedTab<MonitoringTab>[] = [
+  { id: "traces", label: "Traces" },
+  { id: "analytics", label: "Analytics" },
+  { id: "console", label: "Runtime Console" },
+];
+const MONITORING_TAB_IDS: readonly MonitoringTab[] = ["traces", "analytics", "console"];
 
 const ui = {
   title: "text-2xl font-semibold leading-8 tracking-tight",
@@ -50,6 +61,7 @@ const selectCls =
 const LIMITS = [100, 200, 500, 1000] as const;
 
 export function TracesPage() {
+  const [tab, setTab] = useUrlTab(MONITORING_TAB_IDS, "traces");
   const [limit, setLimit] = useState<number>(200);
   const { traces, stats, loading, error, refresh } = useTraces(limit);
 
@@ -118,15 +130,30 @@ export function TracesPage() {
         <div>
           <h1 className={cn("text-primary", ui.title)}>Monitoring</h1>
           <p className={cn("mt-1", ui.subheading)}>
-            Per-request record of every chat inference — model, engine, tokens, and latency.
+            Per-request traces, latency &amp; throughput analytics, and live inference runtime status.
           </p>
         </div>
-        <Button variant="outline" size="sm" onClick={() => void refresh()} disabled={loading}>
-          <RefreshCw className={cn("size-4", loading && "animate-spin")} />
-          Refresh
-        </Button>
+        {tab === "traces" ? (
+          <Button variant="outline" size="sm" onClick={() => void refresh()} disabled={loading}>
+            <RefreshCw className={cn("size-4", loading && "animate-spin")} />
+            Refresh
+          </Button>
+        ) : null}
       </div>
 
+      <SegmentedTabs
+        tabs={MONITORING_TABS}
+        value={tab}
+        onChange={setTab}
+        label="Monitoring sections"
+      />
+
+      {tab === "analytics" ? (
+        <MonitoringAnalytics />
+      ) : tab === "console" ? (
+        <RuntimeConsole />
+      ) : (
+        <>
       <EngineLoad />
 
       {stats ? (
@@ -250,6 +277,8 @@ export function TracesPage() {
         Showing {fmtNum(filtered.length)} of {fmtNum(traces.length)} loaded ·
         metadata + metrics only (no prompt or response text is stored).
       </p>
+        </>
+      )}
     </div>
   );
 }
@@ -274,7 +303,9 @@ function TraceRow({ t }: { t: TraceEvent }) {
       <TableCell className="text-right tabular-nums text-ink-soft">
         {t.ttftMs ? `${t.ttftMs} ms` : "—"}
       </TableCell>
-      <TableCell className="text-right tabular-nums text-ink-soft">{fmtMs(t.totalMs || 0)}</TableCell>
+      <TableCell className="text-right tabular-nums text-ink-soft">
+        {t.totalMs ? fmtMs(t.totalMs) : "—"}
+      </TableCell>
       <TableCell>
         {isError ? (
           <span className="text-danger">error</span>

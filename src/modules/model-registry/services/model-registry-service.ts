@@ -22,6 +22,7 @@ export function seedModels(): RegistryModel[] {
 }
 
 type CatalogResponse = {
+  downloaded?: NonNullable<CatalogResponse["servable"]>;
   servable?: Array<{
     id: string;
     name: string;
@@ -55,5 +56,10 @@ export async function fetchModels(): Promise<RegistryModel[]> {
   const chat = (data.servable ?? []).map((m) => tlToRegistryModel(m, now));
   // A speech model is listed once: a fine-tune with no saved model on disk (path null) is not a model yet.
   const speechRows = speech.filter((m) => m.source === "hf" || m.path !== null).map((m) => speechToRegistryModel(m, now));
-  return [...chat, ...speechRows];
+  const downloaded = (data.downloaded ?? []).map(m => ({
+    ...tlToRegistryModel(m, now), id: `tl:${m.id}`, localPath: null,
+    deploymentReadiness: "Need Review" as const,
+    compatibilityStatus: "Need Review" as const,
+  }));
+  return [...chat, ...downloaded, ...speechRows];
 }

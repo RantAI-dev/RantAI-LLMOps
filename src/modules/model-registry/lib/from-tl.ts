@@ -158,6 +158,11 @@ export function isSpeechRegistryId(id: string): boolean {
   return /^speech-(ft|hf)-/.test(id);
 }
 
+/** Downloaded TL rows and speech are inspect-only, not chat/delete targets. */
+export function isReadOnlyRegistryId(id: string): boolean {
+  return id.startsWith("tl:") || isSpeechRegistryId(id);
+}
+
 function formatBytes(bytes: number | null): string {
   if (bytes == null || bytes <= 0) return "—";
   const mb = bytes / 1024 ** 2;

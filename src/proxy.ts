@@ -23,6 +23,10 @@ export async function proxy(req: NextRequest) {
   if (pathname.startsWith("/api/") && crossOriginWrite(req)) {
     return NextResponse.json({ error: "Cross-origin request refused" }, { status: 403 });
   }
+  // Dedicated Model Viewer staging can read existing catalogs, but cannot mutate engines/backend data.
+  if (process.env.MODEL_VIEWER_STAGE_READ_ONLY === "1" && pathname.startsWith("/api/") && !pathname.startsWith("/api/auth/") && !["GET", "HEAD", "OPTIONS"].includes(req.method)) {
+    return NextResponse.json({ error: "MODEL_VIEWER_STAGE_READ_ONLY" }, { status: 403 });
+  }
   if (!AUTH_ENABLED) return NextResponse.next();
 
   if (pathname.startsWith("/login") || pathname.startsWith("/api/auth/")) {

@@ -8,6 +8,7 @@ import { SegmentedTabs, useUrlTab } from "@/components/ui/segmented-tabs";
 import { InfoTip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { AsrEval } from "@/modules/evals/components/asr-eval";
+import { BenchmarkLeaderboard } from "@/modules/evals/components/benchmark-leaderboard";
 import { ClassificationEval } from "@/modules/evals/components/classification-eval";
 import { DecisionEval } from "@/modules/evals/components/decision-eval";
 import { EvalCompare } from "@/modules/evals/components/eval-compare";
@@ -33,6 +34,7 @@ const BENCH_VIEWS = [
   { id: "run", label: "Run a benchmark" },
   { id: "compare", label: "Compare runs" },
   { id: "retention", label: "Base vs fine-tune" },
+  { id: "leaderboard", label: "Leaderboard" },
 ] as const;
 type BenchView = (typeof BENCH_VIEWS)[number]["id"];
 
@@ -75,7 +77,7 @@ export function EvalsPage() {
     TAB_ALIASES
   );
   const [benchView, setBenchView] = useState<BenchView>(
-    legacy === "compare" || legacy === "retention" ? legacy : "run"
+    legacy === "compare" || legacy === "retention" || legacy === "leaderboard" ? legacy : "run"
   );
   const [advancedView, setAdvancedView] = useState<AdvancedView>(
     legacy === "vision"
@@ -88,7 +90,7 @@ export function EvalsPage() {
   );
 
   return (
-    <div className={cn("mx-auto w-full space-y-5", tab === "side-by-side" ? "max-w-4xl" : "max-w-3xl")}>
+    <div className={cn("mx-auto w-full space-y-5", tab === "side-by-side" || (tab === "benchmarks" && benchView === "leaderboard") ? "max-w-5xl" : "max-w-3xl")}>
       <div className="flex items-center gap-1.5">
         <h1 className="text-lg font-semibold text-primary">Evaluate</h1>
         <InfoTip label="About evaluating">
@@ -161,6 +163,8 @@ export function EvalsPage() {
               compareProgress={compareProgress}
               onCompare={submitCompare}
             />
+          ) : tab === "benchmarks" && benchView === "leaderboard" ? (
+            <BenchmarkLeaderboard />
           ) : tab === "benchmarks" ? (
             <RetentionView
               options={options}

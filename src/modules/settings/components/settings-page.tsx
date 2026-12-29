@@ -3,12 +3,12 @@ import { KeyRound, Palette } from "lucide-react";
 import { ThemePreference } from "@/components/theme-toggle";
 import { InfoTip } from "@/components/ui/tooltip";
 import { HfTokenField } from "@/modules/settings/components/hf-token-field";
+import { SystemDiagnostics } from "@/modules/settings/components/system-diagnostics";
 
-/** App-wide settings — credentials and preferences shared across the whole
- *  LLMOps workspace (not per-feature). */
+/** App-wide settings — credentials, preferences, and Linux runtime diagnostics. */
 export function SettingsPage() {
   return (
-    <div className="mx-auto w-full max-w-2xl space-y-5">
+    <div className="mx-auto w-full max-w-4xl space-y-5">
       <div className="flex items-center gap-1.5">
         <h1 className="text-lg font-semibold text-primary">Settings</h1>
         <InfoTip label="About settings">
@@ -35,6 +35,8 @@ export function SettingsPage() {
         </div>
         <HfTokenField />
       </section>
+
+      <SystemDiagnostics />
     </div>
   );
 }
