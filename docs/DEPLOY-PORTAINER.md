@@ -411,6 +411,17 @@ peran itu, bukan membuat kontainer sembarang. Menyalakan: buat token (`openssl r
 `docker compose --profile duo up -d duo-deployer frontend`. Mematikan: hentikan `rantai-duo-deployer` (tab *Models*
 kembali hanya baca).
 
+**Model Inspector terpisah (`rantai-model-inspector`, profil `deployer` / `duo`).** Tab *Inspect* di
+`/models/[...id]` dan probe diagnostik di `/settings` membaca header & tile bobot GGUF/SafeTensors secara
+read-only langsung dari volume model bernama. Agar parser biner tidak berbagi proses maupun izin root-setara
+dengan Docker socket milik `rantai-deployer`, jalankan kontainer terpisah `rantai-model-inspector` (sudah
+terdefinisi di `docker-compose.portainer.yml`): image frontend yang sama dengan perintah
+`node deployer/deployer.cjs`, **tanpa `/var/run/docker.sock`**, `read_only: true`, batas `768m` RAM / `1.0` CPU,
+dan mount read-only `tl_data:/inspect/tl:ro`, `ollama_data:/inspect/ollama:ro`, `vllm_hf_cache:/inspect/hf:ro`.
+Di `rantai-frontend`, set `MODEL_INSPECT_DEPLOYER_URL=http://model-inspector:8097` (memakai `DEPLOYER_TOKEN` yang
+sama). Verifikasi cepat setelah deploy: buka `/settings` → **System diagnostics** dan pastikan chip
+`ollama_data :ro`, `tl_data :ro`, serta `No Docker socket (isolated)` tampil hijau.
+
 ---
 
 ## Catatan lain
