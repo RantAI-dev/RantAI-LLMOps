@@ -45,4 +45,9 @@ describe("fetchModels", () => {
     vi.stubGlobal("fetch", vi.fn(async (url: string) => (url.startsWith("/api/serve/speech/models") ? Response.json(speech) : new Response("", { status: 500 }))));
     await expect(fetchModels()).rejects.toThrow(/catalog 500/);
   });
+  it("namespaces downloaded artifacts as read-only TL rows without exposing local paths", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => url.startsWith("/api/serve/speech/models") ? Response.json({ models: [] }) : Response.json({ ...catalog, downloaded: [{ id: "Org/Model", name: "Model", architecture: "LlamaForCausalLM", sizeMb: 1, isGguf: false, downloaded: true, localPath: "/root/private/model" }] })));
+    const models = await fetchModels(); const model = models.find(m => m.id === "tl:Org/Model")!;
+    expect(model.localPath).toBeNull(); expect(model.deploymentReadiness).toBe("Need Review"); expect(model.compatibilityStatus).toBe("Need Review");
+  });
 });

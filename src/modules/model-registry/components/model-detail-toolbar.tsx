@@ -9,7 +9,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { isSpeechRegistryId } from "@/modules/model-registry/lib/from-tl";
+import { isReadOnlyRegistryId } from "@/modules/model-registry/lib/from-tl";
 import type { RegistryModel } from "@/modules/model-registry/types";
 
 type ModelDetailToolbarProps = {
@@ -28,7 +28,7 @@ export function ModelDetailToolbar({
   onDelete,
 }: ModelDetailToolbarProps) {
   // A speech model is read-only here: it cannot be tested as chat, fine-tuned as chat, compared or deleted.
-  if (isSpeechRegistryId(model.id)) return null;
+  if (isReadOnlyRegistryId(model.id)) return null;
   return (
     <div className="flex flex-wrap items-center gap-2">
       <Button type="button" variant="outline" size="sm" onClick={onTest}>
