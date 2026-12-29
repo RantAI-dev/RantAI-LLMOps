@@ -1,6 +1,6 @@
 "use client";
 
-import { Bot, Download, Loader2, Send, Square, User } from "lucide-react";
+import { Bot, Download, FileSearch, Loader2, Send, Square, User } from "lucide-react";
 import { useEffect, useRef, useState, type ClipboardEvent, type DragEvent } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -35,6 +35,7 @@ export function ChatArea({
   onPresetApplied,
   initialSelection = DEFAULT_CHAT_SELECTION,
   onSelectionChange,
+  onInspectSession,
   title,
 }: {
   messages: ChatMessage[];
@@ -48,6 +49,8 @@ export function ChatArea({
   initialSelection?: ChatSelection;
   /** Told about every engine / model pick, so the parent can hand it to the next chat. */
   onSelectionChange?: (update: Partial<ChatSelection>) => void;
+  /** Opens the Session Inspector drawer for the active session. */
+  onInspectSession?: () => void;
   /** The chat's title, used to name the exported Word file; falls back to the first message. */
   title?: string;
 }) {
@@ -237,7 +240,14 @@ export function ChatArea({
           return;
         }
         const metrics = parseChatMetrics(line);
-        if (metrics) setMessages((prev) => attachMetrics(prev, metrics));
+        if (metrics) {
+          const enriched: ChatMetrics = {
+            ...metrics,
+            engine: engine?.id ?? "ollama",
+            model: selectedModel || undefined,
+          };
+          setMessages((prev) => attachMetrics(prev, enriched));
+        }
       };
 
       while (true) {
@@ -297,18 +307,31 @@ export function ChatArea({
           <VllmModelPicker value={effectiveVllmModel} onChange={setVllmModel} models={vllmModels} />
         )}
         <EnginePicker value={engine?.id ?? "ollama"} onChange={setEngine} />
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="ml-auto"
-          onClick={() => void exportChat()}
-          disabled={messages.length === 0 || isStreaming || exporting}
-          aria-label="Export chat as Word (.docx)"
-        >
-          {exporting ? <Loader2 className="animate-spin" aria-hidden /> : <Download aria-hidden />}
-          Export chat
-        </Button>
+        <div className="ml-auto flex items-center gap-1">
+          {onInspectSession ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={onInspectSession}
+              aria-label="Inspect session transcript and metrics"
+            >
+              <FileSearch aria-hidden />
+              Inspect
+            </Button>
+          ) : null}
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => void exportChat()}
+            disabled={messages.length === 0 || isStreaming || exporting}
+            aria-label="Export chat as Word (.docx)"
+          >
+            {exporting ? <Loader2 className="animate-spin" aria-hidden /> : <Download aria-hidden />}
+            Export chat
+          </Button>
+        </div>
       </div>
 
       <div ref={scrollRef} onScroll={handleScroll} className="min-h-0 flex-1 overflow-y-auto px-4">
@@ -344,8 +367,10 @@ export function ChatArea({
                   </div>
                   {m.role === "assistant" && m.metrics ? (
                     <p className="px-1 text-[11px] tabular-nums text-ink-faint-strong">
-                      {m.metrics.tokens} tokens · {m.metrics.tokS} tok/s · first token {m.metrics.ttftMs} ms ·{" "}
-                      {fmtDuration(m.metrics.totalMs)}
+                      {m.metrics.tokens > 0 ? `${m.metrics.tokens} tokens` : "— tokens"} ·{" "}
+                      {m.metrics.tokS > 0 ? `${m.metrics.tokS} tok/s` : "— tok/s"} · first token{" "}
+                      {m.metrics.ttftMs > 0 ? `${m.metrics.ttftMs} ms` : "—"} ·{" "}
+                      {m.metrics.totalMs > 0 ? fmtDuration(m.metrics.totalMs) : "—"}
                       {m.metrics.finishReason === "length" ? (
                         <span className="ml-1 font-medium text-warning">· ⚠️ cut off (hit the max tokens limit)</span>
                       ) : null}

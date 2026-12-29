@@ -18,6 +18,31 @@ import { demoInferenceEvents, demoInferenceStats } from "@/lib/demo/traces";
 const DATA_DIR = process.env.RANTAI_DATA_DIR ?? path.join(/*turbopackIgnore: true*/ process.cwd(), ".rantai-data");
 const FILE = path.join(/*turbopackIgnore: true*/ DATA_DIR, "inference-log.jsonl");
 const MAX_READ = 5000;
+const DEFAULT_MAX_FILE_BYTES = 10 * 1024 * 1024; // 10 MiB
+
+let appendsSinceCheck = 0;
+
+function maxFileBytes(): number {
+  const raw = Number(process.env.RANTAI_INFERENCE_LOG_MAX_BYTES);
+  return Number.isFinite(raw) && raw >= 256 ? Math.floor(raw) : DEFAULT_MAX_FILE_BYTES;
+}
+
+/** Trim the JSONL log atomically to the newest `keep` lines when file size exceeds the cap. */
+export async function maybeRotateInferenceLog(keep = MAX_READ): Promise<boolean> {
+  if (DEMO_MODE) return false;
+  try {
+    const st = await fs.stat(/*turbopackIgnore: true*/ FILE);
+    if (st.size <= maxFileBytes()) return false;
+    const raw = await fs.readFile(/*turbopackIgnore: true*/ FILE, "utf8");
+    const kept = raw.split("\n").filter(Boolean).slice(-Math.max(1, keep));
+    const tmp = `${FILE}.${process.pid}.${Date.now()}.tmp`;
+    await fs.writeFile(/*turbopackIgnore: true*/ tmp, kept.length ? `${kept.join("\n")}\n` : "", "utf8");
+    await fs.rename(/*turbopackIgnore: true*/ tmp, /*turbopackIgnore: true*/ FILE);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 export type InferenceEvent = {
   ts: number;
@@ -41,6 +66,11 @@ export async function logInference(ev: InferenceEvent): Promise<void> {
   try {
     await fs.mkdir(/*turbopackIgnore: true*/ DATA_DIR, { recursive: true });
     await fs.appendFile(/*turbopackIgnore: true*/ FILE, `${JSON.stringify(ev)}\n`, "utf8");
+    appendsSinceCheck++;
+    if (appendsSinceCheck >= 64) {
+      appendsSinceCheck = 0;
+      await maybeRotateInferenceLog();
+    }
   } catch (err) {
     console.error("[inference-log] append failed:", err);
   }

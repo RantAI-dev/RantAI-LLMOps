@@ -68,4 +68,19 @@ describe("inference-log-store", () => {
     expect(stats.errors).toBeGreaterThanOrEqual(1);
     expect(stats.errorRate).toBeGreaterThan(0);
   });
+
+  it("rotates inference-log.jsonl atomically when file size exceeds cap", async () => {
+    const prevMax = process.env.RANTAI_INFERENCE_LOG_MAX_BYTES;
+    try {
+      process.env.RANTAI_INFERENCE_LOG_MAX_BYTES = "256";
+      for (let i = 10; i < 20; i++) await store.logInference(ev(i, { model: `model-${i}` }));
+      const rotated = await store.maybeRotateInferenceLog(3);
+      expect(rotated).toBe(true);
+      const recent = await store.readRecentEvents(10);
+      expect(recent.map((e) => e.ts)).toEqual([19, 18, 17]);
+    } finally {
+      if (prevMax === undefined) delete process.env.RANTAI_INFERENCE_LOG_MAX_BYTES;
+      else process.env.RANTAI_INFERENCE_LOG_MAX_BYTES = prevMax;
+    }
+  });
 });

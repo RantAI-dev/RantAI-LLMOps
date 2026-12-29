@@ -20,6 +20,10 @@ export type ChatMetrics = {
   finishReason: string;
   /** True for demo sample metrics: shown as a sample, never measured. */
   sample?: boolean;
+  /** Optional engine id that served this turn (e.g. "ollama", "vllm", "sglang"). */
+  engine?: string;
+  /** Optional model name that served this turn. */
+  model?: string;
 };
 
 export type ChatMessage = {

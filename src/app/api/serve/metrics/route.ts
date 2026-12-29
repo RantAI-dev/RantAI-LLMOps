@@ -1,4 +1,5 @@
 import { scrapeAllEngineMetrics } from "@/lib/engine-metrics";
+import { recordEngineMetricsSnapshot } from "@/lib/engine-metrics-history";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -9,6 +10,9 @@ export const dynamic = "force-dynamic";
  * returned; Ollama exposes no metrics. The Traces page polls this.
  */
 export async function GET() {
-  const engines = (await scrapeAllEngineMetrics()).filter((e) => e.configured);
-  return Response.json({ ts: Date.now(), engines });
+  const ts = Date.now();
+  const all = await scrapeAllEngineMetrics();
+  recordEngineMetricsSnapshot(ts, all);
+  const engines = all.filter((e) => e.configured);
+  return Response.json({ ts, engines });
 }

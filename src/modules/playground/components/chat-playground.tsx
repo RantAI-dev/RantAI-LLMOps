@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ChatArea } from "@/modules/playground/components/chat-area";
 import { DEFAULT_CHAT_SELECTION, type ChatSelection } from "@/modules/playground/lib/chat-selection";
 import { ChatSessionsSidebar } from "@/modules/playground/components/chat-sessions-sidebar";
+import { SessionInspectorDrawer } from "@/modules/playground/components/session-inspector-drawer";
 import { useChatSessions } from "@/modules/playground/hooks/use-chat-sessions";
 
 export function ChatPlayground() {
@@ -27,6 +28,8 @@ export function ChatPlayground() {
   const [presetModel, setPresetModel] = useState("");
   // `&engine=peregrine` (from a fine-tune's "Run on CPU"): the engine that serves that model.
   const [presetEngine, setPresetEngine] = useState("");
+  const [inspectedId, setInspectedId] = useState<string | null>(null);
+  const inspectedSession = inspectedId ? (sessions.find((s) => s.id === inspectedId) ?? null) : null;
   const clearPreset = useCallback(() => {
     setPresetModel("");
     setPresetEngine("");
@@ -64,6 +67,7 @@ export function ChatPlayground() {
         onNew={newChat}
         onSelect={selectChat}
         onDelete={deleteChat}
+        onInspect={setInspectedId}
       />
       {/* Wait for the saved chats: a placeholder chat shown before they arrive is swapped for the newest
           saved one when they do, remounting ChatArea and dropping a model picked in between. */}
@@ -82,8 +86,10 @@ export function ChatPlayground() {
           onPresetApplied={clearPreset}
           initialSelection={selection}
           onSelectionChange={updateSelection}
+          onInspectSession={() => setInspectedId(activeSession.id)}
         />
       ) : null}
+      <SessionInspectorDrawer session={inspectedSession} onClose={() => setInspectedId(null)} />
     </div>
   );
 }
