@@ -4,7 +4,7 @@
 
 Implemented in Registry detail → **Inspect**, not a separate application. Source base `46cb85b`, branch `feat/model-viewer`; no commit/push or production swap authorized by this runbook.
 
-Static CPU-only inspection: GGUF little-endian v2/v3, SafeTensors and verified SafeTensors index/shard sets. No model import, pickle, `trust_remote_code`, inference, GPU allocation, automatic download or model writes. Smiley study supplied product reference only; no Smiley source copied. Study records incomplete root license inventory, so source reuse was deliberately avoided.
+Static CPU-only inspection: GGUF little-endian v2/v3, SafeTensors and verified SafeTensors index/shard sets. No model import, pickle, `trust_remote_code`, inference, GPU allocation, automatic download or model writes. Smiley study supplied product reference only; no Smiley source copied in v0.70.0 (independent implementation). Correction: Smiley is owned by Pak Risman (ParagonCorp); its source may be ported/adapted with review and credit "Adapted from Smiley (ParagonCorp)" (ggml-derived math keeps ggml MIT credit), so the missing root license file was never a blocker.
 
 ### Ownership and transport
 
@@ -106,7 +106,7 @@ Remaining limits are explicit capabilities, not mock implementations: no dynamic
 
 ## Visual expansion — 2026-12-27 13:29 WIB
 
-This section supersedes initial 34-test/image status above. Same branch/worktree; no dependency additions, commit, push or production promotion. Smiley behavior studied from `docs/ANALISIS-LIB-SMILEY.md` and local components; all new code independently implemented. No custom Smiley code reused while source license unresolved. Native SVG/Canvas2D sufficient; no visx/React18 bundle, forced peers or second runtime.
+This section supersedes initial 34-test/image status above. Same branch/worktree; no dependency additions, commit, push or production promotion. Smiley behavior studied from `docs/ANALISIS-LIB-SMILEY.md` and local components; all new code independently implemented. No custom Smiley code reused in v0.70.0 (independent implementation by choice; licence is not a blocker, see correction above). Native SVG/Canvas2D sufficient; no visx/React18 bundle, forced peers or second runtime.
 
 ### Views and navigation
 

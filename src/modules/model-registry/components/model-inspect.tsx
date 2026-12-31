@@ -15,6 +15,7 @@ import {
   WeightHeatmap,
   WeightProfilePanel,
 } from "./model-inspect-visuals";
+import { humanBytes, TechnicalDetails } from "./model-inspect-ui";
 
 type Bar = { label: string; bytes: string; count: number; unknown: number };
 type Summary = Omit<Inspection, "tensors"> & {
@@ -55,14 +56,18 @@ const pct = (v: number | null | undefined) =>
   v === null || v === undefined ? "—" : `${(v * 100).toFixed(2)}%`;
 const inputClass = `${fieldClassName} min-w-0`;
 
-function StorageChart({ title, rows }: { title: string; rows: Bar[] }) {
+function StorageChart({ title, rows, detail }: { title: string; rows: Bar[]; detail?: string }) {
   const max = rows.reduce((n, r) => (BigInt(r.bytes) > n ? BigInt(r.bytes) : n), BigInt(1));
   return (
     <section className={`${panelClassName} min-w-0 p-4`}>
       <h3 className="font-semibold">{title}</h3>
-      <p className="mb-3 text-xs text-ink-soft">
-        Known tensor stored bytes (B). Unknown layouts counted separately; not resident RAM.
-      </p>
+      <p className="mb-3 text-xs text-ink-soft">How much of the file each item takes up on disk (not memory use).</p>
+      <div className="mb-3">
+        <TechnicalDetails>
+          {detail && <p>{detail}</p>}
+          <p>Known tensor stored bytes (B). Unknown layouts counted separately; not resident RAM.</p>
+        </TechnicalDetails>
+      </div>
       <table className="w-full text-xs">
         <caption className="sr-only">
           {title}: actual header-derived storage, bytes and unknown tensor counts
@@ -102,23 +107,33 @@ function StorageChart({ title, rows }: { title: string; rows: Bar[] }) {
 
 function TensorDetails({ tensor }: { tensor: TensorInfo }) {
   return (
-    <dl className="grid gap-3 text-xs sm:grid-cols-2 lg:grid-cols-3">
-      {Object.entries({
-        Name: tensor.name,
-        Shape: `[${tensor.shape.join(", ")}]`,
-        "Header dtype / quant": tensor.dtype,
-        "Logical elements": number(tensor.elements),
-        "Logical stored bytes": tensor.storedBytes === null ? "Unknown layout" : bytes(tensor.storedBytes),
-        "Validated file offset": bytes(tensor.offset),
-        "Source file / shard": tensor.file,
-        "Layer / group": tensor.group,
-      }).map(([k, v]) => (
-        <div key={k}>
-          <dt className="text-ink-soft">{k}</dt>
-          <dd className="break-all font-mono">{v}</dd>
-        </div>
-      ))}
-    </dl>
+    <div className="space-y-2">
+      <dl className="grid gap-3 text-xs sm:grid-cols-2 lg:grid-cols-3">
+        {Object.entries({
+          Name: tensor.name,
+          Shape: `[${tensor.shape.join(", ")}]`,
+          "Data type / quantization": tensor.dtype,
+          "Number of values": number(tensor.elements),
+          "Size on disk": tensor.storedBytes === null ? "Unknown layout" : bytes(tensor.storedBytes),
+          Group: tensor.group,
+        }).map(([k, v]) => (
+          <div key={k}>
+            <dt className="text-ink-soft">{k}</dt>
+            <dd className="break-all font-mono">{v}</dd>
+          </div>
+        ))}
+      </dl>
+      <TechnicalDetails>
+        <p className="break-all font-mono">
+          Validated file offset: {bytes(tensor.offset)} · Source file / shard: {tensor.file}
+        </p>
+        <p>
+          Header dtype / quant, logical elements and logical stored bytes as declared in the file header. GGUF dimensions
+          use file order (fastest dimension first); SafeTensors shape uses declared format order. Cross-format
+          matching requires identical declared shape; no transpose inferred.
+        </p>
+      </TechnicalDetails>
+    </div>
   );
 }
 
@@ -127,22 +142,17 @@ function Histogram({ sample }: { sample: Sample }) {
   return (
     <div className="space-y-3">
       <p className="text-xs text-ink-soft">
-        Deterministic sample: {sample.sampleCount} of {number(sample.totalElements)} logical elements. {sample.method}.
-        Not full model statistics.
+        Based on a sample of {sample.sampleCount} of {number(sample.totalElements)} values — not the whole tensor.
       </p>
       <dl className="grid gap-3 text-xs sm:grid-cols-3 lg:grid-cols-6">
         {[
-          ["Min", numeric(sample.min)],
-          ["Max", numeric(sample.max)],
-          ["Mean", numeric(sample.mean)],
-          ["Population std", numeric(sample.std)],
-          ["RMS", numeric(sample.rms)],
-          ["L2 norm (sample)", numeric(sample.l2Norm)],
-          ["Near-zero (|x|<1e-6)", `${sample.nearZeroCount} (${pct(sample.nearZeroFraction)})`],
-          ["Outliers (>4σ)", String(sample.outlierCount)],
-          ["Effective bpw", sample.effectiveBitsPerWeight !== null ? `${sample.effectiveBitsPerWeight.toFixed(2)} bpw` : "—"],
-          ["p05 / p50 / p95", sample.quantiles ? `${numeric(sample.quantiles.p05)} / ${numeric(sample.quantiles.p50)} / ${numeric(sample.quantiles.p95)}` : "—"],
-          ["p01 / p99", sample.quantiles ? `${numeric(sample.quantiles.p01)} / ${numeric(sample.quantiles.p99)}` : "—"],
+          ["Smallest", numeric(sample.min)],
+          ["Largest", numeric(sample.max)],
+          ["Average", numeric(sample.mean)],
+          ["Spread (std dev)", numeric(sample.std)],
+          ["Near zero (|x|<1e-6)", `${sample.nearZeroCount} (${pct(sample.nearZeroFraction)})`],
+          ["Extreme values (>4σ)", String(sample.outlierCount)],
+          ["Bits per weight", sample.effectiveBitsPerWeight !== null ? `${sample.effectiveBitsPerWeight.toFixed(2)} bpw` : "—"],
         ].map(([k, v]) => (
           <div key={k}>
             <dt className="text-ink-soft">{k}</dt>
@@ -150,9 +160,31 @@ function Histogram({ sample }: { sample: Sample }) {
           </div>
         ))}
       </dl>
+      <TechnicalDetails>
+        <p>
+          Deterministic sample: {sample.sampleCount} of {number(sample.totalElements)} logical elements. {sample.method}.
+          Not full model statistics.
+        </p>
+        <dl className="grid gap-3 sm:grid-cols-3">
+          {[
+            ["Population std", numeric(sample.std)],
+            ["RMS", numeric(sample.rms)],
+            ["L2 norm (sample)", numeric(sample.l2Norm)],
+            ["Outliers (>4σ)", String(sample.outlierCount)],
+            ["Effective bpw", sample.effectiveBitsPerWeight !== null ? `${sample.effectiveBitsPerWeight.toFixed(2)} bpw` : "—"],
+            ["p05 / p50 / p95", sample.quantiles ? `${numeric(sample.quantiles.p05)} / ${numeric(sample.quantiles.p50)} / ${numeric(sample.quantiles.p95)}` : "—"],
+            ["p01 / p99", sample.quantiles ? `${numeric(sample.quantiles.p01)} / ${numeric(sample.quantiles.p99)}` : "—"],
+          ].map(([k, v]) => (
+            <div key={k}>
+              <dt>{k}</dt>
+              <dd className="font-mono">{v}</dd>
+            </div>
+          ))}
+        </dl>
+      </TechnicalDetails>
       <p className="text-xs">
-        Finite: {sample.finiteCount} · NaN: {sample.nonfinite.nan} · +Infinity: {sample.nonfinite.positiveInfinity} ·
-        −Infinity: {sample.nonfinite.negativeInfinity}
+        Normal values: {sample.finiteCount} · NaN (not a number): {sample.nonfinite.nan} · +Infinity:{" "}
+        {sample.nonfinite.positiveInfinity} · −Infinity: {sample.nonfinite.negativeInfinity}
       </p>
       <svg
         role="img"
@@ -212,9 +244,9 @@ function MetadataTable({ rows }: { rows: Inspection["metadata"] }) {
       <table className="w-full text-left text-xs">
         <thead>
           <tr>
-            <th className="p-2">Source / key</th>
+            <th className="p-2">Key</th>
             <th className="p-2">Type</th>
-            <th className="p-2">Bounded preview</th>
+            <th className="p-2">Preview</th>
           </tr>
         </thead>
         <tbody>
@@ -474,8 +506,11 @@ export function ModelInspect({ modelId }: { modelId: string }) {
           <div>
             <h2 className="text-lg font-semibold">Inspect model</h2>
             <p className="text-xs text-ink-soft">
-              Read-only · CPU-only · actual GGUF / SafeTensors files · no inference or model code execution
+              A read-only look inside this model’s files. Nothing is run or changed.
             </p>
+            <TechnicalDetails>
+              <p>Read-only · CPU-only · actual GGUF / SafeTensors files · no inference or model code execution</p>
+            </TechnicalDetails>
           </div>
           <div className="flex gap-2">
             <Button
@@ -484,36 +519,46 @@ export function ModelInspect({ modelId }: { modelId: string }) {
               onClick={() => setRefresh((n) => n + 1)}
               disabled={loading || sampling || comparing || scanningHealth}
             >
-              Refresh identity
+              Re-read files
             </Button>
             <Button variant="outline" size="sm" onClick={exportSummary} disabled={!summary}>
-              Export sanitized summary
+              Export summary (JSON)
             </Button>
           </div>
         </div>
-        {loading && <p role="status">Reading bounded artifact headers…</p>}
+        {loading && <p role="status">Reading the model file headers…</p>}
         {error && isDemoNotice && (
           <div role="status" className="rounded-md border border-border bg-surface-2 p-3 text-xs text-ink-soft">
             <p className="font-medium text-ink">Static demo environment</p>
-            <p className="mt-1">
-              Artifact inspection reads real self-hosted GGUF and SafeTensors files over read-only volumes and is
-              disabled in the static demo build.
-            </p>
+            <p className="mt-1">Inspection reads real model files on a server, so it is switched off in the demo.</p>
+            <div className="mt-1">
+              <TechnicalDetails>
+                <p>
+                  Artifact inspection reads real self-hosted GGUF and SafeTensors files over read-only volumes and is
+                  disabled in the static demo build.
+                </p>
+              </TechnicalDetails>
+            </div>
           </div>
         )}
         {error && !isDemoNotice && (
           <div role="alert">
             <p className="font-mono text-danger">{error}</p>
-            <p className="mt-1 text-xs">
-              No fabricated fallback. Verify internal inspector deployment, read-only model volume mounts and current
-              registry entry. Remote backend container-layer files are not automatically available to frontend or
-              inspector.
-            </p>
+            <p className="mt-1 text-xs">Couldn’t read this model’s files. No placeholder data is shown.</p>
+            <div className="mt-1">
+              <TechnicalDetails>
+                <p>
+                  No fabricated fallback. Verify internal inspector deployment, read-only model volume mounts and
+                  current registry entry. Remote backend container-layer files are not automatically available to
+                  frontend or inspector.
+                </p>
+              </TechnicalDetails>
+            </div>
           </div>
         )}
         {summary && (
           <label className="block max-w-xl text-xs">
-            Artifact
+            Model file
             <select
               className={`${inputClass} mt-1 w-full`}
               value={summary.selected}
@@ -533,18 +578,18 @@ export function ModelInspect({ modelId }: { modelId: string }) {
       {summary && (
         <>
           <section className={`${panelClassName} space-y-3 p-4`}>
-            <h3 className="font-semibold">Header summary · {summary.completeness}</h3>
+            <h3 className="font-semibold">Model summary · {summary.completeness}</h3>
             <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               {Object.entries({
                 Format: summary.format,
                 Architecture: summary.architecture ?? "Unknown from header",
-                "Actual file bytes (present files)": bytes(summary.fileBytes),
+                "File size": bytes(summary.fileBytes),
                 Tensors: summary.tensorCount.toLocaleString(),
-                "Logical elements (not unique trainable parameters)": number(summary.elements),
-                "Known tensor stored bytes": bytes(summary.storedBytes),
-                "Effective bits / weight":
+                "Number of values (not unique parameters)": number(summary.elements),
+                "Weights size on disk": bytes(summary.storedBytes),
+                "Bits per weight (average)":
                   summary.effectiveBitsPerWeight !== null ? `${summary.effectiveBitsPerWeight.toFixed(2)} bpw` : "—",
-                "Unknown storage tensors": String(summary.unknownStorageCount),
+                "Tensors with unknown size": String(summary.unknownStorageCount),
                 "Metadata entries": String(summary.metadataCount),
               }).map(([k, v]) => (
                 <div key={k}>
@@ -554,7 +599,12 @@ export function ModelInspect({ modelId }: { modelId: string }) {
               ))}
             </dl>
             <details className="text-xs">
-              <summary className="cursor-pointer">Identity and provenance</summary>
+              <summary className="cursor-pointer">Technical details</summary>
+              <p className="mt-2 text-ink-soft">
+                File size = actual file bytes (present files). Number of values = logical elements, not unique trainable
+                parameters. Weights size on disk = known tensor stored bytes. Bits per weight = effective bits per
+                weight. Tensors with unknown size = unknown storage layout.
+              </p>
               <p className="mt-2 break-all font-mono">
                 Inspection: {summary.inspectionId}
                 <br />
@@ -581,7 +631,8 @@ export function ModelInspect({ modelId }: { modelId: string }) {
           <TensorTreemap
             title="Layer / group storage treemap"
             rows={summary.groupChart}
-            note="Largest twenty groups plus exact aggregate remainder; remaining groups reachable through global search."
+            note="Shows the 20 biggest groups; the rest are lumped into “Other groups”."
+            detail="Largest twenty groups plus exact aggregate remainder; remaining groups reachable through global search."
             onChoose={(label) => {
               if (label !== "Other groups") filter(setGroup, label);
             }}
@@ -593,7 +644,8 @@ export function ModelInspect({ modelId }: { modelId: string }) {
           </div>
 
           <StorageChart
-            title="Largest tensors (top 10; not pruning recommendations)"
+            title="Largest tensors (top 10)"
+            detail="Not pruning recommendations."
             rows={summary.largest.map((t) => ({
               label: t.name,
               bytes: t.storedBytes ?? "0",
@@ -605,11 +657,17 @@ export function ModelInspect({ modelId }: { modelId: string }) {
           <section className={`${panelClassName} space-y-3 p-4`}>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h3 className="font-semibold">Bounded layer health scan (opt-in)</h3>
+                <h3 className="font-semibold">Layer health scan (optional)</h3>
                 <p className="text-xs text-ink-soft">
-                  Strided uniform sample across at most 64 supported tensors (256 positions/tensor, ≤ 8 MiB physical
-                  read cap). Checks finite bounds, RMS, sparsity and outliers without loading the model.
+                  A quick spot-check of up to 64 tensors for broken or extreme values. It reads only a small sample, so
+                  it is not a full quality check.
                 </p>
+                <TechnicalDetails>
+                  <p>
+                    Strided uniform sample across at most 64 supported tensors (256 positions/tensor, ≤ 8 MiB physical
+                    read cap). Checks finite bounds, RMS, sparsity and outliers without loading the model.
+                  </p>
+                </TechnicalDetails>
               </div>
               <Button
                 size="sm"
@@ -617,7 +675,7 @@ export function ModelInspect({ modelId }: { modelId: string }) {
                 disabled={scanningHealth || sampling || comparing}
                 onClick={() => void runHealthScan()}
               >
-                {scanningHealth ? "Scanning bounded sample…" : "Run bounded health scan"}
+                {scanningHealth ? "Scanning…" : "Run health scan"}
               </Button>
             </div>
             {healthError && (
@@ -628,25 +686,33 @@ export function ModelInspect({ modelId }: { modelId: string }) {
             {health && (
               <div className="space-y-2 text-xs">
                 <p>
-                  Scanned <strong>{health.scannedTensors}</strong> of {health.supportedTensors} supported tensors (
-                  {health.totalTensors} total) · Physical read:{" "}
-                  <span className="font-mono">{health.totalReadBytes.toLocaleString("en-US")} B</span> /{" "}
-                  {health.budgetBytes.toLocaleString("en-US")} B · Nonfinite tensors:{" "}
+                  Checked <strong>{health.scannedTensors}</strong> of {health.totalTensors} tensors (read{" "}
+                  {humanBytes(health.totalReadBytes)}) · Tensors with NaN/∞ values:{" "}
                   <strong>{health.nonfiniteTensors}</strong>
-                  {health.stoppedByBudget ? " · stopped at read/time budget" : ""}
+                  {health.stoppedByBudget ? " · stopped early at the read limit" : ""}
                 </p>
-                <p className="text-ink-soft">{health.note}</p>
+                <p className="text-ink-soft">Sample only — not a full quality check.</p>
+                <TechnicalDetails>
+                  <p>
+                    Scanned {health.scannedTensors} of {health.supportedTensors} supported tensors ({health.totalTensors}{" "}
+                    total) · Physical read:{" "}
+                    <span className="font-mono">{health.totalReadBytes.toLocaleString("en-US")} B</span> /{" "}
+                    {health.budgetBytes.toLocaleString("en-US")} B · Nonfinite tensors: {health.nonfiniteTensors}
+                    {health.stoppedByBudget ? " · stopped at read/time budget" : ""}
+                  </p>
+                  <p>{health.note}</p>
+                </TechnicalDetails>
                 <div className="max-h-72 overflow-auto rounded border border-border">
                   <table className="w-full text-left">
                     <thead className="sticky top-0 bg-surface-2">
                       <tr>
                         <th className="p-2">Tensor</th>
                         <th className="p-2">Dtype</th>
-                        <th className="p-2 text-right">RMS</th>
-                        <th className="p-2 text-right">Std</th>
-                        <th className="p-2 text-right">Near-zero</th>
-                        <th className="p-2 text-right">Outliers</th>
-                        <th className="p-2 text-right">Nonfinite</th>
+                        <th className="p-2 text-right" title="Root mean square: typical weight size">RMS</th>
+                        <th className="p-2 text-right" title="Standard deviation: how spread out the weights are">Std</th>
+                        <th className="p-2 text-right" title="Share of values very close to zero">Near zero</th>
+                        <th className="p-2 text-right" title="Values far outside the normal range (>4σ)">Outliers</th>
+                        <th className="p-2 text-right" title="NaN or infinite values">NaN / ∞</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -692,7 +758,7 @@ export function ModelInspect({ modelId }: { modelId: string }) {
                 />
               </label>
               <label className="text-xs">
-                Header dtype
+                Data type
                 <select
                   className={`${inputClass} mt-1 w-full`}
                   value={dtype}
@@ -721,7 +787,7 @@ export function ModelInspect({ modelId }: { modelId: string }) {
             <div className="grid gap-4 lg:grid-cols-[220px_1fr]">
               <nav aria-label="Tensor layer groups" className="space-y-1">
                 <p className="mb-2 text-xs text-ink-soft">
-                  Largest layer groups. Expand branch to select tensors. Search covers all groups.
+                  Biggest layer groups. Search covers all groups.
                 </p>
                 <Button size="sm" variant="outline" className="w-full" onClick={() => filter(setGroup, "")}>
                   All groups
@@ -824,7 +890,8 @@ export function ModelInspect({ modelId }: { modelId: string }) {
             <TensorTreemap
               title="Current tensor page treemap"
               rows={page.tensors.map((t) => ({ label: t.name, bytes: t.storedBytes ?? "0" }))}
-              note={`Page ${history.length + 1}: ${page.tensors.length} of ${page.total} matched tensors${group ? ` in ${group}` : ""}; not whole-model storage distribution. Select leaf for weight detail.`}
+              note={`Only the ${page.tensors.length} tensors on this page${group ? ` of ${group}` : ""}, not the whole model.`}
+              detail={`Page ${history.length + 1}: ${page.tensors.length} of ${page.total} matched tensors${group ? ` in ${group}` : ""}; not whole-model storage distribution. Select leaf for weight detail.`}
               onChoose={(label) => {
                 const t = page.tensors.find((x) => x.name === label);
                 if (t) chooseTensor(t);
@@ -833,23 +900,25 @@ export function ModelInspect({ modelId }: { modelId: string }) {
           )}
 
           <section className={`${panelClassName} space-y-4 p-4`}>
-            <h3 className="font-semibold">Tensor detail &amp; decoded weight histogram</h3>
+            <h3 className="font-semibold">Tensor detail &amp; value histogram</h3>
             {!selected ? (
               <p className="text-ink-soft">Select tensor from browser or Layer × role matrix.</p>
             ) : (
               <>
                 <TensorDetails tensor={selected} />
-                <p className="text-xs text-ink-soft">
-                  GGUF dimensions use file order (fastest dimension first); SafeTensors shape uses declared format
-                  order. Cross-format matching requires identical declared shape; no transpose inferred.
-                </p>
                 <Button size="sm" variant="outline" disabled={sampling || comparing} onClick={() => void readSample()}>
-                  {sampling ? "Reading bounded sample…" : "Sample decoded values"}
+                  {sampling ? "Reading sample…" : "Sample values"}
                 </Button>
                 <p className="text-xs text-ink-soft">
-                  Supported: F32, F16, BF16; GGUF Q8_0, Q6_K, Q5_0, Q4_K, Q4_0. Other quant decoders explicitly
-                  unsupported. Maximum 2,048 deterministic positions; no full tensor read.
+                  Reads up to 2,048 values spread across this tensor — a sample, never the whole tensor. Works for the
+                  common data types.
                 </p>
+                <TechnicalDetails>
+                  <p>
+                    Supported: F32, F16, BF16; GGUF Q8_0, Q6_K, Q5_0, Q4_K, Q4_0. Other quant decoders explicitly
+                    unsupported. Maximum 2,048 deterministic positions; no full tensor read.
+                  </p>
+                </TechnicalDetails>
                 {sampleError && (
                   <p role="alert" className="font-mono text-danger">
                     {sampleError}
@@ -885,21 +954,35 @@ export function ModelInspect({ modelId }: { modelId: string }) {
           <section className={`${panelClassName} p-4`}>
             <h3 className="font-semibold">File metadata</h3>
             <p className="my-2 text-xs text-ink-soft">
-              Typed, bounded previews: {summary.metadata.length} displayed of {summary.metadataCount}. Secret/path-like
-              values and non-allowlisted values withheld. No tokenizer vocabulary dump.
+              Showing {summary.metadata.length} of {summary.metadataCount} entries. Sensitive or very long values are
+              hidden.
             </p>
+            <div className="mb-2">
+              <TechnicalDetails>
+                <p>
+                  Typed, bounded previews: {summary.metadata.length} displayed of {summary.metadataCount}.
+                  Secret/path-like values and non-allowlisted values withheld. No tokenizer vocabulary dump.
+                </p>
+              </TechnicalDetails>
+            </div>
             <MetadataTable rows={summary.metadata} />
           </section>
 
           <section className={`${panelClassName} space-y-3 p-4`}>
             <h3 className="font-semibold">Compare actual model structures</h3>
             <p className="text-xs text-ink-soft">
-              Base stays read-only. Names map exactly; matching structure does not prove equal weights, inference
-              support or quality.
+              Compare the layout of this model with another one. A matching layout does not mean the weights or the
+              quality are the same.
             </p>
+            <TechnicalDetails>
+              <p>
+                Base stays read-only. Names map exactly; matching structure does not prove equal weights, inference
+                support or quality.
+              </p>
+            </TechnicalDetails>
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="text-xs">
-                Candidate registered model
+                Compare with model
                 <select
                   className={`${inputClass} mt-1 w-full`}
                   value={candidateId}
@@ -910,7 +993,7 @@ export function ModelInspect({ modelId }: { modelId: string }) {
                     setCompareHistory([]);
                   }}
                 >
-                  <option value="">Select candidate</option>
+                  <option value="">Select a model</option>
                   {models
                     .filter((m) => m.id !== modelId)
                     .map((m) => (
@@ -922,7 +1005,7 @@ export function ModelInspect({ modelId }: { modelId: string }) {
               </label>
               {candidateSummary && (
                 <label className="text-xs">
-                  Candidate artifact
+                  File of that model
                   <select
                     className={`${inputClass} mt-1 w-full`}
                     value={candidateSummary.selected}
@@ -975,7 +1058,7 @@ export function ModelInspect({ modelId }: { modelId: string }) {
                   void compare("", true);
                 }}
               >
-                Compare selected tensor samples
+                Compare sample values of selected tensor
               </Button>
             </div>
             {compareError && (
@@ -986,7 +1069,7 @@ export function ModelInspect({ modelId }: { modelId: string }) {
             {comparison && (
               <div className="space-y-3">
                 <p>
-                  Base {summary.completeness} · Candidate {comparison.candidateCompleteness}
+                  This model: {summary.completeness} · Other model: {comparison.candidateCompleteness}
                 </p>
                 <ul className="list-inside list-disc text-xs">
                   {comparison.candidateWarnings.map((w) => (
@@ -998,7 +1081,10 @@ export function ModelInspect({ modelId }: { modelId: string }) {
                     .map(([k, v]) => `${k}: ${v}`)
                     .join(" · ")}
                 </p>
-                <p className="text-xs">{comparison.note}</p>
+                <TechnicalDetails>
+                  <p>{comparison.note}</p>
+                  {comparison.valueDiff && <p>{comparison.valueDiff.scope}</p>}
+                </TechnicalDetails>
                 {comparison.valueUnsupported && (
                   <p role="status">Sample comparison unsupported: {comparison.valueUnsupported}</p>
                 )}
@@ -1006,14 +1092,14 @@ export function ModelInspect({ modelId }: { modelId: string }) {
                   <div className="rounded border border-border p-3 text-xs">
                     <p className="font-semibold">Sampled value difference: {selected?.name}</p>
                     <p>
-                      Compared finite pairs: {comparison.valueDiff.compared} · Nonfinite pairs:{" "}
+                      Value pairs compared: {comparison.valueDiff.compared} · Pairs with NaN/∞:{" "}
                       {comparison.valueDiff.nonfinitePairs}
                     </p>
                     <p>
-                      Mean absolute difference: {numeric(comparison.valueDiff.meanAbsoluteDifference)} · Maximum:{" "}
+                      Average difference: {numeric(comparison.valueDiff.meanAbsoluteDifference)} · Largest:{" "}
                       {numeric(comparison.valueDiff.maxAbsoluteDifference)}
                     </p>
-                    <p>{comparison.valueDiff.scope}</p>
+                    <p className="text-ink-soft">Sample only, not the whole tensor.</p>
                   </div>
                 )}
                 <div className="overflow-x-auto">
@@ -1022,8 +1108,8 @@ export function ModelInspect({ modelId }: { modelId: string }) {
                       <tr>
                         <th className="p-2">Tensor</th>
                         <th className="p-2">Change</th>
-                        <th className="p-2">Base dtype / shape / bytes</th>
-                        <th className="p-2">Candidate dtype / shape / bytes</th>
+                        <th className="p-2">This model (type / shape / size)</th>
+                        <th className="p-2">Other model (type / shape / size)</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -1077,8 +1163,14 @@ export function ModelInspect({ modelId }: { modelId: string }) {
           <section className={`${panelClassName} space-y-2 p-4`}>
             <h3 className="font-semibold">Dynamic activations &amp; attention</h3>
             <p className="text-xs text-ink-soft">
-              <strong>Explicitly unsupported:</strong> {summary.dynamic.reason}
+              <strong>Not available:</strong> live activations and attention only exist while a model is running, and this
+              viewer never runs one.
             </p>
+            <TechnicalDetails>
+              <p>
+                <strong>Explicitly unsupported:</strong> {summary.dynamic.reason}
+              </p>
+            </TechnicalDetails>
           </section>
         </>
       )}

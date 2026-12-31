@@ -10,6 +10,7 @@ import {
   parseSizeToBytes,
 } from "@/lib/model-fit";
 import { panelClassName } from "@/modules/model-registry/constants/model-registry-ui";
+import { TechnicalDetails } from "@/modules/model-registry/components/model-inspect-ui";
 import type { RegistryModel } from "@/modules/model-registry/types";
 import { cn } from "@/lib/utils";
 
@@ -18,6 +19,12 @@ type HeaderFactsResponse = {
   fileBytes?: string;
   architecture?: string | null;
   architectureFacts?: Array<{ key: string; value: string }>;
+};
+
+const WEIGHT_SOURCE_LABEL: Record<string, string> = {
+  "inspected-file": "from file",
+  "registry-metadata": "from registry",
+  unknown: "unknown size",
 };
 
 const CONTEXT_OPTIONS = [2048, 4096, 8192, 16384, 32768, 65536] as const;
@@ -109,8 +116,7 @@ export function ModelFitEstimator({ model }: { model: RegistryModel }) {
             Hardware fit &amp; engine compatibility
           </h4>
           <p className="mt-0.5 text-xs text-ink-soft">
-            <strong>Estimated</strong> from actual artifact size, header dimensions (when present), and live host memory
-            — not a guaranteed runtime benchmark.
+            <strong>Estimate</strong> of whether this model fits in this server’s memory. Not a measured benchmark.
           </p>
         </div>
         <span className={cn("rounded-full px-2.5 py-0.5 text-xs font-medium", badgeCls)}>
@@ -136,7 +142,7 @@ export function ModelFitEstimator({ model }: { model: RegistryModel }) {
         </label>
 
         <label className="flex items-center gap-2">
-          <span className="text-ink-soft">KV cache precision</span>
+          <span className="text-ink-soft">Cache precision</span>
           <select
             aria-label="KV cache precision"
             value={kvDtypeBytes}
@@ -151,21 +157,21 @@ export function ModelFitEstimator({ model }: { model: RegistryModel }) {
 
       <dl className="grid gap-3 text-xs sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-lg bg-surface-2 p-2.5">
-          <dt className="text-ink-soft">Weights ({result.weightSource})</dt>
+          <dt className="text-ink-soft">Model weights ({WEIGHT_SOURCE_LABEL[result.weightSource] ?? result.weightSource})</dt>
           <dd className="mt-0.5 font-mono text-sm font-semibold text-ink">{fmtGiB(result.weightBytes)}</dd>
         </div>
         <div className="rounded-lg bg-surface-2 p-2.5">
-          <dt className="text-ink-soft">Est. KV cache (1 seq)</dt>
+          <dt className="text-ink-soft">Est. chat memory (1 request)</dt>
           <dd className="mt-0.5 font-mono text-sm font-semibold text-ink">{fmtGiB(result.kvCacheBytes)}</dd>
         </div>
         <div className="rounded-lg bg-surface-2 p-2.5">
-          <dt className="text-ink-soft">Est. total w/ overhead</dt>
+          <dt className="text-ink-soft">Est. total needed</dt>
           <dd className="mt-0.5 font-mono text-sm font-semibold text-ink">{fmtGiB(result.totalEstimatedBytes)}</dd>
         </div>
         <div className="rounded-lg bg-surface-2 p-2.5">
           <dt className="flex items-center gap-1 text-ink-soft">
             <HardDrive className="size-3" aria-hidden />
-            Host available / allocatable
+            Server memory free / usable
           </dt>
           <dd className="mt-0.5 font-mono text-sm font-semibold text-ink">
             {fmtGiB(result.hostAvailableBytes)} / {fmtGiB(result.hostAllocatableBytes)}
@@ -173,10 +179,17 @@ export function ModelFitEstimator({ model }: { model: RegistryModel }) {
         </div>
       </dl>
 
-      <p className="text-[11px] text-ink-soft">
-        KV formula: <span className="font-mono">{result.kvFormulaNote}</span>
-        {capNote ? ` · ${capNote}` : ""}
-      </p>
+      {capNote && <p className="text-[11px] text-ink-soft">{capNote}</p>}
+      <TechnicalDetails>
+        <p>
+          <strong>Estimated</strong> from actual artifact size, header dimensions (when present), and live host memory —
+          not a guaranteed runtime benchmark. Weights source: {result.weightSource}. Est. KV cache is for 1 sequence;
+          total includes overhead; host memory is available / allocatable.
+        </p>
+        <p>
+          KV formula: <span className="font-mono">{result.kvFormulaNote}</span>
+        </p>
+      </TechnicalDetails>
 
       <div className="overflow-x-auto rounded border border-hairline">
         <table className="w-full text-left text-xs">

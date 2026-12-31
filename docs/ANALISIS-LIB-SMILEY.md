@@ -41,7 +41,7 @@ Model editor bukan library visualisasi. Implementasi bobot ada pada modul sepert
 4. Dynamic attention/activation tetap membutuhkan instrumentasi runtime. Library frontend tidak menyediakan data tersebut.
 5. Model editor menjadi pekerjaan backend candidate lifecycle terpisah, bukan tombol edit yang memodifikasi base.
 
-User mengizinkan memakai library yang tersedia di Smiley. Itu memungkinkan penggunaan paket upstream berlisensi sesuai ketentuannya. Source custom Smiley tetap mengikuti izin source utama yang sebelumnya belum lengkap dalam arsip; jangan menganggap lisensi dependency melisensikan seluruh aplikasi.
+User mengizinkan memakai library yang tersedia di Smiley. Itu memungkinkan penggunaan paket upstream berlisensi sesuai ketentuannya. Source custom Smiley dimiliki Pak Risman (ParagonCorp) dan boleh di-port/diadaptasi dengan review dan kredit `Adapted from Smiley (ParagonCorp)` (koreksi: sebelumnya tertulis izin source utama belum lengkap dalam arsip; ketiadaan file LICENSE bukan hambatan). Lisensi dependency tetap berdiri sendiri dan tidak melisensikan seluruh aplikasi; matematika turunan ggml tetap membawa kredit ggml (MIT).
 
 ## Acceptance sebelum staging baru
 

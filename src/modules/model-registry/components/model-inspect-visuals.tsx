@@ -6,6 +6,7 @@ import type { EChartsCoreOption } from "echarts/core";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { humanBytes, TechnicalDetails } from "./model-inspect-ui";
 import { fieldClassName, panelClassName } from "@/modules/model-registry/constants/model-registry-ui";
 import type { Inspection, TensorInfo, TokenizerSummary, WeightProfile } from "@/lib/model-inspector";
 
@@ -76,17 +77,26 @@ export function ArchitectureDiagram({
   const height = Math.max(160, facts.length * 68);
   return (
     <section className={`${panelClassName} space-y-3 p-4`}>
-      <h3 className="font-semibold">Architecture metadata diagram</h3>
+      <h3 className="font-semibold">Model architecture</h3>
       <p className="text-xs text-ink-soft">
-        Header declarations, not an execution graph. Lines mean “declares”, not tensor flow. Coverage:{" "}
-        {index.completeness}. No inferred norm, activation, attention type or tied weights.
+        The settings this model file says about itself (layers, heads, context length…). It is a list of facts, not a
+        picture of how data flows through the model.
       </p>
       {!index.architecture && (
-        <p role="status">
-          Architecture diagram unsupported: header does not establish architecture. Tensor names alone do not
-          establish transformer layers or heads.
-        </p>
+        <p role="status">The file doesn’t say which architecture this is, so no diagram is shown.</p>
       )}
+      <TechnicalDetails>
+        <p>
+          Header declarations, not an execution graph. Lines mean “declares”, not tensor flow. Coverage:{" "}
+          {index.completeness}. No inferred norm, activation, attention type or tied weights.
+        </p>
+        {!index.architecture && (
+          <p>
+            Architecture diagram unsupported: header does not establish architecture. Tensor names alone do not
+            establish transformer layers or heads.
+          </p>
+        )}
+      </TechnicalDetails>
       <svg
         role="img"
         aria-label="Architecture metadata declarations with exact source keys"
@@ -169,16 +179,21 @@ export function TokenizerCard({ tokenizer }: { tokenizer: TokenizerSummary | nul
         </span>
       </div>
       {!tokenizer ? (
-        <p className="text-xs text-ink-soft">
-          No tokenizer metadata or adjacent read-only <code>tokenizer_config.json</code> found for this artifact.
-        </p>
+        <>
+          <p className="text-xs text-ink-soft">No tokenizer information found for this model.</p>
+          <TechnicalDetails>
+            <p>
+              No tokenizer metadata or adjacent read-only <code>tokenizer_config.json</code> found for this artifact.
+            </p>
+          </TechnicalDetails>
+        </>
       ) : (
         <>
           <dl className="grid gap-3 text-xs sm:grid-cols-2 lg:grid-cols-4">
             {[
               ["Tokenizer model", tokenizer.model ?? "—"],
               ["Pre-tokenizer", tokenizer.pre ?? "—"],
-              ["Vocab size (count only)", tokenizer.vocabSize !== null ? tokenizer.vocabSize.toLocaleString("en-US") : "—"],
+              ["Vocabulary size (count only)", tokenizer.vocabSize !== null ? tokenizer.vocabSize.toLocaleString("en-US") : "—"],
               ["BOS / EOS token", `${tokenizer.bosTokenId ?? "—"} / ${tokenizer.eosTokenId ?? "—"}`],
               ["PAD / UNK token", `${tokenizer.padTokenId ?? "—"} / ${tokenizer.unkTokenId ?? "—"}`],
               ["Add BOS / EOS", `${tokenizer.addBosToken ?? "—"} / ${tokenizer.addEosToken ?? "—"}`],
@@ -199,7 +214,7 @@ export function TokenizerCard({ tokenizer }: { tokenizer: TokenizerSummary | nul
               </pre>
             </details>
           ) : (
-            <p className="text-xs text-ink-soft">Chat template not present in this header.</p>
+            <p className="text-xs text-ink-soft">This model file has no chat template.</p>
           )}
         </>
       )}
@@ -253,9 +268,14 @@ export function LayerRoleMatrix({
       <section className={`${panelClassName} space-y-2 p-4`}>
         <h3 className="font-semibold">Layer × role matrix</h3>
         <p className="text-xs text-ink-soft">
-          No indexed layer-numbered tensors (e.g. <code>blk.0.*</code> or <code>layers.0.*</code>) detected in this
-          artifact. Use the tensor browser below to inspect all tensors.
+          No per-layer tensors were found in this model. Use the tensor browser below to look at every tensor.
         </p>
+        <TechnicalDetails>
+          <p>
+            No indexed layer-numbered tensors (e.g. <code>blk.0.*</code> or <code>layers.0.*</code>) detected in this
+            artifact. Use the tensor browser below to inspect all tensors.
+          </p>
+        </TechnicalDetails>
       </section>
     );
   }
@@ -266,14 +286,20 @@ export function LayerRoleMatrix({
         <div>
           <h3 className="font-semibold">Layer × role matrix</h3>
           <p className="text-xs text-ink-soft">
-            {matrix.totalLayers} numbered layer(s) mapped from tensor names (zero extra disk reads);{" "}
-            {matrix.nonLayerCount} non-layer tensor(s) remain in the browser below. Click any cell to inspect weights.
+            {matrix.totalLayers} layer(s) and the weights inside each. Click a cell to look at its values.
           </p>
         </div>
         {matrix.truncatedLayers && (
           <span className="text-xs text-warning">Showing first {matrix.rows.length} of {matrix.totalLayers} layers</span>
         )}
       </div>
+
+      <TechnicalDetails>
+        <p>
+          {matrix.totalLayers} numbered layer(s) mapped from tensor names (zero extra disk reads); {matrix.nonLayerCount}{" "}
+          non-layer tensor(s) remain in the browser below.
+        </p>
+      </TechnicalDetails>
 
       <div className="overflow-x-auto rounded border border-border">
         <div className="min-w-[680px]">
@@ -350,20 +376,28 @@ export function TensorTreemap({
   rows,
   onChoose,
   note,
+  detail,
 }: {
   title: string;
   rows: { label: string; bytes: string }[];
   onChoose: (label: string) => void;
   note: string;
+  detail?: string;
 }) {
   const rects = storageTreemap(rows);
   return (
     <section className={`${panelClassName} space-y-3 p-4`}>
       <h3 className="font-semibold">{title}</h3>
       <p className="text-xs text-ink-soft">
-        {note} Squarified layout (d3-hierarchy): area = known stored bytes, not logical elements or runtime RAM.
-        Zero/unknown storage has no area. Click or focus and press Enter to navigate.
+        {note} A bigger box means more disk space (not RAM). Click a box to open it.
       </p>
+      <TechnicalDetails>
+        {detail && <p>{detail}</p>}
+        <p>
+          Squarified layout (d3-hierarchy): area = known stored bytes, not logical elements or runtime RAM.
+          Zero/unknown storage has no area. Click or focus and press Enter to navigate.
+        </p>
+      </TechnicalDetails>
       <svg viewBox="0 0 900 320" className="w-full" role="group" aria-label={title}>
         {rects.map((r, i) => (
           <g
@@ -510,8 +544,8 @@ function HeatCanvas({
       </canvas>
       <p className="font-mono text-xs" role="status">
         row {(BigInt(tile.row) + BigInt(row)).toString()}, col {(BigInt(tile.col) + BigInt(col)).toString()} ={" "}
-        {fmt(values[selected])}; logical element{" "}
-        {(BigInt(tile.firstElement) + BigInt(row) * BigInt(tile.rowStride) + BigInt(col)).toString()}
+        {fmt(values[selected])} (element #
+        {(BigInt(tile.firstElement) + BigInt(row) * BigInt(tile.rowStride) + BigInt(col)).toString()})
       </p>
       <p className="text-xs">
         Columns {tile.col}–{(BigInt(tile.col) + BigInt(tile.cols - 1)).toString()} · Rows {tile.row}–
@@ -527,10 +561,7 @@ function HeatCanvas({
         <span>0</span>
         <span>+{fmt(domain)}</span>
       </p>
-      <p className="text-xs">
-        Gray: NaN / undefined difference · purple: +Infinity · green: −Infinity. Domain uses finite values in displayed
-        tiles only.
-      </p>
+      <p className="text-xs">Gray = not a number · purple = +∞ · green = −∞.</p>
       <details className="text-xs">
         <summary className="cursor-pointer">{title} decoded values table (all tile cells)</summary>
         <div className="max-h-64 overflow-auto">
@@ -661,25 +692,37 @@ export function WeightHeatmap({
 
   return (
     <section className={`${panelClassName} space-y-4 p-4`}>
-      <h3 className="font-semibold">Static decoded weight heatmap</h3>
+      <h3 className="font-semibold">Weight heatmap</h3>
       <p className="break-all font-mono text-xs">
         {tensor.name} · {tensor.dtype} [{tensor.shape.join(", ")}]
       </p>
       <p className="text-xs text-ink-soft">
-        Actual bounded rectangular tile; maximum 64×64 exact cells. No histogram reshaping or overview downsampling.
-        Canvas2D CPU renderer; no WebGL or inference. Zero-based coordinates.
+        Shows the real values of a {size}×{size} block of this tensor (up to 64×64). Red = positive, blue = negative.
       </p>
       <p className="text-xs">
-        Matrix: {layout.matrixRows} rows × {layout.matrixCols} columns; {layout.planes} planes. Row axis:{" "}
-        {layout.rowAxis ?? "synthetic scalar/vector row"}; column axis: {layout.colAxis ?? "synthetic scalar column"}.{" "}
-        {format.startsWith("GGUF")
-          ? "GGUF dimension 0 fastest; outer axes unravel first-fastest."
-          : "SafeTensors last dimension fastest; outer axes unravel last-fastest."}
+        This tensor is laid out as {layout.matrixRows} rows × {layout.matrixCols} columns
+        {layout.planes !== "1" ? ` (${layout.planes} planes)` : ""}.
       </p>
-      {!supported ? (
-        <p role="status">
-          Heatmap unsupported for {tensor.dtype}. Decoder supports F32/F16/BF16 and GGUF Q8_0/Q6_K/Q5_0/Q4_K/Q4_0 only.
+      <TechnicalDetails>
+        <p>
+          Actual bounded rectangular tile; maximum 64×64 exact cells. No histogram reshaping or overview downsampling.
+          Canvas2D CPU renderer; no WebGL or inference. Zero-based coordinates.
         </p>
+        <p>
+          Matrix: {layout.matrixRows} rows × {layout.matrixCols} columns; {layout.planes} planes. Row axis:{" "}
+          {layout.rowAxis ?? "synthetic scalar/vector row"}; column axis: {layout.colAxis ?? "synthetic scalar column"}.{" "}
+          {format.startsWith("GGUF")
+            ? "GGUF dimension 0 fastest; outer axes unravel first-fastest."
+            : "SafeTensors last dimension fastest; outer axes unravel last-fastest."}
+        </p>
+        <p>
+          Domain uses finite values in displayed tiles only. Gray: NaN / undefined difference · purple: +Infinity ·
+          green: −Infinity.
+        </p>
+        <p>Decoder supports F32/F16/BF16 and GGUF Q8_0/Q6_K/Q5_0/Q4_K/Q4_0 only.</p>
+      </TechnicalDetails>
+      {!supported ? (
+        <p role="status">Heatmap isn’t available for {tensor.dtype} data yet.</p>
       ) : (
         <>
           <div className="grid gap-3 sm:grid-cols-4">
@@ -687,7 +730,7 @@ export function WeightHeatmap({
               [
                 ["Row start", row, setRow],
                 ["Column start", col, setCol],
-                ["Plane index", plane, setPlane],
+                ["Plane", plane, setPlane],
               ] as const
             ).map(([label, value, setter]) => (
               <label key={label} className="text-xs">
@@ -705,7 +748,7 @@ export function WeightHeatmap({
               </label>
             ))}
             <label className="text-xs">
-              Tile edge (cells)
+              Block size (cells, max 64)
               <input
                 type="number"
                 min="1"
@@ -729,7 +772,7 @@ export function WeightHeatmap({
                 setData(null);
               }}
             />
-            Base / candidate / difference tiles (select candidate below)
+            Also show the comparison model and the difference (pick a model under “Compare” below)
           </label>
           <div className="flex flex-wrap gap-2">
             <Button
@@ -738,7 +781,7 @@ export function WeightHeatmap({
               disabled={loading || !Number.isInteger(size) || size < 1 || size > 64}
               onClick={() => void read()}
             >
-              {loading ? "Reading exact weight tile…" : "Read weight tile"}
+              {loading ? "Reading…" : "Show weights"}
             </Button>
             <Button size="sm" variant="outline" disabled={!data || loading || size <= 1} onClick={() => zoom(0.5)}>
               Zoom in
@@ -767,27 +810,40 @@ export function WeightHeatmap({
           </div>
           {error && (
             <p role="alert" className="break-all font-mono text-danger">
-              {error}. No fabricated fallback; refresh identity on ARTIFACT_CHANGED.
+              {error}. If the file changed, use “Re-read files” at the top of this page.
             </p>
           )}
           {data && (
             <>
-              <p className="break-all text-xs">
-                {data.tile.coverage}. Physical read: base {data.tile.readBytes} B
-                {data.candidateTile && `; candidate ${data.candidateTile.readBytes} B`}. Plane {data.tile.plane}; outer
-                coordinates{" "}
-                {data.tile.outerAxes.map((a, i) => `axis ${a}=${data.tile.outerIndices[i]}`).join(", ") || "none"}.
-                Logical first element {data.tile.firstElement}; row stride {data.tile.rowStride} elements.
-              </p>
-              <p className="break-all font-mono text-xs">
-                Base identity {data.inspectionId}
-                {data.candidateInspectionId && `; candidate ${data.candidateInspectionId}`}
-              </p>
               <p className="text-xs">
-                Zoom reads smaller/larger exact tile from current origin; pan buttons or drag translate origin and read
-                another bounded tile. Arrow keys on each canvas inspect cells. Shared base/candidate color domain;
-                difference has separate symmetric domain.
+                Reading {data.tile.values.length.toLocaleString("en-US")} of {BigInt(tensor.elements).toLocaleString("en-US")}{" "}
+                values ({humanBytes(data.tile.readBytes + (data.candidateTile?.readBytes ?? 0))}). Zoom, pan or drag to
+                move around; arrow keys inspect single cells.
               </p>
+              <TechnicalDetails>
+                <p className="break-all">
+                  {data.tile.coverage}. Physical read: base {data.tile.readBytes} B
+                  {data.candidateTile && `; candidate ${data.candidateTile.readBytes} B`}. Plane {data.tile.plane}; outer
+                  coordinates{" "}
+                  {data.tile.outerAxes.map((a, i) => `axis ${a}=${data.tile.outerIndices[i]}`).join(", ") || "none"}.
+                  Logical first element {data.tile.firstElement}; row stride {data.tile.rowStride} elements.
+                </p>
+                <p className="break-all font-mono">
+                  Base identity {data.inspectionId}
+                  {data.candidateInspectionId && `; candidate ${data.candidateInspectionId}`}
+                </p>
+                <p>
+                  Zoom reads smaller/larger exact tile from current origin; pan buttons or drag translate origin and
+                  read another bounded tile. Arrow keys on each canvas inspect cells. Shared base/candidate color
+                  domain; difference has separate symmetric domain.
+                </p>
+                {data.difference && (
+                  <p>
+                    {data.differenceConvention}. Only displayed coordinates compared; not full-tensor equality or model
+                    quality.
+                  </p>
+                )}
+              </TechnicalDetails>
               <div
                 className="grid gap-5"
                 style={{ gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,320px),1fr))" }}
@@ -836,8 +892,7 @@ export function WeightHeatmap({
               </div>
               {data.difference && (
                 <p className="text-xs">
-                  {data.differenceConvention}. Only displayed coordinates compared; not full-tensor equality or model
-                  quality.
+                  Difference = comparison model − this model, for the cells shown only (not the whole tensor).
                 </p>
               )}
             </>
@@ -922,21 +977,26 @@ export function WeightProfilePanel({
     <section className={`${panelClassName} space-y-3 p-4`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h3 className="font-semibold">2D row / column norm &amp; outlier profile</h3>
+          <h3 className="font-semibold">Row / column size profile (norm &amp; outliers)</h3>
           <p className="text-xs text-ink-soft">
-            Bounded strided 2D sample (at most 64×64 cells at plane 0) — Canvas2D only, no 3D WebGL or activation run.
+            Shows which rows and columns hold the biggest weights, from a sample of up to 64×64 cells.
           </p>
+          <TechnicalDetails>
+            <p>
+              Bounded strided 2D sample (at most 64×64 cells at plane 0) — Canvas2D only, no 3D WebGL or activation run.
+            </p>
+          </TechnicalDetails>
         </div>
         {supported && (
           <Button size="sm" variant="outline" disabled={loading} onClick={() => void load()}>
-            {loading ? "Computing 2D profile…" : "Compute 2D norm profile"}
+            {loading ? "Computing…" : "Compute profile"}
           </Button>
         )}
       </div>
 
       {!supported ? (
         <p role="status" className="text-xs text-ink-soft">
-          2D norm profile unsupported for {tensor.dtype}.
+          The profile isn’t available for {tensor.dtype} data yet.
         </p>
       ) : null}
 
@@ -949,8 +1009,13 @@ export function WeightProfilePanel({
       {profile && rowOption && colOption && (
         <div className="space-y-3 text-xs">
           <p className="text-ink-soft">
-            {profile.coverage} · Physical read: <span className="font-mono">{profile.readBytes} B</span>
+            Sample only, not every cell · read {humanBytes(profile.readBytes)}.
           </p>
+          <TechnicalDetails>
+            <p>
+              {profile.coverage} · Physical read: <span className="font-mono">{profile.readBytes} B</span>
+            </p>
+          </TechnicalDetails>
           <div className="grid gap-4 xl:grid-cols-2">
             <div>
               <h4 className="mb-1 font-medium">Row profile ({profile.sampledRows} of {profile.matrixRows} rows)</h4>

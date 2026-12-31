@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { EChartsCoreOption } from "echarts/core";
 
 import { Button } from "@/components/ui/button";
+import { hasEngineLoadData } from "@/lib/engine-history-util";
 import type { EngineHistoryPoint } from "@/lib/engine-metrics-history";
 import type { AnalyticsWindow, TracesAnalytics } from "@/lib/traces-analytics";
 import { cn } from "@/lib/utils";
@@ -352,12 +353,16 @@ export function MonitoringAnalytics() {
                 {(data?.engineHistory ?? []).length} snapshot(s) retained in server memory
               </span>
             </div>
-            {(data?.engineHistory ?? []).length >= 2 ? (
+            {(data?.engineHistory ?? []).length >= 2 && hasEngineLoadData(data?.engineHistory ?? []) ? (
               <EChartsCanvas
                 option={engineHistoryOption}
                 height={240}
                 ariaLabel="Line chart of engine KV cache utilization percentage and output tokens per second over recent polls"
               />
+            ) : (data?.engineHistory ?? []).length >= 1 && !hasEngineLoadData(data?.engineHistory ?? []) ? (
+              <p className="py-6 text-xs text-ink-soft">
+                No engine metrics yet — vLLM, SGLang and Peregrine report load only while running (Ollama exposes none).
+              </p>
             ) : (
               <p className="py-6 text-xs text-ink-soft">
                 Waiting for at least two live <code>/metrics</code> snapshots from configured vLLM, SGLang, or Peregrine

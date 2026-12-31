@@ -71,7 +71,7 @@ Karena penambahan library diperbolehkan, berikut paket **pure JS/TS** (nol nativ
 
 ### Paket yang Tetap Harus Dihindari
 - **`@visx/*` 3.12** (dipakai Smiley): peer dependency React 18, tidak cocok React 19. Jangan pakai `--legacy-peer-deps`.
-- **Bundle LabViz / React 18 Smiley**: konflik runtime & lisensi source custom Smiley belum terbuka.
+- **Bundle LabViz / React 18 Smiley**: konflik runtime React 18 vs 19. (Lisensi bukan hambatan: Smiley dimiliki Pak Risman/ParagonCorp; source boleh di-port dengan review dan kredit `Adapted from Smiley (ParagonCorp)`.)
 - **`three` / `@react-three/fiber` (WebGL 3D)**: tidak diperlukan untuk Fase 1–2, berat, dan rawan masalah context/GPU.
 - **Native Node addons (C++/Rust N-API)**: berisiko gagal build di `node:22-alpine` ARM64 (`Dockerfile.frontend`) dan menambah kompleksitas rilis.
 

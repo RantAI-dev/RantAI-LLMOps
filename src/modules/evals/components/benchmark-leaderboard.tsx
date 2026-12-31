@@ -280,6 +280,12 @@ export function BenchmarkLeaderboard() {
               ))}
             </tbody>
           </table>
+          {!filtered.length && loading && (
+            <p role="status" className="flex items-center justify-center gap-2 py-8 text-xs text-ink-soft">
+              <RefreshCw className="size-3.5 animate-spin" aria-hidden />
+              Loading benchmark runs…
+            </p>
+          )}
           {!filtered.length && !loading && (
             <p className="py-8 text-center text-xs text-ink-soft">
               No completed benchmark runs match the current filters.
