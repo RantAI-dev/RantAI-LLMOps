@@ -49,7 +49,14 @@ type Comparison = {
 };
 
 const number = (v: string) => BigInt(v).toLocaleString("en-US");
-const bytes = (v: string) => `${number(v)} B`;
+const exactBytes = (v: string) => `${number(v)} B`;
+// Readable size (e.g. "1.8 GB"); exact byte counts stay in Technical details.
+const bytes = (v: string) => humanBytes(Number(v));
+// Fixed caveats the inspector attaches to every summary; shown under Technical details, not as warnings.
+const SUMMARY_CAVEATS = new Set([
+  "File identity uses device/inode/size/mtime/ctime, not a full-content integrity checksum.",
+  "Header metadata does not prove inference support or resident RAM.",
+]);
 const numeric = (v: number | null | undefined) =>
   v === null || v === undefined ? "—" : v.toLocaleString("en-US", { maximumSignificantDigits: 6 });
 const pct = (v: number | null | undefined) =>
@@ -125,7 +132,7 @@ function TensorDetails({ tensor }: { tensor: TensorInfo }) {
       </dl>
       <TechnicalDetails>
         <p className="break-all font-mono">
-          Validated file offset: {bytes(tensor.offset)} · Source file / shard: {tensor.file}
+          Validated file offset: {exactBytes(tensor.offset)} · Source file / shard: {tensor.file}
         </p>
         <p>
           Header dtype / quant, logical elements and logical stored bytes as declared in the file header. GGUF dimensions
@@ -605,6 +612,16 @@ export function ModelInspect({ modelId }: { modelId: string }) {
                 parameters. Weights size on disk = known tensor stored bytes. Bits per weight = effective bits per
                 weight. Tensors with unknown size = unknown storage layout.
               </p>
+              <p className="mt-2 font-mono">
+                File size: {exactBytes(summary.fileBytes)} · Weights size on disk: {exactBytes(summary.storedBytes)}
+              </p>
+              <ul className="mt-2 list-inside list-disc text-ink-soft">
+                {summary.warnings
+                  .filter((w) => SUMMARY_CAVEATS.has(w))
+                  .map((w) => (
+                    <li key={w}>{w}</li>
+                  ))}
+              </ul>
               <p className="mt-2 break-all font-mono">
                 Inspection: {summary.inspectionId}
                 <br />
@@ -614,9 +631,11 @@ export function ModelInspect({ modelId }: { modelId: string }) {
               </p>
             </details>
             <ul className="list-inside list-disc text-xs text-ink-soft">
-              {summary.warnings.map((w) => (
-                <li key={w}>{w}</li>
-              ))}
+              {summary.warnings
+                .filter((w) => !SUMMARY_CAVEATS.has(w))
+                .map((w) => (
+                  <li key={w}>{w}</li>
+                ))}
             </ul>
           </section>
 
