@@ -21,7 +21,21 @@ export const INSPECT_LIMITS = {
   chatTemplateChars: 4096,
 } as const;
 
-export const SUPPORTED_GGUF_DECODERS = ["F32", "F16", "BF16", "Q8_0", "Q4_0", "Q5_0", "Q4_K", "Q6_K"] as const;
+export const SUPPORTED_GGUF_DECODERS = [
+  "F32",
+  "F16",
+  "BF16",
+  "Q8_0",
+  "Q4_0",
+  "Q4_1",
+  "Q5_0",
+  "Q5_1",
+  "Q2_K",
+  "Q3_K",
+  "Q4_K",
+  "Q5_K",
+  "Q6_K",
+] as const;
 export const SUPPORTED_SAFETENSORS_DECODERS = ["F32", "F16", "BF16"] as const;
 
 export function isDecoderSupported(format: string, dtype: string): boolean {
@@ -646,6 +660,14 @@ function q4kScaleMin(j: number, b: Buffer): [number, number] {
   return [sc, m];
 }
 
+// Q3_K packs sixteen 6-bit scales into 12 bytes (ggml dequantize_row_q3_K kmask unpacking).
+function q3kScale(i: number, b: Buffer): number {
+  const s = 96; // scales[12] follow hmask[32] and qs[64]
+  const low = i < 8 ? b[s + (i % 4) + (i < 4 ? 0 : 4)] & 0x0f : b[s + (i % 4) + (i < 12 ? 0 : 4)] >> 4;
+  const high = (b[s + 8 + (i % 4)] >> (2 * Math.floor(i / 4))) & 3;
+  return (low | (high << 4)) - 32;
+}
+
 export function decodeQuantValue(dtype: string, b: Buffer, position: number): number {
   if (dtype === "F32") return b.readFloatLE(0);
   if (dtype === "F16") return halfFloat(b.readUInt16LE(0));
@@ -670,6 +692,45 @@ export function decodeQuantValue(dtype: string, b: Buffer, position: number): nu
     const hiBit = ((qh >>> position) & 1) << 4;
     return ((nibble | hiBit) - 16) * d;
   }
+  if (dtype === "Q4_1") {
+    const d = halfFloat(b.readUInt16LE(0));
+    const m = halfFloat(b.readUInt16LE(2));
+    const q = position < 16 ? b[4 + position] & 0x0f : b[4 + position - 16] >> 4;
+    return d * q + m;
+  }
+  if (dtype === "Q5_1") {
+    const d = halfFloat(b.readUInt16LE(0));
+    const m = halfFloat(b.readUInt16LE(2));
+    const qh = b.readUInt32LE(4);
+    const j = position < 16 ? position : position - 16;
+    const nibble = position < 16 ? b[8 + j] & 0x0f : b[8 + j] >> 4;
+    const hiBit = ((qh >>> position) & 1) << 4;
+    return (nibble | hiBit) * d + m;
+  }
+  if (dtype === "Q2_K") {
+    // layout: scales[16], qs[64], d, dmin
+    const d = halfFloat(b.readUInt16LE(80));
+    const dmin = halfFloat(b.readUInt16LE(82));
+    const half = position >= 128 ? 1 : 0;
+    const off = position - half * 128;
+    const j = Math.floor(off / 32);
+    const l = off % 32;
+    const sc = b[half * 8 + j * 2 + (l >= 16 ? 1 : 0)];
+    const q = (b[16 + half * 32 + l] >> (2 * j)) & 3;
+    return d * (sc & 0x0f) * q - dmin * (sc >> 4);
+  }
+  if (dtype === "Q3_K") {
+    // layout: hmask[32], qs[64], scales[12], d
+    const d = halfFloat(b.readUInt16LE(108));
+    const half = position >= 128 ? 1 : 0;
+    const off = position - half * 128;
+    const j = Math.floor(off / 32);
+    const l = off % 32;
+    const sc = q3kScale(half * 8 + j * 2 + (l >= 16 ? 1 : 0), b);
+    const low = (b[32 + half * 32 + l] >> (2 * j)) & 3;
+    const hi = b[l] & (1 << (half * 4 + j)) ? 0 : 4;
+    return d * sc * (low - hi);
+  }
   if (dtype === "Q4_K") {
     const d = halfFloat(b.readUInt16LE(0));
     const dmin = halfFloat(b.readUInt16LE(2));
@@ -681,6 +742,21 @@ export function decodeQuantValue(dtype: string, b: Buffer, position: number): nu
     const q = isHigh ? qsByte >> 4 : qsByte & 0x0f;
     const [sc, m] = q4kScaleMin(subBlock, b);
     return d * sc * q - dmin * m;
+  }
+  if (dtype === "Q5_K") {
+    // layout: d, dmin, scales[12], qh[32], qs[128]
+    const d = halfFloat(b.readUInt16LE(0));
+    const dmin = halfFloat(b.readUInt16LE(2));
+    const chunk = Math.floor(position / 64);
+    const within64 = position % 64;
+    const isHigh = within64 >= 32;
+    const l = within64 % 32;
+    const subBlock = chunk * 2 + (isHigh ? 1 : 0);
+    const qsByte = b[48 + chunk * 32 + l];
+    const low = isHigh ? qsByte >> 4 : qsByte & 0x0f;
+    const hi = (b[16 + l] >> subBlock) & 1 ? 16 : 0;
+    const [sc, m] = q4kScaleMin(subBlock, b);
+    return d * sc * (low + hi) - dmin * m;
   }
   if (dtype === "Q6_K") {
     const half = position >= 128 ? 1 : 0;

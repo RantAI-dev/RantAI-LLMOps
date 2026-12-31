@@ -934,7 +934,7 @@ export function ModelInspect({ modelId }: { modelId: string }) {
                 </p>
                 <TechnicalDetails>
                   <p>
-                    Supported: F32, F16, BF16; GGUF Q8_0, Q6_K, Q5_0, Q4_K, Q4_0. Other quant decoders explicitly
+                    Supported: F32, F16, BF16; GGUF Q8_0, Q6_K, Q5_K, Q5_1, Q5_0, Q4_K, Q4_1, Q4_0, Q3_K, Q2_K. Other quant decoders explicitly
                     unsupported. Maximum 2,048 deterministic positions; no full tensor read.
                   </p>
                 </TechnicalDetails>

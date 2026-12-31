@@ -227,3 +227,8 @@ Captured and visually inspected 11 desktop screenshots (`1440×1200`) on `http:/
 - `/tmp/opencode/model-viewer-phase12-evidence/09-phase1c-session-inspector.png`
 - `/tmp/opencode/model-viewer-phase12-evidence/10-phase2b-evals-leaderboard.png`
 - `/tmp/opencode/model-viewer-phase12-evidence/11-phase2c-settings-diagnostics.png`
+
+## Extra GGUF quant decoders — 2027-01-01
+
+- Added exact decoders `Q4_1`, `Q5_1`, `Q2_K`, `Q3_K`, `Q5_K` (ggml `dequantize_row_*` layouts) to `decodeQuantValue`. Supported GGUF decoders are now `F32`, `F16`, `BF16`, `Q8_0`, `Q4_0`, `Q4_1`, `Q5_0`, `Q5_1`, `Q2_K`, `Q3_K`, `Q4_K`, `Q5_K`, `Q6_K`. `Q8_1`/`Q8_K` (intermediate types) and all `IQ*` types stay unsupported (metadata-only).
+- Verified against the official `gguf` Python package (`gguf.quants.dequantize`): 300 random blocks per type, every position, plus a 4-block fixture in `src/lib/__fixtures__/gguf-quant-reference.json` asserted by `src/lib/model-inspector-quants.test.ts`.
